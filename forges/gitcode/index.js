@@ -114,10 +114,10 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
       const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
       try {
         const result = await scanGitcode({ settings: own, client, signal })
-        noteGitcodeRead(account, result, null)
+        noteGitcodeRead(account, credential, result, null)
         return result
       } catch (error) {
-        noteGitcodeRead(account, null, error)
+        noteGitcodeRead(account, credential, null, error)
         throw error
       }
     },

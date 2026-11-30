@@ -3697,7 +3697,8 @@ window.__ModuleLoader__.load({
         (entry) => entry.id !== 'triage-issue' || item.kind === 'issue',
       )
       const hasUrl = isGithubUrl(item.url)
-      const launchable = launchableForge(config, item, hasUrl)
+      // A GitHub row also needs its github.com link, as before forges.
+      const launchable = launchableForge(config, item, hasUrl) && (forgeOf(item) !== 'github' || hasUrl)
       const triggerRef = useRef(null)
       const menuRef = useRef(null)
       const timersRef = useRef([])
@@ -5390,7 +5391,8 @@ window.__ModuleLoader__.load({
         const toggleOrg = (path, on) => update({
           gitcodeOrgs: on ? form.gitcodeOrgs.concat(path) : form.gitcodeOrgs.filter((entry) => entry !== path),
         })
-        rows.push(h(Field, { key: 'orgs', label: t('settings.gitcodeOrgs'), hint: t('settings.gitcodeOrgsHint') },
+        // Organizations the last check could not read are not "none": only saved ones are offered then.
+        if (options.length > 0 || Array.isArray(gitcode.orgs)) rows.push(h(Field, { key: 'orgs', label: t('settings.gitcodeOrgs'), hint: t('settings.gitcodeOrgsHint') },
           options.length === 0
             ? h('span', { className: 'adx-form-note' }, t('settings.gitcodeOrgsNone'))
             : h('div', { className: 'adx-gitcode-orgs', role: 'group', 'aria-label': t('settings.gitcodeOrgs') },

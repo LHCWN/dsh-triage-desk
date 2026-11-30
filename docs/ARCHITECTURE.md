@@ -788,7 +788,8 @@ binding persist.
     `test/gitcode-adapter.test.js` covers the review requests (accepted
     roles, the filter before the cap, detail concurrency, the 429 wait, the
     request budget, no token or email in any output);
-    `test/gitcode-credential.test.js` the token lookup order and the
+    `test/gitcode-connection.test.js` the card's state as checks and reads
+    keep it; `test/gitcode-credential.test.js` the token lookup order and the
     transport against local HTTP servers (Bearer only, a redirect refused
     without reaching its target).
   - `test/fixture-privacy.test.js` — fails when any JSON file under

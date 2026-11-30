@@ -213,3 +213,9 @@ test('further pages are read as total_page announces them, at most four per scop
     ['prs-truncated', MAX_PULLS, 200],
   ])
 })
+
+test('a 429 without Retry-After holds requests back for a minute and says until when', async () => {
+  const { adapter } = await setup({ fake: { override: (path) => (path === '/user' ? { status: 429, headers: {}, body: { error_message: 'Limited' } } : undefined) } })
+  await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.retryAt === '2026-12-01T00:01:00.000Z')
+  await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.retryAt === '2026-12-01T00:01:00.000Z')
+})

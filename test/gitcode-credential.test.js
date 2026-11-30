@@ -94,6 +94,10 @@ test('a self-hosted GC_HOST ignores the token variables and reads its own gc log
   })
   assert.deepEqual(where(found), { token: 'self-hosted', host: 'code.example.com', source: { file: 'gc' } })
   assert.equal(normalizeHost('atomgit.com'), 'atomgit.com')
+  for (const unusable of ['localhost:8080', 'git_corp.example', 'https://git.corp/gitcode']) {
+    const { found: none } = await lookup({ env: { GC_TOKEN: 'meant-for-self-hosted' }, shell: { GC_HOST: unusable } })
+    assert.equal(none, null, `${unusable}: an unusable GC_HOST never sends the token to the public API`)
+  }
   assert.equal(normalizeHost('not a host'), null)
 })
 
@@ -152,4 +156,21 @@ test('the transport reports an unreachable host as network, without the token', 
   await closed.close()
   await assert.rejects(createFetchTransport().get(`${closed.origin}/user`, { token: 'secret-token' }),
     (error) => error.code === 'network' && !error.message.includes('secret-token'))
+})
+
+test('an abort or a timeout while the body arrives is the abort or a timeout, not an unreadable answer', async () => {
+  const stalled = await server((req, res) => {
+    res.setHeader('content-type', 'application/json')
+    res.write('{"login":')
+  })
+  try {
+    const controller = new AbortController()
+    const reading = createFetchTransport().get(`${stalled.origin}/user`, { token: 'secret-token', signal: controller.signal })
+    setTimeout(() => controller.abort(new Error('deadline')), 50)
+    await assert.rejects(reading, (error) => error.message === 'deadline')
+    await assert.rejects(createFetchTransport({ timeoutMs: 100 }).get(`${stalled.origin}/user`, { token: 'secret-token' }),
+      (error) => error.code === 'network' && error.reason === 'timeout' && error.message === 'GitCode did not answer within 0.1 s')
+  } finally {
+    stalled.close()
+  }
 })

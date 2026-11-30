@@ -150,7 +150,11 @@ export function createGitcodeClient({ transport, token, host = DEFAULT_HOST, lim
       const error = gitcodeError(answer.status, answer.body, answer.headers, path, clock.now())
       // GitCode's own words could echo the token: it never reaches a message.
       if (token !== '') error.message = error.message.split(token).join('<token>')
-      if (error.code === 'rate-limit') limiter.block(error.retryAt === null ? clock.now() + DEFAULT_RATE_LIMIT_WAIT_MS : Date.parse(error.retryAt))
+      if (error.code === 'rate-limit') {
+        const at = error.retryAt === null ? clock.now() + DEFAULT_RATE_LIMIT_WAIT_MS : Date.parse(error.retryAt)
+        limiter.block(at)
+        error.retryAt = new Date(at).toISOString()
+      }
       throw error
     },
   }

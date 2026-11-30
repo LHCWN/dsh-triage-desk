@@ -136,7 +136,9 @@ export async function lookupGitcodeCredential({ env, platform, runProcess, readF
   }
   const first = (name) => layers.map((layer) => layer.values[name]).find((value) => typeof value === 'string' && value !== '') || ''
   const found = (token, source) => ({ token, host, source, fingerprint: fingerprint(host, source, token) })
-  const host = normalizeHost(first('GC_HOST')) || DEFAULT_HOST
+  // A GC_HOST that is not a host name finds no credential: its token must never go to the public API.
+  const host = first('GC_HOST') === '' ? DEFAULT_HOST : normalizeHost(first('GC_HOST'))
+  if (host === null) return null
   if (PUBLIC_HOSTS.has(host)) {
     for (const layer of layers) {
       for (const variable of TOKEN_VARIABLES) {

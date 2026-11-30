@@ -3022,6 +3022,7 @@ const openSettings = async (harness) => {
     [gitcodeState('unreachable', { message: 'GitCode could not be reached (ENOTFOUND)' }), 'settings.gitcodeStatus.unreachable', 'settings.gitcodeUnreachable'],
     [gitcodeState('error', { message: 'GitCode answered HTTP 502' }), 'settings.gitcodeStatus.error', 'settings.gitcodeError:GitCode answered HTTP 502'],
     [gitcodeState('connected', { login: 'gc-user', orgs: [], expiresAt: '2026-01-05T00:00:00.000Z' }), null, 'settings.gitcodeExpiresSoon:'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'all_groups' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.all_groups'],
   ]
   for (const [connection, summary, detail] of cases) {
     const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig, clock: { now: Date.parse('2026-01-01T09:00:00.000Z') } })
@@ -3032,6 +3033,9 @@ const openSettings = async (harness) => {
     if (summary === null) harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
     assert.ok(harness.text().includes(detail), connection.state + ': ' + detail)
     if (connection.state === 'connected') assert.ok(harness.text().includes('settings.gitcodeOrgsNone'))
+    if (connection.orgs === null) {
+      assert.ok(!harness.text().includes('settings.gitcodeOrgsNone'), 'organizations never read are not called none')
+    }
     harness.dispose()
   }
   const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig })
@@ -3052,7 +3056,7 @@ const openSettings = async (harness) => {
     title: 'GitCode PR', url: 'https://gitcode.com/cann/ops-nn/merge_requests/17258', reasonDetail: 'direct approval request',
   }
   const mixed = {
-    ...inbox({ review: [pull('review', 1), gitcodeRow] }),
+    ...inbox({ review: [pull('review', 1), gitcodeRow], respond: [pull('respond', 8, { url: 'https://example.com/elsewhere' })] }),
     sources: [tester, acme, gitcodeMe, cann],
     meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
   }
@@ -3069,6 +3073,9 @@ const openSettings = async (harness) => {
   const launch = flattenTree(row.props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn')
   assert.equal(launch.props.disabled, true)
   assert.equal(launch.props.title, 'launch.forgeUnavailable:GitCode')
+  const [elsewhere] = rowNodes(harness, 'PR 8')
+  assert.equal(flattenTree(elsewhere.props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn').props.disabled, true,
+    'a GitHub row without a github.com link still cannot launch')
   const [githubRow] = rowNodes(harness, 'PR 1')
   assert.equal(flattenTree(githubRow.props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn').props.disabled, false)
   harness.click(harness.nodes().find((node) => node.type === 'button' && node.props['aria-label'] === 'launch.sectionTitle'))

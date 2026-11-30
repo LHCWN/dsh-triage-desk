@@ -98,21 +98,29 @@ export async function checkGitcodeConnection({ account, transport, clock, refres
   return status
 }
 
+/** The permissions an inbox read uses (`/user`, `/user/pulls` and pull request details). */
+const READ_PERMISSIONS = ['all_user', 'all_pr']
+
 /**
- * Keeps the account's status in step with inbox reads: a failed read shows
- * its state (a token that expired since the check reads as rejected), a
- * successful one shows the account as connected, keeping the organizations
- * the last check listed.
+ * Keeps the account's status in step with inbox reads made with
+ * `credential`: a failed read shows its state (a token that expired since
+ * the check reads as rejected), a successful one shows the account as
+ * connected again, keeping the organizations and expiry the check found.
+ * Only a check knows those, so before the first check a read leaves the
+ * status unknown and Settings checks. A read that started with another
+ * credential, or a missing permission the read does not use, is left alone.
  */
-export function noteGitcodeRead(account, result, error) {
-  const credential = account.current()
-  if (credential === null) return
-  const previous = account.status() || empty(credential)
+export function noteGitcodeRead(account, credential, result, error) {
+  const current = account.current()
+  if (current === null || current.fingerprint !== credential.fingerprint) return
+  const previous = account.status()
+  if (previous === null) return
   if (error !== null) {
     // A deadline abort or a missing token says nothing about the connection.
     if (!(error instanceof ForgeError) || error.reason === 'no-token') return
     account.setStatus(failedConnection(error, previous))
     return
   }
+  if (previous.state === 'forbidden' && !READ_PERMISSIONS.includes(previous.permission)) return
   account.setStatus({ ...previous, state: 'connected', login: result.viewer.login, permission: null, retryAt: null, message: null })
 }

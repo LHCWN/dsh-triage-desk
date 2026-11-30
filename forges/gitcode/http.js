@@ -57,7 +57,7 @@ export function createFetchTransport({ fetch: fetchImpl, timeoutMs = REQUEST_TIM
         })
       } catch (error) {
         if (signal !== undefined && signal.aborted) throw signal.reason ?? error
-        throw transportFailure(error, bound.aborted)
+        throw transportFailure(error, bound.aborted, timeoutMs)
       }
       const headers = {}
       response.headers.forEach((value, name) => {
@@ -65,7 +65,14 @@ export function createFetchTransport({ fetch: fetchImpl, timeoutMs = REQUEST_TIM
       })
       // A redirect status that reaches us (a `fetch` that does not refuse it) is refused here.
       if (response.status >= 300 && response.status < 400) throw redirectRefused()
-      const text = await response.text().catch(() => '')
+      let text
+      try {
+        text = await response.text()
+      } catch (error) {
+        // The body stopped arriving: the caller's abort, the timeout, or the connection.
+        if (signal !== undefined && signal.aborted) throw signal.reason ?? error
+        throw transportFailure(error, bound.aborted, timeoutMs)
+      }
       let body = null
       try {
         if (text !== '') body = JSON.parse(text)
@@ -80,8 +87,8 @@ export function createFetchTransport({ fetch: fetchImpl, timeoutMs = REQUEST_TIM
 const redirectRefused = () => new ForgeError('server', 'GitCode answered with a redirect, which is refused so the token is not sent onward', { reason: 'redirect' })
 
 /** A `fetch` that threw: a refused redirect, a timeout, or no connection. Never includes the request headers. */
-function transportFailure(error, timedOut) {
-  if (timedOut) return new ForgeError('network', `GitCode did not answer within ${REQUEST_TIMEOUT_MS / 1000} s`, { reason: 'timeout' })
+function transportFailure(error, timedOut, timeoutMs) {
+  if (timedOut) return new ForgeError('network', `GitCode did not answer within ${timeoutMs / 1000} s`, { reason: 'timeout' })
   const cause = error && error.cause
   const text = `${(error && error.message) || ''} ${(cause && cause.message) || ''}`
   if (/redirect/i.test(text)) return redirectRefused()
