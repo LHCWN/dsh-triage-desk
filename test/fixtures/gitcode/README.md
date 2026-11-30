@@ -39,7 +39,8 @@ for leaked personal data.
   `bot`/`robot` part of the real login. A bot with no such part in its login
   stays `user-*`; its display name keeps the `（机器人）` ("robot") suffix
   where GitCode shows one. People's display names equal their placeholder.
-- User IDs are replaced with counters of the same type. Pull request, comment,
+- Account IDs (a person's `id`, and `user_id`, `arts_id` and `source_id`
+  anywhere) are replaced with counters of the same type. Pull request, comment,
   repository and run IDs, commit SHAs and trace IDs are kept.
 - Titles, descriptions, commit messages and comment bodies are `<redacted>`.
   Slash-command comments (`/lgtm`, `/approve`, `/compile`) are kept, since bots

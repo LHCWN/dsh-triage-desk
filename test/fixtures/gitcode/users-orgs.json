@@ -16,9 +16,9 @@
       "my_role": {
         "id": 2837038,
         "access_level": 50,
-        "source_id": 15469756,
+        "source_id": 100002,
         "source_type": "Namespace",
-        "user_id": 12416903,
+        "user_id": 100003,
         "notification_level": 3,
         "created_at": "11/26/26, 2:08 PM",
         "updated_at": "11/26/26, 2:08 PM",

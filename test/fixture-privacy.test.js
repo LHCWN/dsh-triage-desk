@@ -17,14 +17,18 @@ const FORBIDDEN_KEYS = new Set(['email', 'iam_id', 'object_id', 'avatar_url', 'p
 const CREDENTIAL_KEYS = new Set(['token', 'access_token', 'private_token', 'private-token', 'authorization', 'cookie', 'set-cookie', 'password', 'secret'])
 /** Opaque IDs that may mix case and digits without being secrets. */
 const ID_KEYS = new Set(['node_id', 'cursor', 'startCursor', 'endCursor'])
-/** Fields of a person object (one with `login` or `username`) that must hold a placeholder. */
-const PERSON_KEYS = new Set(['login', 'username', 'name', 'nickname', 'nick_name'])
-/** Keys whose value names a repository as `owner/…/repo`. */
-const REPO_NAME_KEYS = new Set(['full_name', 'full_path', 'path_with_namespace', 'project'])
+/** Fields of a person object (one with `login` or `username`) that must hold a placeholder (or be empty). */
+const PERSON_KEYS = new Set(['login', 'username', 'name', 'name_cn', 'nickname', 'nick_name'])
+/** Keys whose value names a repository as `owner/…/repo` (`human_name` spaces the slashes). */
+const REPO_NAME_KEYS = new Set(['full_name', 'full_path', 'path_with_namespace', 'project', 'human_name'])
+/** Keys that hold an account's ID anywhere, besides a person object's `id`. */
+const USER_ID_KEYS = new Set(['user_id', 'arts_id', 'source_id'])
+/** A replaced account ID: a zero-padded counter string, or a small number. */
+const isCounterId = (id) => (typeof id === 'string' ? /^0{16}[0-9a-f]+$/.test(id) : Number.isInteger(id) && id < 1_000_000)
 /** Logins and names of people are placeholders: the recording account is `me`, its organization `my-org`. */
 const PLACEHOLDER = /^(?:me|my-org|user-[a-z]{1,2}|ci-bot-[a-z]|robot-[a-z])(?:（机器人）)?$/
 /** Public organizations the fixtures were recorded from (paths and display names); every other account name must be a placeholder. */
-const PUBLIC_NAMESPACES = new Set(['atomgit-cli', 'openHiTLS', 'cann', 'CANN', 'mindspore', 'hf_mirrors', 'Qwen'])
+const PUBLIC_NAMESPACES = new Set(['atomgit-cli', 'openHiTLS', 'cann', 'CANN', 'mindspore', 'hf_mirrors', 'HuggingFace镜像', 'Qwen'])
 /** The name git records for a commit's author or committer. */
 const GIT_AUTHOR = 'git-author'
 
@@ -77,7 +81,8 @@ function problems(value, where = '$', key = null, parent = null) {
       const lower = k.toLowerCase()
       if (FORBIDDEN_KEYS.has(lower)) found.push(`${at}: forbidden key`)
       if (CREDENTIAL_KEYS.has(lower) && !(typeof item === 'string' && (item === '' || isPlaceholder(item)))) found.push(`${at}: credential`)
-      if (person && PERSON_KEYS.has(k) && typeof item === 'string' && !PLACEHOLDER.test(item)) found.push(`${at}: not a placeholder login`)
+      if (person && PERSON_KEYS.has(k) && typeof item === 'string' && item !== '' && !PLACEHOLDER.test(item)) found.push(`${at}: not a placeholder login`)
+      if (((person && k === 'id') || USER_ID_KEYS.has(k)) && !isCounterId(item)) found.push(`${at}: account ID`)
       if (gitAuthor && k === 'name' && item !== GIT_AUTHOR && !PLACEHOLDER.test(item)) found.push(`${at}: not a placeholder login`)
       if (key === 'namespace' && k === 'path' && !allowedName(item)) found.push(`${at}: account name`)
       found.push(...problems(item, at, k, value))
@@ -118,6 +123,10 @@ test('the guard catches each kind of leak, one rule per sample', () => {
     [{ icon: 'https://cdn-img.gitcode.com/a/b.png' }, '$.icon: avatar or image URL'],
     [{ user: { login: 'real-person' } }, '$.user.login: not a placeholder login'],
     [{ user: { login: 'me', name: 'Real Name' } }, '$.user.name: not a placeholder login'],
+    [{ user: { login: 'me', name_cn: '真名' } }, '$.user.name_cn: not a placeholder login'],
+    [{ user: { login: 'me', id: '6a8c03e551146c53058d66d8' } }, '$.user.id: account ID'],
+    [{ my_role: { user_id: 12416903 } }, '$.my_role.user_id: account ID'],
+    [{ human_name: 'Real Dev / cli' }, '$.human_name: account name (Real Dev)'],
     [{ commit: { author: { name: 'Jane Doe', date: '2026-01-01T00:00:00Z' } } }, '$.commit.author.name: not a placeholder login'],
     [{ repo: { namespace: { path: 'realdev' } } }, '$.repo.namespace.path: account name'],
     [{ html_url: 'https://gitcode.com/realdev/openhitls.git' }, '$.html_url: account name (realdev)'],
@@ -128,7 +137,9 @@ test('the guard catches each kind of leak, one rule per sample', () => {
   ]
   for (const [sample, reason] of leaks) assert.deepEqual(problems(sample), [reason], JSON.stringify(sample))
   const clean = {
-    user: { login: 'user-a', name: 'user-a（机器人）', id: '0000000000000000000000a1' },
+    user: { login: 'user-a', name: 'user-a（机器人）', name_cn: '', id: '0000000000000000000000a1' },
+    my_role: { user_id: 100003 },
+    human_name: 'HuggingFace镜像 / Qwen / Qwen3-0.6B',
     commit: { author: { name: GIT_AUTHOR, date: '2026-01-01T00:00:00Z' } },
     sha: '64e5eb3455f4523a1f0d59914c4fc5a6f972c6c7',
     node_id: 'PR_kwDOAbCdEf5xYz12345',

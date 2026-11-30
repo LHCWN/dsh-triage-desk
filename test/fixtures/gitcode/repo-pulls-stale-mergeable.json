@@ -61,8 +61,8 @@
         }
       ],
       "user": {
-        "id": "00000000000000000000000a",
-        "user_id": "00000000000000000000000b",
+        "id": "00000000000000000000000b",
+        "user_id": "00000000000000000000000c",
         "login": "user-at",
         "name": "user-at",
         "state": "active",
@@ -76,7 +76,7 @@
         "ref": "fix1",
         "sha": "d7831248b3c85bd75f6748e99eafae3884974848",
         "user": {
-          "id": "00000000000000000000000a",
+          "id": "00000000000000000000000b",
           "login": "user-at",
           "name": "user-at",
           "state": "active",
@@ -92,7 +92,7 @@
           "path": "openhitls",
           "description": "<redacted>",
           "owner": {
-            "id": "00000000000000000000000a",
+            "id": "00000000000000000000000b",
             "login": "user-at",
             "name": "user-at",
             "state": "active",
@@ -100,7 +100,7 @@
             "html_url": "https://gitcode.com/user-at"
           },
           "assigner": {
-            "id": "00000000000000000000000a",
+            "id": "00000000000000000000000b",
             "login": "user-at",
             "name": "user-at",
             "state": "active",
@@ -116,7 +116,7 @@
         "ref": "main",
         "sha": "ace87e3ed13832f21890768d040fb64a681b1063",
         "user": {
-          "id": "00000000000000000000000c",
+          "id": "00000000000000000000000d",
           "login": "user-au",
           "name": "user-au",
           "state": "active",
@@ -132,7 +132,7 @@
           "path": "openhitls",
           "description": "<redacted>",
           "owner": {
-            "id": "00000000000000000000000c",
+            "id": "00000000000000000000000d",
             "login": "user-au",
             "name": "user-au",
             "state": "active",
@@ -140,7 +140,7 @@
             "html_url": "https://gitcode.com/user-au"
           },
           "assigner": {
-            "id": "00000000000000000000000c",
+            "id": "00000000000000000000000d",
             "login": "user-au",
             "name": "user-au",
             "state": "active",

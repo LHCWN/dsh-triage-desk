@@ -54,7 +54,7 @@
     "closed_at": "2026-11-30T15:46:04+08:00",
     "merged_at": "2026-11-30T15:46:04+08:00",
     "merged_by": {
-      "id": "000000000000000000000017",
+      "id": "000000000000000000000018",
       "login": "user-ba",
       "name": "user-ba",
       "html_url": "https://gitcode.com/user-ba"
@@ -64,7 +64,7 @@
     "prune_branch": false,
     "mergeable": true,
     "user": {
-      "id": "000000000000000000000018",
+      "id": "000000000000000000000019",
       "login": "user-bb",
       "name": "user-bb",
       "html_url": "https://gitcode.com/user-bb"
@@ -83,7 +83,7 @@
         "html_url": "https://gitcode.com/user-bb/cli.git"
       },
       "user": {
-        "id": "000000000000000000000018",
+        "id": "000000000000000000000019",
         "login": "user-bb",
         "name": "user-bb",
         "html_url": "https://gitcode.com/user-bb"

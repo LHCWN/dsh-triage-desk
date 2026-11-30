@@ -15,8 +15,8 @@
       "draft": false,
       "labels": [],
       "user": {
-        "id": "000000000000000000000005",
-        "user_id": "000000000000000000000006",
+        "id": "000000000000000000000006",
+        "user_id": "000000000000000000000007",
         "login": "user-aq",
         "name": "user-aq",
         "state": "active",
@@ -30,7 +30,7 @@
         "ref": "bugfix/harmonyos-elf-sign",
         "sha": "64e5eb3455f4523a1f0d59914c4fc5a6f972c6c7",
         "user": {
-          "id": "000000000000000000000005",
+          "id": "000000000000000000000006",
           "login": "user-aq",
           "name": "user-aq",
           "state": "active",
@@ -46,7 +46,7 @@
           "path": "cli",
           "description": "<redacted>",
           "owner": {
-            "id": "000000000000000000000005",
+            "id": "000000000000000000000006",
             "login": "user-aq",
             "name": "user-aq",
             "state": "active",
@@ -54,7 +54,7 @@
             "html_url": "https://gitcode.com/user-aq"
           },
           "assigner": {
-            "id": "000000000000000000000005",
+            "id": "000000000000000000000006",
             "login": "user-aq",
             "name": "user-aq",
             "state": "active",
@@ -70,7 +70,7 @@
         "ref": "main",
         "sha": "fc5a6c348e2f0b4f02262cb92d5c6b7f9647322e",
         "user": {
-          "id": "000000000000000000000007",
+          "id": "000000000000000000000008",
           "login": "user-ar",
           "name": "user-ar",
           "state": "active",
@@ -86,7 +86,7 @@
           "path": "cli",
           "description": "<redacted>",
           "owner": {
-            "id": "000000000000000000000007",
+            "id": "000000000000000000000008",
             "login": "user-ar",
             "name": "user-ar",
             "state": "active",
@@ -94,7 +94,7 @@
             "html_url": "https://gitcode.com/user-ar"
           },
           "assigner": {
-            "id": "000000000000000000000007",
+            "id": "000000000000000000000008",
             "login": "user-ar",
             "name": "user-ar",
             "state": "active",
@@ -146,8 +146,8 @@
       "draft": false,
       "labels": [],
       "user": {
-        "id": "000000000000000000000008",
-        "user_id": "000000000000000000000009",
+        "id": "000000000000000000000009",
+        "user_id": "00000000000000000000000a",
         "login": "user-as",
         "name": "user-as",
         "state": "active",
@@ -161,7 +161,7 @@
         "ref": "agent/fix-pr-double-get-06fbc4d2f060",
         "sha": "c098d9741234a031058e254aaa73bd936e234b0e",
         "user": {
-          "id": "000000000000000000000008",
+          "id": "000000000000000000000009",
           "login": "user-as",
           "name": "user-as",
           "state": "active",
@@ -176,7 +176,7 @@
           "name": "cli",
           "path": "cli",
           "owner": {
-            "id": "000000000000000000000008",
+            "id": "000000000000000000000009",
             "login": "user-as",
             "name": "user-as",
             "state": "active",
@@ -184,7 +184,7 @@
             "html_url": "https://gitcode.com/user-as"
           },
           "assigner": {
-            "id": "000000000000000000000008",
+            "id": "000000000000000000000009",
             "login": "user-as",
             "name": "user-as",
             "state": "active",
@@ -200,7 +200,7 @@
         "ref": "main",
         "sha": "fc5a6c348e2f0b4f02262cb92d5c6b7f9647322e",
         "user": {
-          "id": "000000000000000000000007",
+          "id": "000000000000000000000008",
           "login": "user-ar",
           "name": "user-ar",
           "state": "active",
@@ -216,7 +216,7 @@
           "path": "cli",
           "description": "<redacted>",
           "owner": {
-            "id": "000000000000000000000007",
+            "id": "000000000000000000000008",
             "login": "user-ar",
             "name": "user-ar",
             "state": "active",
@@ -224,7 +224,7 @@
             "html_url": "https://gitcode.com/user-ar"
           },
           "assigner": {
-            "id": "000000000000000000000007",
+            "id": "000000000000000000000008",
             "login": "user-ar",
             "name": "user-ar",
             "state": "active",

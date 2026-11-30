@@ -24,8 +24,8 @@
     "created_at": "2025-04-29T10:42:52.675+08:00",
     "updated_at": "2026-01-14T11:50:10.371+08:00",
     "creator": {
-      "id": "000000000000000000000023",
-      "arts_id": "000000000000000000000024",
+      "id": "000000000000000000000024",
+      "arts_id": "000000000000000000000025",
       "username": "user-bg",
       "nickname": "user-bg"
     },
@@ -48,7 +48,7 @@
     "fork": false,
     "pushed_at": "2026-12-01T04:51:43.177+08:00",
     "owner": {
-      "id": "000000000000000000000024",
+      "id": "000000000000000000000025",
       "login": "user-bg",
       "name": "user-bg",
       "html_url": "https://gitcode.com/user-bg",
@@ -56,7 +56,7 @@
       "url": "https://api.gitcode.com/api/v5/users/user-bg"
     },
     "assigner": {
-      "id": "000000000000000000000024",
+      "id": "000000000000000000000025",
       "login": "user-bg",
       "name": "user-bg",
       "html_url": "https://gitcode.com/user-bg",
