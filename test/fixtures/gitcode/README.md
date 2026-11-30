@@ -1,6 +1,6 @@
 # GitCode fixtures
 
-Answers recorded from the live GitCode API on 2026-11-30 for the #70 spike.
+Answers recorded from the live GitCode API on 2026-11-30 (issue #70).
 Each file is one request:
 
 ```json
@@ -26,6 +26,8 @@ for leaked personal data.
   `headers.total_count` still shows the full count.
 
 ## Sanitizing
+
+`test/fixture-privacy.test.js` holds the exact rules and fails on a leak.
 
 - `email`, `iam_id`, `object_id`, `avatar_url` and `photo` are removed.
 - The recording account is `me`, its organization `my-org`. Other people are

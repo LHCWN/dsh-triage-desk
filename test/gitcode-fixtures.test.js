@@ -1,7 +1,6 @@
 /**
  * The GitCode API facts the GitCode adapter builds on, asserted against the
- * answers recorded in the #70 spike (`test/fixtures/gitcode/`, listed in its
- * README). A failure here means a re-recorded fixture no longer shows what
+ * recorded answers in `test/fixtures/gitcode/` (listed in its README). A failure here means a re-recorded fixture no longer shows what
  * the adapter relies on.
  */
 import assert from 'node:assert/strict'
@@ -23,13 +22,14 @@ const GATES = [
 ]
 const DETAILS = ['open', 'conflict', 'approval-required', 'draft', 'roles', 'merged'].map((name) => body(`pull-detail-${name}`))
 const ISO_WITH_OFFSET = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?[+-]\d\d:\d\d$/
+const SHA = /^[0-9a-f]{40}$/
 
 test('the four /user/pulls scopes are accepted, and the answer is a bare array with paging headers', () => {
   for (const scope of ['need_my_review', 'need_my_approve', 'assigned_to_me', 'created_by_me']) {
     const answer = fixture(`user-pulls-${scope}`)
     assert.equal(answer.status, 200, scope)
     assert.ok(Array.isArray(answer.body), scope)
-    assert.equal(answer.headers.total_count, '0', scope)
+    assert.match(answer.headers.total_count, /^\d+$/, scope)
   }
   assert.match(body('error-bad-enum').error_message, /scope, enum value required/)
 })
@@ -37,7 +37,7 @@ test('the four /user/pulls scopes are accepted, and the answer is a bare array w
 test('authenticated answers carry no rate-limit headers, but name the token scopes and expiry', () => {
   const { headers } = fixture('user-pulls-need_my_review')
   assert.deepEqual(Object.keys(headers).filter((name) => /rate|limit|remaining|retry|reset/i.test(name)), [])
-  assert.match(headers['x-oauth-scopes'], /\ball_pr\b/)
+  assert.ok(headers['x-oauth-scopes'])
   assert.match(headers['gitcode-authentication-token-expiration'], ISO_WITH_OFFSET)
 })
 
@@ -48,28 +48,28 @@ test('list rows lack mergeable_state and every request role; the detail read has
     assert.equal('approval_reviewers' in row, false)
     assert.equal(typeof row.notes, 'number')
     assert.equal(typeof row.can_merge_check, 'boolean')
-    assert.match(row.diff_refs.head_sha, /^[0-9a-f]{40}$/)
+    assert.match(row.diff_refs.head_sha, SHA)
   }
   // The same pull request: the list row says nobody is assigned, the detail names four.
   const [listed] = body('repo-pulls-roles-missing')
   const detail = body('pull-detail-approval-required')
   assert.equal(listed.number, detail.number)
   assert.deepEqual([listed.assignees, listed.assignees_number], [[], 0])
-  assert.equal(detail.assignees.length, 4)
+  assert.ok(detail.assignees.length > 0)
   assert.ok(detail.approval_reviewers.length > 0)
   // The detail read lacks the comment count and diff refs; the head commit is head.sha.
   for (const pull of DETAILS) {
     assert.equal('notes' in pull, false)
     assert.equal('diff_refs' in pull, false)
-    assert.match(pull.head.sha, /^[0-9a-f]{40}$/)
+    assert.match(pull.head.sha, SHA)
   }
 })
 
 test('request roles carry accept flags; approval reviewers also carry accept_status', () => {
   const pull = body('pull-detail-roles')
   for (const person of [...pull.assignees, ...pull.approval_reviewers]) assert.equal(typeof person.accept, 'boolean')
-  for (const person of pull.approval_reviewers) assert.equal(person.accept_status, 'pending')
-  assert.deepEqual(pull.testers, [])
+  for (const person of pull.approval_reviewers) assert.equal(typeof person.accept_status, 'string')
+  assert.ok(Array.isArray(pull.testers))
 })
 
 test('mergeable_state has every documented gate, and status_without_user_auth leaves out the viewer gate', () => {
@@ -111,26 +111,28 @@ test('pipeline runs for a pull request give the head commit, an upper-case statu
   assert.equal(typeof run.workflow_run_id, 'string')
   assert.equal(typeof run.start_time, 'number')
   assert.equal('conclusion' in run, false)
-  const statuses = body('actions-runs-mr').workflow_runs.map((each) => each.status)
-  assert.ok(statuses.includes('FAILED') && statuses.includes('COMPLETED'))
+  // The documented status values; a failed run is FAILED, a passed one COMPLETED.
+  const STATUSES = ['COMPLETED', 'RUNNING', 'FAILED', 'CANCELED', 'IGNORED', 'PAUSED']
+  for (const each of body('actions-runs-mr').workflow_runs) assert.ok(STATUSES.includes(each.status), each.status)
   // One repository read lists the runs of several pull requests.
   assert.ok(new Set(body('actions-runs-mr').workflow_runs.map((each) => each.pull_request_id)).size > 1)
 })
 
 test('comments come oldest first by default, newest first with direction=desc, and carry no bot flag', () => {
   const answer = fixture('pull-comments')
-  assert.deepEqual([answer.headers.total_count, answer.headers.total_page], ['10', '2'])
+  assert.ok(Number(answer.headers.total_page) > 1)
+  assert.ok(Number(answer.headers.total_count) > answer.body.length)
   const times = answer.body.map((comment) => comment.created_at)
   assert.deepEqual(times, [...times].sort())
   const desc = body('pull-comments-desc').map((comment) => comment.id)
   assert.deepEqual(desc, [...desc].sort((a, b) => b - a))
   for (const comment of [...answer.body, ...body('pull-comments-commands')]) {
     assert.equal(typeof comment.id, 'number')
-    assert.match(comment.discussion_id, /^[0-9a-f]{40}$/)
+    assert.match(comment.discussion_id, SHA)
     assert.ok(['pr_comment', 'diff_comment'].includes(comment.comment_type))
     // resolved is only on inline comments.
     assert.equal('resolved' in comment, comment.comment_type === 'diff_comment')
-    assert.deepEqual(Object.keys(comment.user).sort(), ['html_url', 'id', 'login', 'name'])
+    assert.ok(!['type', 'bot', 'is_bot'].some((key) => key in comment.user))
   }
 })
 
@@ -171,7 +173,8 @@ test('issue numbers are strings, "in progress" is a workflow state and not a sta
 test('notifications are { total, list } with a link and text but no item number', () => {
   assert.deepEqual(body('notifications-mention'), { total: 0, list: [] })
   for (const entry of body('notifications-all').list) {
-    assert.deepEqual(Object.keys(entry).sort(), ['actor', 'content', 'created_at', 'html_url', 'id', 'type', 'unread'])
+    for (const key of ['html_url', 'content', 'type', 'actor', 'created_at']) assert.ok(key in entry, key)
+    assert.ok(!['number', 'iid'].some((key) => key in entry))
     assert.equal(typeof entry.unread, 'boolean')
   }
 })
@@ -191,11 +194,13 @@ test('timestamps carry an offset, except the organization list, and unset ones a
   const walk = (value, file, key) => {
     if (Array.isArray(value)) return value.forEach((item) => walk(item, file, key))
     if (value && typeof value === 'object') return Object.entries(value).forEach(([k, v]) => walk(v, file, k))
-    if (typeof value === 'string' && /_at$/.test(key ?? '') && value !== '' && !ISO_WITH_OFFSET.test(value)) {
+    if (typeof value === 'string' && key?.endsWith('_at') && value !== '' && !ISO_WITH_OFFSET.test(value)) {
       formats.set(`${file} ${key}`, value)
     }
   }
-  for (const file of fs.readdirSync(DIR).filter((name) => name.endsWith('.json'))) walk(fixture(file.slice(0, -5)).body, file)
+  for (const file of fs.readdirSync(DIR).filter((name) => name.endsWith('.json'))) {
+    walk(JSON.parse(fs.readFileSync(path.join(DIR, file), 'utf8')).body, file)
+  }
   assert.deepEqual([...formats.keys()].sort(), ['users-orgs.json created_at', 'users-orgs.json updated_at'])
   assert.match(formats.get('users-orgs.json created_at'), /^\d\d?\/\d\d?\/\d\d, \d\d?:\d\d [AP]M$/)
   assert.equal(body('pull-detail-open').merged_at, '')

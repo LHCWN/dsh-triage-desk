@@ -15,20 +15,16 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures')
 const FORBIDDEN_KEYS = new Set(['email', 'iam_id', 'object_id', 'avatar_url', 'photo', 'token', 'access_token', 'private_token'])
 /** An email address; `git@<host>:` in an SSH clone URL is not one. */
 const EMAIL = /[\w.+-]+@(?![\w.-]+:)[\w-]+(?:\.[\w-]+)+/
-/** 20+ letters and digits mixing upper case, lower case and digits, as GitCode tokens do. Hex IDs are lower case. */
-const TOKEN_LIKE = /(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{20,}(?![A-Za-z0-9])/
+/** A run of 20+ letters and digits that mixes upper case, lower case and digits, as API tokens do; hex IDs and SHAs are lower case. */
+const tokenLike = (text) => (text.match(/[A-Za-z0-9]{20,}/g) ?? []).some((run) => /[A-Z]/.test(run) && /[a-z]/.test(run) && /\d/.test(run))
 const BEARER = /\bBearer\s+(?!<)\S/
 const AVATAR = /avatar|cdn-img\.|\.(?:png|jpe?g|gif|webp|svg)(?:[?#]|$)/i
+/** Fields of a person object (one with `login` or `username`) that must hold a placeholder. */
+const PERSON_KEYS = new Set(['login', 'username', 'name', 'nickname', 'nick_name'])
 /** Logins and names of people are placeholders: the recording account is `me`, its organization `my-org`. */
 const PLACEHOLDER = /^(?:me|my-org|user-[a-z]{1,2}|ci-bot-[a-z]|robot-[a-z])(?:（机器人）)?$/
 
-function jsonFiles(dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) return jsonFiles(full)
-    return entry.name.endsWith('.json') ? [full] : []
-  })
-}
+const jsonFiles = (dir) => fs.readdirSync(dir, { recursive: true }).filter((file) => file.endsWith('.json')).map((file) => path.join(dir, file))
 
 /** Every problem in one parsed fixture, as `<json path>: <reason>`. */
 function problems(value, where = '$') {
@@ -39,7 +35,7 @@ function problems(value, where = '$') {
     for (const [key, item] of Object.entries(value)) {
       const at = `${where}.${key}`
       if (FORBIDDEN_KEYS.has(key.toLowerCase())) found.push(`${at}: forbidden key`)
-      if (person && ['login', 'username', 'name', 'nickname', 'nick_name'].includes(key) && typeof item === 'string' && !PLACEHOLDER.test(item)) {
+      if (person && PERSON_KEYS.has(key) && typeof item === 'string' && !PLACEHOLDER.test(item)) {
         found.push(`${at}: not a placeholder login`)
       }
       found.push(...problems(item, at))
@@ -48,11 +44,11 @@ function problems(value, where = '$') {
   }
   if (typeof value !== 'string') return []
   return [
-    [EMAIL, 'email address'],
-    [TOKEN_LIKE, 'token-like string'],
-    [BEARER, 'bearer credential'],
-    [AVATAR, 'avatar or image URL'],
-  ].filter(([pattern]) => pattern.test(value)).map(([, reason]) => `${where}: ${reason}`)
+    [EMAIL.test(value), 'email address'],
+    [tokenLike(value), 'token-like string'],
+    [BEARER.test(value), 'bearer credential'],
+    [AVATAR.test(value), 'avatar or image URL'],
+  ].filter(([hit]) => hit).map(([, reason]) => `${where}: ${reason}`)
 }
 
 test('recorded fixtures carry no credentials, emails, avatars or real logins', () => {
