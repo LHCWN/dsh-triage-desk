@@ -1,0 +1,155 @@
+/**
+ * The GitCode credential lookup and the HTTP transport: where a token is
+ * found and in which order, that it never travels in command arguments, and
+ * that the transport refuses a redirect without sending the token onward.
+ */
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import path from 'node:path'
+import { test } from 'node:test'
+import { lookupGitcodeCredential, normalizeHost, TOKEN_VARIABLES } from '../forges/gitcode/credential.js'
+import { createFetchTransport, USER_AGENT } from '../forges/gitcode/http.js'
+
+const HOME = path.join(path.sep, 'home', 'tester')
+const VARIABLES = [...TOKEN_VARIABLES, 'GC_HOST', 'GC_CONFIG_DIR']
+const line = (values, prefix = []) => ['__td_gc__', ...prefix, ...VARIABLES.map((name) => values[name] || '')].join('\t')
+
+/**
+ * The lookup on `platform` with `env` as the plugin's environment, the login
+ * shell (or the Windows user and machine environments) answering `shell` /
+ * `user` / `machine`, and `files` as the file system. Returns the credential
+ * and every argv the lookup ran.
+ */
+async function lookup({ platform = 'linux', env = {}, shell = {}, user = {}, machine = {}, files = {}, noise = 'Welcome!\n' } = {}) {
+  const argvs = []
+  const runProcess = async (argv) => {
+    argvs.push(argv)
+    const stdout = platform === 'win32'
+      ? `${line(user, ['User'])}\r\n${line(machine, ['Machine'])}\r\n`
+      : `${noise}${line(shell)}\n`
+    return { code: 0, stdout, stderr: '' }
+  }
+  const readFile = async (file) => {
+    if (!Object.hasOwn(files, file)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+    return files[file]
+  }
+  const found = await lookupGitcodeCredential({ env, platform, runProcess, readFile, homedir: HOME, shell: '/bin/bash' })
+  return { found, argvs }
+}
+
+const where = (found) => found && { token: found.token, host: found.host, source: found.source }
+const authJson = (hosts) => JSON.stringify({ hosts })
+
+test('GC_TOKEN wins over GITCODE_TOKEN and ATOMGIT_TOKEN, as gc orders them, and the source names the variable', async () => {
+  const { found } = await lookup({ env: { GITCODE_TOKEN: 'b', GC_TOKEN: 'a', ATOMGIT_TOKEN: 'c' } })
+  assert.deepEqual(where(found), { token: 'a', host: 'gitcode.com', source: { variable: 'GC_TOKEN', where: 'process' } })
+  assert.deepEqual(where((await lookup({ env: { ATOMGIT_TOKEN: 'c' } })).found).source, { variable: 'ATOMGIT_TOKEN', where: 'process' })
+})
+
+test('the plugin\'s own environment wins over the login shell, which is asked only for its output', async () => {
+  const session = await lookup({ env: { GITCODE_TOKEN: 'session' }, shell: { GC_TOKEN: 'profile' } })
+  assert.deepEqual(where(session.found).source, { variable: 'GITCODE_TOKEN', where: 'process' }, 'a session token wins')
+  const gui = await lookup({ shell: { GITCODE_TOKEN: 'from-profile' } })
+  assert.deepEqual(where(gui.found), { token: 'from-profile', host: 'gitcode.com', source: { variable: 'GITCODE_TOKEN', where: 'shell' } })
+  assert.deepEqual(gui.argvs.map((argv) => argv.slice(0, 2)), [['/bin/bash', '-lic']])
+  assert.ok(gui.argvs.every((argv) => !argv.join(' ').includes('from-profile')), 'no token in the argv')
+})
+
+test('on Windows the user environment wins over the machine environment, so a setx is found', async () => {
+  const { found, argvs } = await lookup({ platform: 'win32', user: { GITCODE_TOKEN: 'user' }, machine: { GC_TOKEN: 'machine' } })
+  assert.deepEqual(where(found).source, { variable: 'GITCODE_TOKEN', where: 'user' })
+  assert.equal(argvs[0][0], 'powershell.exe')
+  assert.match(argvs[0].at(-1), /GetEnvironmentVariable\(\$_, \$t\)/)
+  assert.deepEqual(where((await lookup({ platform: 'win32', machine: { ATOMGIT_TOKEN: 'm' } })).found).source, { variable: 'ATOMGIT_TOKEN', where: 'machine' })
+})
+
+test('a gc login is found in auth.json: GC_CONFIG_DIR, else ~/.config/gc, the active user of the host', async () => {
+  const hosts = { 'gitcode.com': { active_user: 'me', users: { other: { token: 'other' }, me: { token: 'gc-login' } } } }
+  const home = await lookup({ files: { [path.join(HOME, '.config', 'gc', 'auth.json')]: authJson(hosts) } })
+  assert.deepEqual(where(home.found), { token: 'gc-login', host: 'gitcode.com', source: { file: 'gc' } })
+  const custom = await lookup({ shell: { GC_CONFIG_DIR: '/etc/gc' }, files: { [path.join('/etc/gc', 'auth.json')]: authJson(hosts) } })
+  assert.equal(custom.found.token, 'gc-login')
+  assert.equal((await lookup({ env: { GITCODE_TOKEN: 'env' }, files: { [path.join(HOME, '.config', 'gc', 'auth.json')]: authJson(hosts) } })).found.token, 'env',
+    'a variable wins over the login file, as in gc')
+  for (const broken of ['{', authJson({}), authJson({ 'gitcode.com': { active_user: 'ghost', users: {} } })]) {
+    assert.equal((await lookup({ files: { [path.join(HOME, '.config', 'gc', 'auth.json')]: broken } })).found, null, broken)
+  }
+})
+
+test('nothing found is null, also when the probe fails', async () => {
+  assert.equal((await lookup()).found, null)
+  const found = await lookupGitcodeCredential({
+    env: { GC_TOKEN: 'kept' }, platform: 'linux', homedir: HOME, shell: '/bin/sh',
+    runProcess: async () => { throw new Error('spawn failed') }, readFile: async () => { throw new Error('ENOENT') },
+  })
+  assert.equal(found.token, 'kept')
+})
+
+test('a self-hosted GC_HOST ignores the token variables and reads its own gc login, as gc does', async () => {
+  const hosts = { 'code.example.com': { active_user: 'me', users: { me: { token: 'self-hosted' } } } }
+  const { found } = await lookup({
+    env: { GC_TOKEN: 'public' },
+    shell: { GC_HOST: 'https://Code.Example.com/' },
+    files: { [path.join(HOME, '.config', 'gc', 'auth.json')]: authJson(hosts) },
+  })
+  assert.deepEqual(where(found), { token: 'self-hosted', host: 'code.example.com', source: { file: 'gc' } })
+  assert.equal(normalizeHost('atomgit.com'), 'atomgit.com')
+  assert.equal(normalizeHost('not a host'), null)
+})
+
+test('the fingerprint changes with the token or its source and never contains the token', async () => {
+  const a = (await lookup({ env: { GC_TOKEN: 'token-aaaaaaaaaaaa' } })).found
+  const b = (await lookup({ env: { GC_TOKEN: 'token-bbbbbbbbbbbb' } })).found
+  const c = (await lookup({ shell: { GC_TOKEN: 'token-aaaaaaaaaaaa' } })).found
+  assert.notEqual(a.fingerprint, b.fingerprint)
+  assert.notEqual(a.fingerprint, c.fingerprint)
+  assert.ok(!a.fingerprint.includes('token-aaaa'))
+})
+
+/** A local server answering every request with `respond(req, res)`; resolves its origin and the requests it saw. */
+async function server(respond) {
+  const seen = []
+  const instance = http.createServer((req, res) => {
+    seen.push({ url: req.url, headers: req.headers })
+    respond(req, res)
+  })
+  await new Promise((resolve) => instance.listen(0, '127.0.0.1', resolve))
+  return { origin: `http://127.0.0.1:${instance.address().port}`, seen, close: () => new Promise((resolve) => instance.close(resolve)) }
+}
+
+test('the transport sends the token only as Bearer with the plugin User-Agent, and refuses a redirect without sending it onward', async () => {
+  const target = await server((req, res) => res.end('{}'))
+  const api = await server((req, res) => {
+    if (req.url === '/user') {
+      res.setHeader('content-type', 'application/json')
+      res.end('{"login":"me"}')
+      return
+    }
+    res.statusCode = 302
+    res.setHeader('location', `${target.origin}/stolen`)
+    res.end()
+  })
+  try {
+    const transport = createFetchTransport()
+    const answer = await transport.get(`${api.origin}/user`, { token: 'secret-token' })
+    assert.deepEqual([answer.status, answer.body], [200, { login: 'me' }])
+    assert.equal(api.seen[0].headers.authorization, 'Bearer secret-token')
+    assert.equal(api.seen[0].headers['user-agent'], USER_AGENT)
+    assert.match(USER_AGENT, /^dsh-triage-desk\/\d+\.\d+\.\d+/)
+    assert.ok(!('private-token' in api.seen[0].headers))
+    assert.ok(!api.seen[0].url.includes('secret-token'), 'no token in the query string')
+    await assert.rejects(transport.get(`${api.origin}/moved`, { token: 'secret-token' }),
+      (error) => error.code === 'server' && error.reason === 'redirect' && !error.message.includes('secret-token'))
+    assert.deepEqual(target.seen, [], 'the redirect target got no request')
+  } finally {
+    await api.close()
+    await target.close()
+  }
+})
+
+test('the transport reports an unreachable host as network, without the token', async () => {
+  const closed = await server(() => {})
+  await closed.close()
+  await assert.rejects(createFetchTransport().get(`${closed.origin}/user`, { token: 'secret-token' }),
+    (error) => error.code === 'network' && !error.message.includes('secret-token'))
+})

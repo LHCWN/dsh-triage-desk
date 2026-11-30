@@ -4,6 +4,7 @@
  */
 
 import { githubSettings } from './forges/github/settings.js'
+import { gitcodeSettings } from './forges/gitcode/settings.js'
 
 /**
  * The forges' settings modules, in order. A new forge adds its
@@ -11,7 +12,7 @@ import { githubSettings } from './forges/github/settings.js'
  * `forges.<id>` and accepted by a config save.
  * @type {import('./forges/contract.js').ForgeSettings[]}
  */
-export const FORGE_SETTINGS = [githubSettings]
+export const FORGE_SETTINGS = [githubSettings, gitcodeSettings]
 
 /** Poll interval bounds and default, in seconds; Settings advertises the same. */
 export const REFRESH_SECONDS = { min: 15, max: 3600, default: 1200 }

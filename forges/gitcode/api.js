@@ -1,0 +1,162 @@
+/**
+ * Triage Desk — GitCode API reads: the request budget, the failure mapping
+ * onto the shared error codes, and a client that sends each GET through the
+ * transport.
+ *
+ * GitCode documents 400 requests a minute and 4,000 an hour per user, shared
+ * by everything that uses the token (`gc`, agents). Its answers carry no
+ * rate-limit header (#70), so the budget is our own count, kept under half of
+ * each limit.
+ */
+
+import { ForgeError } from '../contract.js'
+
+/** The default API host; a self-hosted `GC_HOST` of `example.com` is read at `api.example.com`. */
+export const DEFAULT_HOST = 'gitcode.com'
+/** At most this many requests per window: under half of GitCode's documented per-user limits. */
+export const REQUEST_BUDGET = Object.freeze({ perMinute: 200, perHour: 2000 })
+const MINUTE = 60_000
+const HOUR = 3_600_000
+/** How long a 429 without `Retry-After` holds further requests back; the read never retries in a loop. */
+const DEFAULT_RATE_LIMIT_WAIT_MS = MINUTE
+
+/** The API base of web host `host`. */
+export function apiBase(host = DEFAULT_HOST) {
+  const name = host === 'atomgit.com' || host === 'www.atomgit.com' ? 'atomgit.com' : host === 'www.gitcode.com' ? DEFAULT_HOST : host
+  return `https://api.${name}/api/v5`
+}
+
+/**
+ * The request budget of one GitCode account, shared by every read and
+ * connection check of the plugin. `take()` counts a request or throws a
+ * `rate-limit` `ForgeError`: reason `rate-limit` while a 429's
+ * `Retry-After` has not passed, `budget` when a window is full; `retryAt` is
+ * when a request may go out again. `block(at)` records a 429's retry time.
+ */
+export function createRequestLimiter({ clock, budget = REQUEST_BUDGET }) {
+  let sent = []
+  let blockedUntil = 0
+  const retryIso = (at) => new Date(at).toISOString()
+  return {
+    take() {
+      const now = clock.now()
+      if (now < blockedUntil) {
+        throw new ForgeError('rate-limit', `GitCode asked to wait until ${retryIso(blockedUntil)}`, { reason: 'rate-limit', retryAt: retryIso(blockedUntil) })
+      }
+      sent = sent.filter((at) => now - at < HOUR)
+      const lastMinute = sent.filter((at) => now - at < MINUTE)
+      if (lastMinute.length >= budget.perMinute || sent.length >= budget.perHour) {
+        const full = lastMinute.length >= budget.perMinute ? lastMinute[0] + MINUTE : sent[0] + HOUR
+        throw new ForgeError('rate-limit', `the GitCode request budget is used up until ${retryIso(full)}`, { reason: 'budget', retryAt: retryIso(full) })
+      }
+      sent.push(now)
+    },
+    block(at) {
+      blockedUntil = Math.max(blockedUntil, at)
+    },
+    blockedUntil: () => (blockedUntil > clock.now() ? retryIso(blockedUntil) : null),
+  }
+}
+
+/**
+ * The permission each endpoint needs, named in a `forbidden` failure. The
+ * names are the token scopes GitCode reports in `x-oauth-scopes`; the fewest
+ * scopes that work are to be confirmed from real use (#84).
+ */
+const PERMISSIONS = [
+  [/^\/user$/, 'all_user'],
+  [/^\/users\/orgs$/, 'all_groups'],
+  [/\/pulls(?:\/|$)/, 'all_pr'],
+]
+
+/** The permission `path` needs, or null. */
+export function permissionFor(path) {
+  const found = PERMISSIONS.find(([pattern]) => pattern.test(path))
+  return found ? found[1] : null
+}
+
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
+
+/**
+ * GitCode's own words for a failure, from any of its error shapes:
+ * `{ error_code, error_code_name, error_message, trace_id }`, `{ message,
+ * docs_url }` (401 without a token) and Spring's `{ timestamp, status, error,
+ * path }` (unknown route). Cut short, and any email removed.
+ */
+function apiMessage(body) {
+  if (body === null || typeof body !== 'object') return ''
+  const text = [body.error_message, body.message, body.error].find((value) => typeof value === 'string' && value.trim() !== '') || ''
+  return text.replace(EMAIL, '<email>').slice(0, 200)
+}
+
+/** Seconds or an HTTP date in `Retry-After`, as milliseconds since the epoch; null when absent or unreadable. */
+export function retryAfterAt(header, now) {
+  if (typeof header !== 'string' || header.trim() === '') return null
+  const value = header.trim()
+  if (/^\d+$/.test(value)) return now + Number(value) * 1000
+  const at = Date.parse(value)
+  return Number.isNaN(at) ? null : at
+}
+
+/**
+ * The `ForgeError` of an answer with status `status` to `path`. A 403
+ * carries `permission`, the scope that endpoint needs.
+ */
+export function gitcodeError(status, body, headers, path, now) {
+  const said = apiMessage(body)
+  const detail = said === '' ? '' : `: ${said}`
+  if (status === 401) {
+    // GitCode tokens can expire; a made-up one answers 401 "token not found" (#70).
+    return new ForgeError('credential-rejected', `GitCode rejected the token (HTTP 401)${detail}`, { reason: 'token-rejected' })
+  }
+  if (status === 403) {
+    const permission = permissionFor(path)
+    const error = new ForgeError('forbidden', `the GitCode token lacks a permission${permission ? ` (${permission})` : ''} (HTTP 403)${detail}`, { reason: 'forbidden' })
+    error.permission = permission
+    return error
+  }
+  if (status === 429) {
+    const at = retryAfterAt(headers['retry-after'], now)
+    return new ForgeError('rate-limit', `GitCode limited the requests (HTTP 429)${detail}`, {
+      reason: 'rate-limit',
+      retryAt: at === null ? null : new Date(at).toISOString(),
+    })
+  }
+  if (status === 404) return new ForgeError('server', `GitCode answered HTTP 404 for ${path}${detail}`, { reason: 'not-found' })
+  // 418 is documented as "rejected as suspected unsafe" (the WAF).
+  if (status === 418) return new ForgeError('server', `GitCode refused the request as unsafe (HTTP 418)${detail}`, { reason: 'rejected' })
+  return new ForgeError('server', `GitCode answered HTTP ${status}${detail}`, { reason: status >= 500 ? 'server' : 'bad-request' })
+}
+
+/**
+ * A client of one account: `get(path, query)` sends one GET through
+ * `transport` after `limiter.take()` and resolves `{ body, headers }` for a
+ * 2xx JSON answer; any other answer throws its `ForgeError`. A 429 blocks
+ * the limiter until its `Retry-After` (a minute without one), so no request
+ * goes out before then.
+ * `requests` counts what was sent.
+ */
+export function createGitcodeClient({ transport, token, host = DEFAULT_HOST, limiter, clock, signal }) {
+  const base = apiBase(host)
+  const client = {
+    requests: 0,
+    async get(path, query = {}) {
+      limiter.take()
+      client.requests += 1
+      const search = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString()
+      const answer = await transport.get(`${base}${path}${search === '' ? '' : `?${search}`}`, { token, signal })
+      if (answer.status >= 200 && answer.status < 300) {
+        if (answer.body === null || typeof answer.body !== 'object') {
+          throw new ForgeError('server', `GitCode answered ${path} with something other than JSON`, { reason: 'bad-response' })
+        }
+        return { body: answer.body, headers: answer.headers }
+      }
+      const error = gitcodeError(answer.status, answer.body, answer.headers, path, clock.now())
+      // GitCode's own words could echo the token: it never reaches a message.
+      if (token !== '') error.message = error.message.split(token).join('<token>')
+      if (error.code === 'rate-limit') limiter.block(error.retryAt === null ? clock.now() + DEFAULT_RATE_LIMIT_WAIT_MS : Date.parse(error.retryAt))
+      throw error
+    },
+  }
+  return client
+}

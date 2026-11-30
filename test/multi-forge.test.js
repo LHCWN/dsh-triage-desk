@@ -328,6 +328,22 @@ test('a fake forge without a credential is skipped: GitHub complete is ok', asyn
   assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'])
 })
 
+test('a credential found or removed after a build makes the next plain read rebuild, reading only that forge', async () => {
+  const { store, forge, github } = harness({ fake: { credential: null, sources: [teamPull(1)] } })
+  const current = store()
+  await current.cache.read(false)
+  const githubCalls = github.calls.length
+  forge.state.credential = 'token-a'
+  const connected = await current.cache.read(false)
+  assert.deepEqual(idsIn(connected, 'review'), ['acme/app#7', 'fake:pr:team/app#1'], 'the newly connected forge is read without a Refresh')
+  assert.equal(github.calls.length, githubCalls, 'GitHub is not read again before its cache time')
+  assert.equal(forge.reads, 1)
+  forge.state.credential = null
+  const removed = await current.cache.read(false)
+  assert.deepEqual(idsIn(removed, 'review'), ['acme/app#7'])
+  assert.equal(await current.cache.read(false), removed, 'an unchanged credential keeps the cached snapshot')
+})
+
 test('a forge that lost a page is incomplete and makes the snapshot partial', async () => {
   const { store } = harness({
     fake: { sources: [teamPull(1)], warnings: [{ code: 'page-lost', message: 'team: the second page failed' }, { code: 'capped', kind: 'limit', message: 'capped' }] },

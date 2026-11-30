@@ -222,8 +222,11 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
     return { adapter, outcome: good.outcome, result: good.result, at: good.at, error: null }
   }
 
-  // How long each composed snapshot stays fresh, from when it was built.
+  // How long each composed snapshot stays fresh, from when it was built, and
+  // the credentials it was built with.
   const freshFor = new WeakMap()
+  const builtWith = new WeakMap()
+  const credentials = () => entries.map((entry) => entry.adapter.credential())
 
   const build = async ({ force = false } = {}) => {
     const startedAt = clock.now()
@@ -234,12 +237,17 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
     const now = clock.now()
     const snapshot = composeSnapshot(plans.map(forgeRead), settings, { now, startedAt })
     freshFor.set(snapshot, freshUntil(plans, now) - now)
+    builtWith.set(snapshot, plans.map((part) => part.credential))
     if (snapshot.status === 'error') safeLog('warn', 'snapshot failed: %s', snapshot.error.message)
     if (snapshot.status === 'ok' || snapshot.status === 'partial') lastSnapshot = snapshot
     return snapshot
   }
 
-  const cache = createSnapshotCache(build, (snapshot) => freshFor.get(snapshot) || 0, shouldCacheSnapshot, clock.now)
+  // A credential found, switched or removed since the build (GitCode's "Check
+  // again") makes the snapshot stale at once; the rebuild reads only the due forges.
+  const freshness = (snapshot) =>
+    isDeepStrictEqual(builtWith.get(snapshot), credentials()) ? freshFor.get(snapshot) || 0 : 0
+  const cache = createSnapshotCache(build, freshness, shouldCacheSnapshot, clock.now)
 
   /** The cached snapshot, else the one inherited from `previous`, else null. */
   const fallbackSnapshot = () => {

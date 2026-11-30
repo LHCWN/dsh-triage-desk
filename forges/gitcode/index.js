@@ -1,0 +1,122 @@
+/**
+ * Triage Desk — the GitCode forge adapter (contract in `../contract.js`).
+ * It reads GitCode's REST API through the injected HTTP transport with the
+ * token of the plugin's GitCode account (`createGitcodeAccount`), and owns
+ * how GitCode is read: the request plan (`./scan.js`), the request budget and
+ * the 429 wait (`./api.js`). v1 supplies the review requests only.
+ */
+
+import { ForgeError } from '../contract.js'
+import { createGitcodeClient, createRequestLimiter } from './api.js'
+import { WEB_HOSTS, parseGitcodeUrl } from './links.js'
+import { scanGitcode } from './scan.js'
+import { gitcodeInputs, gitcodeRowInputs, gitcodeSettings, gitcodeSettingsSummary } from './settings.js'
+import { parseSlug } from './slug.js'
+
+const GITCODE_ID = gitcodeSettings.id
+/** The sections v1 fills: *Awaiting my review*. */
+export const GITCODE_SECTIONS = Object.freeze(['review'])
+
+/**
+ * The plugin's GitCode account: the credential the last lookup found, the
+ * request budget every read and check share (GitCode counts requests per
+ * user), and the connection state Settings shows. It outlives settings saves.
+ * `lookup()` resolves a credential or null (`lookupGitcodeCredential` bound
+ * to the machine); `clock` is a `Clock`.
+ */
+export function createGitcodeAccount({ lookup, clock }) {
+  let current = null
+  let pending = null
+  let status = null
+  const account = {
+    limiter: createRequestLimiter({ clock }),
+    /** The credential of the last lookup, or null. */
+    current: () => current,
+    /**
+     * Looks the credential up again; concurrent calls share one lookup.
+     * Resolves whether the credential changed.
+     */
+    refresh() {
+      if (pending === null) {
+        pending = Promise.resolve()
+          .then(() => lookup())
+          .catch(() => null)
+          .then((found) => {
+            const changed = (found && found.fingerprint) !== (current && current.fingerprint)
+            current = found
+            if (changed) status = null
+            return changed
+          })
+          .finally(() => {
+            pending = null
+          })
+      }
+      return pending
+    },
+    /** The last connection state (`./connection.js`), or null before any check. */
+    status: () => status,
+    setStatus(next) {
+      status = next
+    },
+  }
+  return account
+}
+
+/**
+ * GitCode as one of the host's forges (`createSnapshotStore`): its ID, the
+ * saved values its read and its rows depend on, and its adapter.
+ */
+export function gitcodeForge(options) {
+  return {
+    id: GITCODE_ID,
+    inputs: gitcodeInputs(options.settings),
+    rowInputs: gitcodeRowInputs(options.settings),
+    create: () => createGitcodeAdapter(options),
+  }
+}
+
+/**
+ * The GitCode adapter over normalized `settings`: its block
+ * `settings.forges.gitcode` and the shared cache time. `transport` is a
+ * GitCode transport (`createFetchTransport`), `clock` a `Clock`, `account`
+ * the plugin's GitCode account. `onRead(result | null, error | null)` hears
+ * each read's end, so Settings can show a rejected token.
+ * @returns {import('../contract.js').ForgeAdapter}
+ */
+export function createGitcodeAdapter({ settings, transport, clock, account, onRead = () => {} }) {
+  const own = settings.forges[GITCODE_ID]
+  const hosts = () => {
+    const credential = account.current()
+    return credential === null || WEB_HOSTS.includes(credential.host) ? WEB_HOSTS : [...WEB_HOSTS, credential.host]
+  }
+  return {
+    id: GITCODE_ID,
+    kind: 'gitcode',
+    // The platform also presents itself as AtomGit; Settings names both.
+    label: 'GitCode',
+    // No token found: the forge is skipped, not failed.
+    credential: () => {
+      const credential = account.current()
+      return credential === null ? null : credential.fingerprint
+    },
+    errorPrefix: 'gitcode',
+    capabilities: { sections: GITCODE_SECTIONS },
+    async fetch({ signal } = {}) {
+      const credential = account.current()
+      if (credential === null) throw new ForgeError('unauthenticated', 'no GitCode token was found', { reason: 'no-token' })
+      const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
+      try {
+        const result = await scanGitcode({ settings: own, client, signal })
+        onRead(result, null)
+        return result
+      } catch (error) {
+        onRead(null, error)
+        throw error
+      }
+    },
+    cacheTtlMs: () => settings.ttlMs,
+    parseSlug,
+    parseUrl: (url) => parseGitcodeUrl(url, hosts()),
+    settingsSummary: () => gitcodeSettingsSummary(own),
+  }
+}

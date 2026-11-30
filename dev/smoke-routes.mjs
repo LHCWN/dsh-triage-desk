@@ -1145,7 +1145,10 @@ await recordAsync('a forges save replaces only the sent block; unknown keys and 
   const host = startFiber({ agents: [claude, codex], defaultAgent: 'claude', orgs: ['acme'], ghCommand: '/opt/gh', forges: { retired: { orgs: ['kept'] } } })
   const before = await host.call('GET')
   assert.equal(before.body.config.supportsForgeSettings, true)
-  assert.deepEqual(before.body.config.forges, { github: { orgs: ['acme'], includePersonal: true, sourcesAuto: false } })
+  assert.deepEqual(before.body.config.forges, {
+    github: { orgs: ['acme'], includePersonal: true, sourcesAuto: false },
+    gitcode: { orgs: [], includePersonal: true, sourcesAuto: true },
+  })
 
   const saved = await host.call('POST', { forges: { github: { orgs: ['globex'], includePersonal: false } }, refreshSeconds: 900 })
   assert.equal(saved.status, 200, JSON.stringify(saved.body))
@@ -1164,7 +1167,8 @@ await recordAsync('a forges save replaces only the sent block; unknown keys and 
   const saves = host.stats.saves
   for (const [body, message] of [
     [{ forges: { github: { orgs: [], token: 'secret' } } }, /^unknown setting "forges\.github\.token"$/],
-    [{ forges: { gitcode: { orgs: ['group/sub'] } } }, /^unknown forge "gitcode"$/],
+    [{ forges: { gitlab: { orgs: ['group/sub'] } } }, /^unknown forge "gitlab"$/],
+    [{ forges: { gitcode: { orgs: ['group/sub'], token: 'secret' } } }, /^unknown setting "forges\.gitcode\.token"$/],
     [{ forges: { github: { orgs: ['my_group'] } } }, /^forges\.github: invalid organization login "my_group"$/],
     [{ orgs: ['acme'], forges: { github: { orgs: ['acme'] } } }, /either top-level or under forges\.github/],
   ]) {
