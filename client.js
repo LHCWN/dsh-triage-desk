@@ -23,6 +23,11 @@ window.__ModuleLoader__.load({
     const CONFIG_URL = '/triage-desk/config'
     const AUTH_URL = '/triage-desk/auth'
     const AUTH_LOGIN_URL = '/triage-desk/auth/login'
+    const GITCODE_CONNECTION_URL = '/triage-desk/connections/gitcode'
+    /** GitCode's official guide to tokens and how the API takes them. */
+    const GITCODE_TOKEN_DOC_URL = 'https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html'
+    /** The card warns this long before the token expires. */
+    const GITCODE_EXPIRY_WARNING_MS = 14 * 24 * 3600 * 1000
     const LAUNCH_URL = '/triage-desk/launch'
     const PROMPT_URL = '/triage-desk/prompt'
     const CLONES_URL = '/triage-desk/clones'
@@ -203,6 +208,47 @@ window.__ModuleLoader__.load({
       'page.orgAutoAction': 'Configure',
       'settings.title': 'Settings',
       'settings.subtitle': 'Organization, refresh cadence, section rules, and terminal agents.',
+      'settings.connections': 'Connections',
+      'settings.gitcodeTitle': 'GitCode (AtomGit)',
+      'settings.gitcodeShows': 'Adds GitCode review requests to “Awaiting my review”, next to GitHub’s.',
+      'settings.gitcodeSetup': 'Create a personal access token on GitCode (AtomGit), make it available to DSH in one of these ways, then press Check again:',
+      'settings.gitcodeSetupEnv': 'Export it in your shell profile:',
+      'settings.gitcodeSetupEnvWindows': 'Set it for your user in PowerShell:',
+      'settings.gitcodeSetupGc': 'Or sign in with the gc CLI: gc auth login',
+      'settings.gitcodeSetupOrder': 'GC_TOKEN, GITCODE_TOKEN and ATOMGIT_TOKEN are checked in that order, as gc does. The token stays on this computer: DSH never saves it.',
+      'settings.gitcodeTokenHelp': 'How to create a token',
+      'settings.gitcodeCopy': 'Copy command',
+      'settings.gitcodeCopied': 'Copied',
+      'settings.gitcodeCheck': 'Check again',
+      'settings.gitcodeConnected': 'Connected as @{login}',
+      'settings.gitcodeSource': 'Token from {source}',
+      'settings.gitcodeWhere.process': '{variable} in DSH’s environment',
+      'settings.gitcodeWhere.shell': '{variable} in your shell profile',
+      'settings.gitcodeWhere.user': '{variable} in your user environment',
+      'settings.gitcodeWhere.machine': '{variable} in the system environment',
+      'settings.gitcodeSourceGc': 'the gc login',
+      'settings.gitcodeExpiresSoon': 'The token expires on {date}. Create a new one before then.',
+      'settings.gitcodeRejected': 'GitCode rejected the token. It may have expired or been revoked: create a new one, replace {source}, then check again.',
+      'settings.gitcodeForbidden': 'The token lacks a permission: {permission}. Create a token that includes it, then check again.',
+      'settings.gitcodePermission.all_pr': 'pull requests (all_pr)',
+      'settings.gitcodePermission.all_user': 'user information (all_user)',
+      'settings.gitcodePermission.all_groups': 'organizations (all_groups)',
+      'settings.gitcodePermissionUnknown': 'a permission GitCode did not name',
+      'settings.gitcodeRateLimited': 'GitCode is limiting requests. Triage Desk sends none before {time}.',
+      'settings.gitcodeUnreachable': 'GitCode can’t be reached. Check the network or proxy, then check again.',
+      'settings.gitcodeError': 'GitCode answered with an error: {message}',
+      'settings.gitcodeCheckFailed': 'The connection could not be checked: {message}',
+      'settings.gitcodeStatus.no-token': 'Not connected',
+      'settings.gitcodeStatus.rejected': 'Token rejected',
+      'settings.gitcodeStatus.forbidden': 'Permission missing',
+      'settings.gitcodeStatus.rate-limited': 'Rate limited',
+      'settings.gitcodeStatus.unreachable': 'Can’t reach GitCode',
+      'settings.gitcodeStatus.error': 'Error',
+      'settings.gitcodeOrgs': 'Organizations',
+      'settings.gitcodeOrgsHint': 'Review requests from the checked organizations. None checked: every organization.',
+      'settings.gitcodeOrgsNone': 'GitCode lists no organizations for this account.',
+      'settings.gitcodePersonal': 'Personal repositories',
+      'settings.gitcodePersonalHint': 'Review requests in your own repositories.',
       'settings.githubTitle': 'GitHub',
       'settings.connectionChecking': 'Checking the connection…',
       'settings.githubConnected': 'Connected as @{login}',
@@ -258,6 +304,9 @@ window.__ModuleLoader__.load({
       'settings.personalHint': 'Show your personal repositories as a separate source.',
       'source.personal': 'personal',
       'source.onForge': '{forge} · {source}',
+      'source.personalOf': '{login} (personal)',
+      'row.forge': 'From {forge}',
+      'launch.forgeUnavailable': 'Launching an agent is not available for {forge} rows',
       'filter.allSources': 'All sources',
       'settings.loading': 'Reading settings…',
       'launch.title': 'Open task',
@@ -582,6 +631,47 @@ window.__ModuleLoader__.load({
       'page.orgAutoAction': '配置',
       'settings.title': '设置',
       'settings.subtitle': '组织、刷新频率、分类规则与终端智能体。',
+      'settings.connections': '连接',
+      'settings.gitcodeTitle': 'GitCode（AtomGit）',
+      'settings.gitcodeShows': '在“等待我审核”中与 GitHub 一起显示 GitCode 的审核请求。',
+      'settings.gitcodeSetup': '在 GitCode（AtomGit）上创建个人访问令牌，用以下任一方式提供给 DSH，然后点击“重新检查”：',
+      'settings.gitcodeSetupEnv': '在 shell 配置文件中导出：',
+      'settings.gitcodeSetupEnvWindows': '在 PowerShell 中为当前用户设置：',
+      'settings.gitcodeSetupGc': '或使用 gc CLI 登录：gc auth login',
+      'settings.gitcodeSetupOrder': '按 GC_TOKEN、GITCODE_TOKEN、ATOMGIT_TOKEN 的顺序查找，与 gc 相同。令牌只保留在本机，DSH 从不保存它。',
+      'settings.gitcodeTokenHelp': '如何创建令牌',
+      'settings.gitcodeCopy': '复制命令',
+      'settings.gitcodeCopied': '已复制',
+      'settings.gitcodeCheck': '重新检查',
+      'settings.gitcodeConnected': '已连接为 @{login}',
+      'settings.gitcodeSource': '令牌来自{source}',
+      'settings.gitcodeWhere.process': ' DSH 环境中的 {variable}',
+      'settings.gitcodeWhere.shell': ' shell 配置文件中的 {variable}',
+      'settings.gitcodeWhere.user': '用户环境变量 {variable}',
+      'settings.gitcodeWhere.machine': '系统环境变量 {variable}',
+      'settings.gitcodeSourceGc': ' gc 登录',
+      'settings.gitcodeExpiresSoon': '令牌将于 {date} 过期，请在此之前创建新令牌。',
+      'settings.gitcodeRejected': 'GitCode 拒绝了该令牌，可能已过期或被撤销：请创建新令牌，替换{source}，然后重新检查。',
+      'settings.gitcodeForbidden': '令牌缺少权限：{permission}。请创建包含该权限的令牌，然后重新检查。',
+      'settings.gitcodePermission.all_pr': '拉取请求（all_pr）',
+      'settings.gitcodePermission.all_user': '用户信息（all_user）',
+      'settings.gitcodePermission.all_groups': '组织（all_groups）',
+      'settings.gitcodePermissionUnknown': 'GitCode 未说明的权限',
+      'settings.gitcodeRateLimited': 'GitCode 正在限制请求，{time} 之前 Triage Desk 不会再发送请求。',
+      'settings.gitcodeUnreachable': '无法连接 GitCode。请检查网络或代理，然后重新检查。',
+      'settings.gitcodeError': 'GitCode 返回错误：{message}',
+      'settings.gitcodeCheckFailed': '无法检查连接：{message}',
+      'settings.gitcodeStatus.no-token': '未连接',
+      'settings.gitcodeStatus.rejected': '令牌被拒绝',
+      'settings.gitcodeStatus.forbidden': '缺少权限',
+      'settings.gitcodeStatus.rate-limited': '请求受限',
+      'settings.gitcodeStatus.unreachable': '无法连接 GitCode',
+      'settings.gitcodeStatus.error': '出错',
+      'settings.gitcodeOrgs': '组织',
+      'settings.gitcodeOrgsHint': '显示所勾选组织的审核请求；不勾选则显示所有组织。',
+      'settings.gitcodeOrgsNone': 'GitCode 未列出该账号的任何组织。',
+      'settings.gitcodePersonal': '个人仓库',
+      'settings.gitcodePersonalHint': '显示你自己仓库中的审核请求。',
       'settings.githubTitle': 'GitHub',
       'settings.connectionChecking': '正在检查连接…',
       'settings.githubConnected': '已连接为 @{login}',
@@ -637,6 +727,9 @@ window.__ModuleLoader__.load({
       'settings.personalHint': '将个人仓库作为单独来源显示。',
       'source.personal': '个人',
       'source.onForge': '{forge} · {source}',
+      'source.personalOf': '{login}（个人）',
+      'row.forge': '来自 {forge}',
+      'launch.forgeUnavailable': '{forge} 的行不支持启动智能体',
       'filter.allSources': '所有来源',
       'settings.loading': '正在读取设置…',
       'launch.title': '打开任务',
@@ -1233,6 +1326,15 @@ window.__ModuleLoader__.load({
       .adx-form > .adx-advanced > summary { font-size: 15px; font-weight: 600; }
       .adx-form > .adx-advanced[open] > * + * { margin-block-start: 12px; }
       .adx-account-name { margin-inline-start: 8px; font-size: 13px; font-weight: 400; color: var(--adx-ink-3); }
+      .adx-settings-heading { margin: 0 0 -8px; font-size: 12px; line-height: 18px; font-weight: 600; color: var(--adx-ink-3); }
+      .adx-gitcode { display: grid; gap: 8px; }
+      .adx-gitcode p { margin: 0; }
+      .adx-gitcode-setup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
+      .adx-gitcode-command { padding: 2px 6px; border-radius: 6px; background: var(--adx-hairline-soft);
+                             font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+      .adx-gitcode-orgs { display: flex; flex-wrap: wrap; gap: 4px 0; }
+      .adx-forge-mark { display: inline-flex; align-items: center; padding: 0 5px; border: 1px solid var(--adx-hairline-soft);
+                        border-radius: 4px; font-size: 10px; line-height: 16px; font-weight: 600; color: var(--adx-ink-2); }
       .adx-form-head { display: flex; align-items: center; gap: 8px; }
       .adx-form-head h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
       .adx-form-back { font-size: 13px; line-height: 20px; color: var(--adx-ink-2); }
@@ -1645,10 +1747,12 @@ window.__ModuleLoader__.load({
     function savedConfig(config, patch) {
       const next = Object.assign({}, config, patch)
       if (patch.forges === undefined) return next
-      next.forges = Object.assign({}, config && config.forges, patch.forges)
+      next.forges = Object.assign({}, config && config.forges)
+      for (const [id, block] of Object.entries(patch.forges)) {
+        next.forges[id] = Object.assign({}, block, { sourcesAuto: Array.isArray(block.orgs) && block.orgs.length === 0 })
+      }
       const github = patch.forges.github
       if (github !== undefined) {
-        next.forges.github = Object.assign({}, github, { sourcesAuto: Array.isArray(github.orgs) && github.orgs.length === 0 })
         Object.assign(next, next.forges.github)
       }
       return next
@@ -1849,15 +1953,40 @@ window.__ModuleLoader__.load({
      * snapshot's `sources` span two or more forges.
      */
     function sourceName(t, sources, forges, forge, name) {
-      if (new Set((sources || []).map(forgeOf)).size < 2) return name
+      if (!severalForges(sources)) return name
       const known = forges && forges[forge]
       return t('source.onForge', { forge: (known && known.label) || forge, source: name })
     }
 
-    /** A source summary's name: `personal` for the viewer's own account. */
+    /** A forge's mark: the capitals of its label (GitHub: GH, GitCode: GC), else its first two letters. */
+    function forgeMonogram(label) {
+      const capitals = String(label).replace(/[^A-Z]/g, '')
+      return capitals.length >= 2 ? capitals.slice(0, 3) : String(label).slice(0, 2).toUpperCase()
+    }
+
+    /** Whether `sources` span two or more forges: then names and rows show their forge. */
+    function severalForges(sources) {
+      return new Set((sources || []).map(forgeOf)).size > 1
+    }
+
+    /**
+     * A source summary's name: `personal` for the viewer's own account, with
+     * the login when sources span forges (the viewer has a login on each).
+     */
     function sourceLabelOf(t, data, source) {
-      const name = source.kind === 'user' ? t('source.personal') : source.login
-      return sourceName(t, data && data.sources, data && data.meta && data.meta.forges, forgeOf(source), name)
+      const sources = data && data.sources
+      const name = source.kind !== 'user' ? source.login
+        : severalForges(sources) ? t('source.personalOf', { login: source.login }) : t('source.personal')
+      return sourceName(t, sources, data && data.meta && data.meta.forges, forgeOf(source), name)
+    }
+
+    /**
+     * Whether a row's forge can launch an agent: one the host lists in
+     * `launchForges`; an older host without the list keeps `fallback`.
+     */
+    function launchableForge(config, item, fallback) {
+      const forges = configValue(config, 'launchForges')
+      return Array.isArray(forges) ? forges.includes(forgeOf(item)) : fallback
     }
 
     function itemMatchesSource(item, key) {
@@ -2386,6 +2515,10 @@ window.__ModuleLoader__.load({
         authError: null,
         loginStatus: 'idle',
         loginError: null,
+        // GitCode's connection card (`GET|POST /triage-desk/connections/gitcode`).
+        gitcode: null,
+        gitcodeStatus: 'idle',
+        gitcodeError: null,
         pollSeconds: 1200,
         toast: null,
         dshAvailable: false,
@@ -2741,6 +2874,28 @@ window.__ModuleLoader__.load({
           })
       }
 
+      /**
+       * GitCode's connection state: GET answers the known state, `check`
+       * (Check again) looks the token up again. A check that connects makes
+       * the host's snapshot stale, so a plain load shows the new rows.
+       */
+      const loadGitcode = (check) => {
+        set({ gitcodeStatus: 'loading', gitcodeError: null })
+        return (check === true ? postJson(GITCODE_CONNECTION_URL, {}) : getJson(GITCODE_CONNECTION_URL))
+          .then((payload) => {
+            if (payload.connection === undefined) throw new Error('the GitCode connection state is missing')
+            const before = state.gitcode
+            set({ gitcode: payload.connection, gitcodeStatus: 'ready', gitcodeError: null })
+            const changed = before === null || before.state !== payload.connection.state || before.login !== payload.connection.login
+            if (check === true && changed) void load(false)
+            return payload.connection
+          })
+          .catch((error) => {
+            set({ gitcodeStatus: 'error', gitcodeError: String((error && error.message) || error) })
+            return null
+          })
+      }
+
       const loginGithub = () => {
         set({ loginStatus: 'launching', loginError: null })
         return postJson(AUTH_LOGIN_URL, {})
@@ -2865,7 +3020,7 @@ window.__ModuleLoader__.load({
       }
 
       return {
-        get, set, subscribe, load, reloadAfterSave, loadConfig, saveConfig, loadAuth, loginGithub,
+        get, set, subscribe, load, reloadAfterSave, loadConfig, saveConfig, loadAuth, loginGithub, loadGitcode,
         snooze, unsnooze, setSnooze, setSnoozes, snoozeItems, unsnoozeIds, showToast, dismissToast, dispose,
       }
     }
@@ -3476,7 +3631,7 @@ window.__ModuleLoader__.load({
     }
 
     function Row({
-      item, tone, t, store, section, sourceNames, config, copied, menuOpen, snoozeMenuOpen, now, snoozed,
+      item, tone, t, store, section, sourceNames, forgeLabels, config, copied, menuOpen, snoozeMenuOpen, now, snoozed,
       selected, selectMode, onSelect,
     }) {
       const stateKey = rowStateKey(section, item)
@@ -3489,6 +3644,13 @@ window.__ModuleLoader__.load({
       const rowTitle = item.kind === 'branch' ? t('branch.title', { ref: item.ref }) : item.title
       const glyph = item.kind === 'issue' ? 'issue' : item.kind === 'branch' ? 'branch' : 'pull'
       const meta = []
+      // With sources of several forges, a small mark names the row's forge.
+      const forgeLabel = forgeLabels === null ? null : forgeLabels[forgeOf(item)] || forgeOf(item)
+      if (forgeLabel !== null) {
+        meta.push(h('span', {
+          key: 'forge', className: 'adx-forge-mark', role: 'img', 'aria-label': t('row.forge', { forge: forgeLabel }), title: forgeLabel,
+        }, forgeMonogram(forgeLabel)))
+      }
       if (sourceNames !== null && item.source) {
         const sourceLabel = sourceNames[sourceKey(item.source)] || (item.source.kind === 'user' ? t('source.personal') : item.source.login)
         meta.push(h('span', { key: 'source', className: 'adx-meta-source' }, sourceLabel))
@@ -3535,6 +3697,7 @@ window.__ModuleLoader__.load({
         (entry) => entry.id !== 'triage-issue' || item.kind === 'issue',
       )
       const hasUrl = isGithubUrl(item.url)
+      const launchable = launchableForge(config, item, hasUrl)
       const triggerRef = useRef(null)
       const menuRef = useRef(null)
       const timersRef = useRef([])
@@ -3764,11 +3927,11 @@ window.__ModuleLoader__.load({
                 ref: triggerRef,
                 className: 'adx-icon-btn adx-launch-btn',
                 'data-active': menuOpen ? 'true' : 'false',
-                title: t('launch.title'),
+                title: launchable ? t('launch.title') : t('launch.forgeUnavailable', { forge: forgeLabels?.[forgeOf(item)] || forgeOf(item) }),
                 'aria-label': t('launch.title'),
                 'aria-haspopup': config?.supportsEditablePrompt ? 'dialog' : 'menu',
                 'aria-expanded': menuOpen ? 'true' : 'false',
-                disabled: hasUrl === false,
+                disabled: !launchable,
                 onClick: (event) => {
                   event.preventDefault()
                   event.stopPropagation()
@@ -3842,7 +4005,7 @@ window.__ModuleLoader__.load({
     Row = React.memo(Row)
 
     function Section({
-      section, tone, t, store, collapsed, copiedId, openMenu, sourceNames, config, now, snoozed,
+      section, tone, t, store, collapsed, copiedId, openMenu, sourceNames, forgeLabels, config, now, snoozed,
       snoozedView, selected, selectionAnchor, selectMode,
     }) {
       const id = section.id
@@ -3862,6 +4025,8 @@ window.__ModuleLoader__.load({
         for (const item of items) {
           if (seen.has(item.id)) continue
           if (selectMode ? !chosen[item.id] : optionalReview(id, item)) continue
+          // A row of a forge the host cannot launch from stays out of the group.
+          if (!launchableForge(config, item, true)) continue
           seen.add(item.id)
           batchUrls.push(item.url)
         }
@@ -4143,6 +4308,7 @@ window.__ModuleLoader__.load({
                     t,
                     store,
                     sourceNames,
+                    forgeLabels,
                     config,
                     copied: copiedId === rowStateKey(id, item),
                     menuOpen: openMenu === rowStateKey(id, item),
@@ -4392,12 +4558,21 @@ window.__ModuleLoader__.load({
       return config.forges && config.forges.github ? config.forges.github : config
     }
 
+    /** GitCode's settings block, from a host that serves its Connections card; else the defaults. */
+    function gitcodeConfig(config) {
+      const block = config.supportsGitcodeConnection === true && config.forges ? config.forges.gitcode : null
+      return block || { orgs: [], includePersonal: true }
+    }
+
     /** Derives the editable settings form from the public config. */
     function initialSettingsForm(config) {
       const github = githubConfig(config)
+      const gitcode = gitcodeConfig(config)
       const form = {
         orgs: Array.isArray(github.orgs) ? github.orgs.join(', ') : typeof config.org === 'string' ? config.org : '',
         includePersonal: github.includePersonal !== false,
+        gitcodeOrgs: Array.isArray(gitcode.orgs) ? gitcode.orgs.slice() : [],
+        gitcodeIncludePersonal: gitcode.includePersonal !== false,
         refreshSeconds: String(config.refreshSeconds || 1200),
         requireGreenChecks: config.requireGreenChecks !== false,
         includeBotReviews: config.includeBotReviews === true,
@@ -4505,6 +4680,8 @@ window.__ModuleLoader__.load({
       const [picking, setPicking] = useState(null)
       const [openScenario, setOpenScenario] = useState(null)
       const [githubExpanded, setGithubExpanded] = useState(null)
+      const [gitcodeExpanded, setGitcodeExpanded] = useState(null)
+      const [gitcodeCopied, setGitcodeCopied] = useState(false)
       const [machine, setMachine] = useState('')
       const [folderMachine, setFolderMachine] = useState('')
       const [hostEdit, setHostEdit] = useState(null)
@@ -4525,6 +4702,12 @@ window.__ModuleLoader__.load({
         void store.loadConfig()
         void store.loadAuth()
       }, [store])
+
+      // GitCode's card state, from a host that serves it.
+      const gitcodeSupported = configValue(config, 'supportsGitcodeConnection') === true
+      useEffect(() => {
+        if (gitcodeSupported) void store.loadGitcode(false)
+      }, [store, gitcodeSupported])
 
       useEffect(() => {
         if (state.loginStatus !== 'launched') return undefined
@@ -4930,8 +5113,11 @@ window.__ModuleLoader__.load({
         }
         store
           .saveConfig({
-            // An older host answers an unknown `forges` key with 400.
-            ...(config.supportsForgeSettings === true ? { forges: { github } } : github),
+            // An older host answers an unknown `forges` key with 400, and one
+            // without GitCode's card an unknown `forges.gitcode` block.
+            ...(config.supportsForgeSettings === true
+              ? { forges: { github, ...(config.supportsGitcodeConnection === true ? { gitcode: { orgs: form.gitcodeOrgs, includePersonal: form.gitcodeIncludePersonal === true } } : {}) } }
+              : github),
             refreshSeconds: Number(form.refreshSeconds),
             requireGreenChecks: form.requireGreenChecks === true,
             includeBotReviews: form.includeBotReviews === true,
@@ -5125,6 +5311,106 @@ window.__ModuleLoader__.load({
           }
         }
         return h('div', { className: 'adx-auth' }, rows)
+      }
+
+      // GitCode's card: collapsed while no token is found or the account
+      // works; open when a connection that was set up stopped working.
+      const gitcode = state.gitcode || null
+      const gitcodeBroken = gitcode !== null && gitcode.state !== 'no-token' && gitcode.state !== 'connected'
+      const showGitcode = gitcodeExpanded ?? gitcodeBroken
+      const checkGitcode = () => {
+        void store.loadGitcode(true)
+      }
+      const gitcodeSource = (connection) => {
+        const source = connection && connection.source
+        if (!source) return ''
+        if (source.file === 'gc') return t('settings.gitcodeSourceGc')
+        return t('settings.gitcodeWhere.' + source.where, { variable: source.variable })
+      }
+      const gitcodeSummary = () => {
+        if (state.gitcodeStatus === 'error') return t('settings.gitcodeCheckFailed', { message: state.gitcodeError })
+        if (gitcode === null) return state.gitcodeStatus === 'loading' ? t('settings.connectionChecking') : ''
+        if (gitcode.state === 'connected') return gitcode.login ? '@' + gitcode.login : ''
+        return t('settings.gitcodeStatus.' + gitcode.state)
+      }
+      const renderGitcode = () => {
+        const rows = []
+        const locale = uiLocale(t)
+        const checkButton = h('button', {
+          type: 'button', className: 'adx-btn adx-btn--outline', key: 'check',
+          disabled: state.gitcodeStatus === 'loading', onClick: checkGitcode,
+        }, t(state.gitcodeStatus === 'loading' ? 'settings.connectionChecking' : 'settings.gitcodeCheck'))
+        rows.push(h('p', { className: 'adx-form-note', key: 'shows' }, t('settings.gitcodeShows')))
+        if (state.gitcodeStatus === 'error') {
+          rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'failed' },
+            t('settings.gitcodeCheckFailed', { message: state.gitcodeError })))
+        }
+        if (gitcode === null || gitcode.state === 'no-token') {
+          const windows = configValue(config, 'platform') === 'win32'
+          const command = windows ? 'setx GITCODE_TOKEN "<token>"' : 'export GITCODE_TOKEN=<token>'
+          rows.push(h('p', { className: 'adx-form-note', key: 'setup' }, t('settings.gitcodeSetup')))
+          rows.push(h('div', { className: 'adx-gitcode-setup', key: 'env' },
+            h('span', null, t(windows ? 'settings.gitcodeSetupEnvWindows' : 'settings.gitcodeSetupEnv')),
+            h('code', { className: 'adx-gitcode-command' }, command),
+            h('button', {
+              type: 'button', className: 'adx-btn adx-btn--outline',
+              onClick: () => copyText(command).then(() => setGitcodeCopied(true), () => store.showToast(t('page.copyFailed'), 'warning')),
+            }, t(gitcodeCopied ? 'settings.gitcodeCopied' : 'settings.gitcodeCopy'))))
+          rows.push(h('p', { className: 'adx-form-note', key: 'gc' }, t('settings.gitcodeSetupGc')))
+          rows.push(h('p', { className: 'adx-form-note', key: 'order' }, t('settings.gitcodeSetupOrder'), ' ',
+            h('a', { className: 'adx-link', href: GITCODE_TOKEN_DOC_URL, target: '_blank', rel: 'noreferrer noopener' }, t('settings.gitcodeTokenHelp'))))
+          rows.push(h('div', { className: 'adx-auth-actions', key: 'actions' }, checkButton))
+          return h('div', { className: 'adx-gitcode' }, rows)
+        }
+        if (gitcode.state === 'connected') {
+          rows.push(h('p', { className: 'adx-auth-line', key: 'connected' }, t('settings.gitcodeConnected', { login: gitcode.login || '' })))
+        } else {
+          const text = gitcode.state === 'rejected'
+            ? t('settings.gitcodeRejected', { source: gitcodeSource(gitcode) })
+            : gitcode.state === 'forbidden'
+              ? t('settings.gitcodeForbidden', {
+                  permission: gitcode.permission ? t('settings.gitcodePermission.' + gitcode.permission) : t('settings.gitcodePermissionUnknown'),
+                })
+              : gitcode.state === 'rate-limited'
+                ? t('settings.gitcodeRateLimited', {
+                    time: gitcode.retryAt ? new Date(gitcode.retryAt).toLocaleString(locale) : '…',
+                  })
+                : t(gitcode.state === 'unreachable' ? 'settings.gitcodeUnreachable' : 'settings.gitcodeError', { message: gitcode.message || '' })
+          // The transport's own words (a timeout, a DNS failure) stay one hover away.
+          rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'state', title: gitcode.message || undefined }, text))
+        }
+        rows.push(h('p', { className: 'adx-form-note', key: 'source' }, t('settings.gitcodeSource', { source: gitcodeSource(gitcode) })))
+        const expires = gitcode.expiresAt ? Date.parse(gitcode.expiresAt) : NaN
+        if (expires - Date.now() < GITCODE_EXPIRY_WARNING_MS) {
+          rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'warning', key: 'expires' },
+            t('settings.gitcodeExpiresSoon', { date: new Date(expires).toLocaleDateString(locale) })))
+        }
+        rows.push(h('div', { className: 'adx-auth-actions', key: 'actions' }, checkButton))
+        // The filter: organizations GitCode lists, plus saved ones it no longer does.
+        const listed = Array.isArray(gitcode.orgs) ? gitcode.orgs : []
+        const options = listed.concat(form.gitcodeOrgs.filter((path) => !listed.some((org) => org.path === path)).map((path) => ({ path, name: path })))
+        const toggleOrg = (path, on) => update({
+          gitcodeOrgs: on ? form.gitcodeOrgs.concat(path) : form.gitcodeOrgs.filter((entry) => entry !== path),
+        })
+        rows.push(h(Field, { key: 'orgs', label: t('settings.gitcodeOrgs'), hint: t('settings.gitcodeOrgsHint') },
+          options.length === 0
+            ? h('span', { className: 'adx-form-note' }, t('settings.gitcodeOrgsNone'))
+            : h('div', { className: 'adx-gitcode-orgs', role: 'group', 'aria-label': t('settings.gitcodeOrgs') },
+                options.map((org) => h('label', { key: org.path, className: 'adx-alternative' },
+                  h('input', {
+                    type: 'checkbox', checked: form.gitcodeOrgs.includes(org.path),
+                    onChange: (event) => toggleOrg(org.path, event.target.checked),
+                  }),
+                  org.name === org.path ? org.path : org.name + ' (' + org.path + ')')))))
+        rows.push(h(Field, {
+          key: 'personal', label: t('settings.gitcodePersonal'), hint: t('settings.gitcodePersonalHint'), row: true,
+          onToggle: () => update({ gitcodeIncludePersonal: form.gitcodeIncludePersonal !== true }),
+        }, h(Switch, {
+          checked: form.gitcodeIncludePersonal === true,
+          onChange: (value) => update({ gitcodeIncludePersonal: value }),
+          label: t('settings.gitcodePersonal'),
+        })))
+        return h('div', { className: 'adx-gitcode' }, rows)
       }
 
       const renderScenarios = () => {
@@ -5706,6 +5992,7 @@ window.__ModuleLoader__.load({
               onAction: () => void store.loadConfig(),
             })
           : null,
+        gitcodeSupported ? h('h3', { className: 'adx-settings-heading' }, t('settings.connections')) : null,
         h('details', { className: 'adx-advanced', open: showGithub },
           h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
             event.preventDefault()
@@ -5810,6 +6097,16 @@ window.__ModuleLoader__.load({
             }),
           ),
         ),
+        gitcodeSupported
+          ? h('details', { className: 'adx-advanced', open: showGitcode },
+              h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
+                event.preventDefault()
+                setGitcodeExpanded(!showGitcode)
+              } }, t('settings.gitcodeTitle'), !showGitcode && gitcodeSummary() !== ''
+                ? h('span', { className: 'adx-account-name', role: gitcodeBroken ? 'status' : undefined }, gitcodeSummary())
+                : null),
+              showGitcode ? renderGitcode() : null)
+          : null,
         h('details', { className: 'adx-advanced', open: true },
           h('summary', { className: 'adx-advanced-summary' }, t('settings.agentsSection')),
           config.supportsRunOn && renderHostPicker(),
@@ -6104,6 +6401,12 @@ window.__ModuleLoader__.load({
         () => (sources.length > 1 ? Object.fromEntries(sources.map((source) => [sourceKey(source), sourceLabelOf(t, data, source)])) : null),
         [data, t],
       )
+      // Forge labels by ID while sources span forges (rows then show a forge mark); else null.
+      const forgeLabels = useMemo(() => {
+        if (!severalForges(sources)) return null
+        const forges = (data && data.meta && data.meta.forges) || {}
+        return Object.fromEntries([...new Set(sources.map(forgeOf))].map((id) => [id, (forges[id] && forges[id].label) || id]))
+      }, [data])
       const updated = clock(data && data.generatedAt)
       const status = state.status
       const view = state.view || 'list'
@@ -6620,6 +6923,7 @@ window.__ModuleLoader__.load({
                       copiedId: state.copied,
                       openMenu: state.openMenu,
                       sourceNames,
+                      forgeLabels,
                       config: state.config,
                       now,
                       snoozed,

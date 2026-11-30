@@ -645,8 +645,18 @@ function settingsHarness({
       if (url === '/triage-desk/config' && host.unavailable) return Promise.reject(new Error('restarting'))
       if (url === '/triage-desk/config') return Promise.resolve(response(200, { config, saveError: host.saveError }))
       if (url === '/triage-desk/auth') return Promise.resolve(host.authError ? response(503, { error: { message: host.authError } }) : response(200, { auth: state.auth }))
+      if (url === '/triage-desk/connections/gitcode') {
+        // GitCode's card: `host.gitcode` is the state GET answers, `host.gitcodeChecked`
+        // the one Check again finds; `host.gitcodeFails` answers a 500.
+        (host.gitcodeCalls ??= []).push(options?.method || 'GET')
+        if (host.gitcodeFails) return Promise.resolve(response(500, { ok: false, error: { message: 'check failed' } }))
+        const connection = options?.method === 'POST' ? host.gitcodeChecked ?? host.gitcode : host.gitcode
+        if (options?.method === 'POST') host.gitcode = connection
+        return Promise.resolve(response(200, { ok: true, connection }))
+      }
       if (url.split('?')[0] === '/triage-desk/snapshot') {
         host.snapshotReads += 1
+        if (url.includes('refresh=1')) host.snapshotRefreshes = (host.snapshotRefreshes || 0) + 1
         // Like the host, the default snapshot reports the saved refresh setting
         // as of when the read started.
         const served = host.snapshot ?? snapshotPayload ?? { sections: [], settings: { refreshSeconds: config.refreshSeconds } }
@@ -2823,7 +2833,7 @@ for (const supportsForgeRepoKeys of [false, true]) {
   }
   const chipText = (node) => flattenTree(node.props.children).join('')
   assert.deepEqual(sourceChips().map(chipText),
-    ['filter.allSources', 'source.onForge:GitHub,source.personal', 'source.onForge:GitHub,acme', 'source.onForge:Fake,acme'],
+    ['filter.allSources', 'source.onForge:GitHub,source.personalOf:tester', 'source.onForge:GitHub,acme', 'source.onForge:Fake,acme'],
     'sources of two forges name their forge')
   harness.click(sourceChips()[3])
   assert.equal(harness.store.get().sourceFilter, 'fake:org:acme')
@@ -2909,6 +2919,162 @@ for (const supportsForgeRepoKeys of [false, true]) {
   await harness.store.load(false)
   await harness.flush()
   assert.deepEqual(JSON.parse(storage.data['triage-desk:snoozed:v2']), {}, 'pruned once GitHub is complete')
+  harness.dispose()
+}
+
+
+/* ---------------------------------------------------------- GitCode */
+
+const gitcodeState = (state, extra = {}) => ({
+  state, source: state === 'no-token' ? null : { variable: 'GITCODE_TOKEN', where: 'shell' }, host: 'gitcode.com',
+  login: null, orgs: null, expiresAt: null, permission: null, retryAt: null, message: null, ...extra,
+})
+const gitcodeConfig = { ...runOnConfig, supportsForgeSettings: true, supportsGitcodeConnection: true, launchForges: ['github'],
+  forges: { github: { orgs: [], includePersonal: true, sourcesAuto: true }, gitcode: { orgs: [], includePersonal: true, sourcesAuto: true } } }
+const summaryOf = (harness, title) => harness.nodes().find((node) => node.type === 'summary' && flattenTree(node.props.children).includes(title))
+const detailsOf = (harness, title) => harness.nodes().find((node) => node.type === 'details' && node.props.children[0] === summaryOf(harness, title))
+const openSettings = async (harness) => {
+  await harness.flush()
+  harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'page.settings'))
+  await harness.flush()
+  await harness.flush()
+}
+
+{
+  // A GitHub-only user: the inbox is unchanged, and Settings shows only a
+  // collapsed GitCode line under a Connections heading.
+  const copied = []
+  const linkOnly = state.config.scenarios.filter((scenario) => scenario.id === 'link')
+  const harness = settingsHarness({ snapshotPayload: inbox(), scenarios: linkOnly, configExtra: gitcodeConfig, clipboard: { writeText: async (text) => { copied.push(text) } } })
+  harness.host.gitcode = gitcodeState('no-token')
+  await harness.flush()
+  assert.equal(harness.nodes().filter((node) => node.props?.className === 'adx-forge-mark').length, 0, 'no forge mark with one forge')
+  assert.ok(!harness.text().includes('source.personalOf'), 'the personal source keeps its short name')
+  await openSettings(harness)
+  const text = harness.text()
+  assert.ok(text.includes('settings.connections'))
+  assert.ok(text.indexOf('settings.connections') < text.indexOf('settings.githubTitle'), 'the heading sits above the GitHub card')
+  const card = detailsOf(harness, 'settings.gitcodeTitle')
+  assert.equal(card.props.open, false, 'collapsed while no token is found')
+  assert.ok(flattenTree(summaryOf(harness, 'settings.gitcodeTitle').props.children).includes('settings.gitcodeStatus.no-token'))
+  assert.ok(!text.includes('settings.gitcodeSetup'), 'the setup text stays folded away')
+  assert.ok(text.indexOf('settings.bots') < text.indexOf('settings.gitcodeTitle') && text.indexOf('settings.gitcodeTitle') < text.indexOf('settings.agentsSection'))
+  assert.deepEqual(harness.host.gitcodeCalls, ['GET'], 'the card reads the known state once')
+
+  // Expanded: how to set a token, copy, and Check again (a POST).
+  harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
+  const opened = harness.text()
+  for (const key of ['settings.gitcodeShows', 'settings.gitcodeSetup', 'settings.gitcodeSetupEnv', 'settings.gitcodeSetupGc', 'settings.gitcodeSetupOrder', 'settings.gitcodeTokenHelp']) {
+    assert.ok(opened.includes(key), key)
+  }
+  assert.ok(opened.includes('export GITCODE_TOKEN=<token>'))
+  const button = (label) => harness.nodes().find((node) => node.type === 'button' && flattenTree(node.props.children).includes(label))
+  harness.click(button('settings.gitcodeCopy'))
+  await harness.flush()
+  assert.ok(button('settings.gitcodeCopied'), 'the command was copied')
+  assert.deepEqual(copied, ['export GITCODE_TOKEN=<token>'])
+  harness.host.gitcodeChecked = gitcodeState('connected', { login: 'gc-user', orgs: [{ path: 'cann', name: 'CANN' }, { path: 'openHiTLS', name: 'openHiTLS' }] })
+  const reads = harness.host.snapshotReads
+  harness.click(button('settings.gitcodeCheck'))
+  await harness.flush()
+  await harness.flush()
+  assert.deepEqual(harness.host.gitcodeCalls, ['GET', 'POST'])
+  assert.ok(harness.host.snapshotReads > reads, 'a connection found by Check again reloads the inbox')
+  assert.ok(!harness.host.snapshotRefreshes, 'with a plain read: GitHub is not refreshed')
+  const connected = harness.text()
+  assert.ok(connected.includes('settings.gitcodeConnected:gc-user'))
+  assert.ok(connected.includes('settings.gitcodeSource:settings.gitcodeWhere.shell:GITCODE_TOKEN'))
+  assert.ok(connected.includes('CANN (cann)') && connected.includes('openHiTLS'))
+
+  // The organization filter and the personal toggle are saved as GitCode's block.
+  const orgBox = harness.nodes().find((node) => node.type === 'label' && flattenTree(node.props.children).includes('CANN (cann)'))
+  flattenTree(orgBox.props.children).find((node) => node.type === 'input').props.onChange({ target: { checked: true } })
+  await harness.flush()
+  const personal = harness.nodes().find((node) => node.props?.role === 'switch' && node.props['aria-label'] === 'settings.gitcodePersonal')
+  harness.click(personal)
+  harness.click(button('settings.save'))
+  assert.deepEqual(harness.pending.at(-1).body.forges.gitcode, { orgs: ['cann'], includePersonal: false })
+  assert.deepEqual(harness.pending.at(-1).body.forges.github, { orgs: [], includePersonal: true })
+  harness.dispose()
+}
+
+{
+  // An older host without the capability: no Connections heading, no GitCode
+  // card, no request to its route and no gitcode block in a save.
+  const harness = settingsHarness({ snapshotPayload: inbox(), scenarios: state.config.scenarios.filter((scenario) => scenario.id === 'link'),
+    configExtra: { ...runOnConfig, supportsForgeSettings: true } })
+  await openSettings(harness)
+  const text = harness.text()
+  assert.ok(!text.includes('settings.connections') && !text.includes('settings.gitcodeTitle'))
+  assert.equal(harness.host.gitcodeCalls, undefined)
+  harness.click(harness.nodes().find((node) => node.props?.role === 'switch' && node.props['aria-label'] === 'settings.personal'))
+  harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.children.includes('settings.save')))
+  assert.deepEqual(Object.keys(harness.pending.at(-1).body.forges), ['github'])
+  harness.dispose()
+}
+
+{
+  // Each broken state opens the card and says what is wrong in its own words.
+  const cases = [
+    [gitcodeState('rejected'), 'settings.gitcodeStatus.rejected', 'settings.gitcodeRejected:settings.gitcodeWhere.shell:GITCODE_TOKEN'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'all_pr' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.all_pr'],
+    [gitcodeState('rate-limited', { retryAt: '2026-01-01T10:30:00.000Z' }), 'settings.gitcodeStatus.rate-limited', 'settings.gitcodeRateLimited:'],
+    [gitcodeState('unreachable', { message: 'GitCode could not be reached (ENOTFOUND)' }), 'settings.gitcodeStatus.unreachable', 'settings.gitcodeUnreachable'],
+    [gitcodeState('error', { message: 'GitCode answered HTTP 502' }), 'settings.gitcodeStatus.error', 'settings.gitcodeError:GitCode answered HTTP 502'],
+    [gitcodeState('connected', { login: 'gc-user', orgs: [], expiresAt: '2026-01-05T00:00:00.000Z' }), null, 'settings.gitcodeExpiresSoon:'],
+  ]
+  for (const [connection, summary, detail] of cases) {
+    const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig, clock: { now: Date.parse('2026-01-01T09:00:00.000Z') } })
+    harness.host.gitcode = connection
+    await openSettings(harness)
+    const card = detailsOf(harness, 'settings.gitcodeTitle')
+    assert.equal(card.props.open, summary !== null, connection.state + ': a broken connection opens the card')
+    if (summary === null) harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
+    assert.ok(harness.text().includes(detail), connection.state + ': ' + detail)
+    if (connection.state === 'connected') assert.ok(harness.text().includes('settings.gitcodeOrgsNone'))
+    harness.dispose()
+  }
+  const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig })
+  harness.host.gitcodeFails = true
+  await openSettings(harness)
+  assert.ok(flattenTree(summaryOf(harness, 'settings.gitcodeTitle').props.children).includes('settings.gitcodeCheckFailed:check failed'))
+  harness.dispose()
+}
+
+{
+  // GitHub and GitCode together: chips and row tags name the forge, rows
+  // carry a forge mark, and a GitCode row cannot launch on a host that lists
+  // only GitHub; the section group leaves it out.
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
+  const gitcodeRow = {
+    ...pull('review', 17258), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#17258',
+    title: 'GitCode PR', url: 'https://gitcode.com/cann/ops-nn/merge_requests/17258', reasonDetail: 'direct approval request',
+  }
+  const mixed = {
+    ...inbox({ review: [pull('review', 1), gitcodeRow] }),
+    sources: [tester, acme, gitcodeMe, cann],
+    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
+  }
+  const harness = settingsHarness({ snapshotPayload: mixed, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+  await harness.flush()
+  const chips = flattenTree(harness.nodes().find((node) => node.props?.className === 'adx-filters adx-filters--sources').props.children)
+    .filter((node) => node.type === 'button').map((node) => flattenTree(node.props.children).join(''))
+  assert.deepEqual(chips, ['filter.allSources', 'source.onForge:GitHub,source.personalOf:tester', 'source.onForge:GitHub,acme',
+    'source.onForge:GitCode,source.personalOf:gc-user', 'source.onForge:GitCode,cann'])
+  const marks = harness.nodes().filter((node) => node.props?.className === 'adx-forge-mark')
+  assert.ok(marks.some((node) => node.props['aria-label'] === 'row.forge:GitCode' && node.props.role === 'img' && node.props.children.join('') === 'GC'))
+  assert.ok(marks.some((node) => node.props['aria-label'] === 'row.forge:GitHub' && node.props.children.join('') === 'GH'))
+  const [row] = rowNodes(harness, 'GitCode PR')
+  const launch = flattenTree(row.props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn')
+  assert.equal(launch.props.disabled, true)
+  assert.equal(launch.props.title, 'launch.forgeUnavailable:GitCode')
+  const [githubRow] = rowNodes(harness, 'PR 1')
+  assert.equal(flattenTree(githubRow.props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn').props.disabled, false)
+  harness.click(harness.nodes().find((node) => node.type === 'button' && node.props['aria-label'] === 'launch.sectionTitle'))
+  harness.click(menuAction(harness, 'launch.prepare'))
+  await harness.flush()
+  assert.deepEqual(harness.launches.at(-1).body.urls, ['https://github.com/acme/app/pull/1'], 'the group leaves the GitCode row out')
   harness.dispose()
 }
 
