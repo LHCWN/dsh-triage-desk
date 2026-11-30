@@ -1,0 +1,50 @@
+/**
+ * Triage Desk — the GitHub forge adapter (contract in `../contract.js`).
+ * It reads GitHub through `gh api graphql` over the injected subprocess
+ * transport, and owns everything about how GitHub is read: the query phases,
+ * the pull-level ladder and source degradation (`profiles`), the quota gate,
+ * and the longer cache time on low quota.
+ */
+
+import { SECTION_IDS } from '../../classify.js'
+import { scanGithub } from './scan.js'
+import { githubSettingsSummary } from './settings.js'
+import { parseSlug } from './slug.js'
+
+// Below this many remaining GraphQL points a result stays fresh longer, so
+// refreshes spend less of what is left until the quota resets.
+const LOW_QUOTA = 1500
+const LOW_QUOTA_MIN_TTL_MS = 900_000
+const MAX_TTL_MS = 3_600_000
+
+/**
+ * The GitHub adapter over normalized `settings`. `transport` is
+ * `{ spawn }` (the shape of `ctx.subprocess`); `clock` is a `Clock`.
+ * `profiles` keeps what reads learned about each source, keyed
+ * `kind:login` in lower case; it lives as long as the adapter, so new
+ * settings (a new adapter) start every source over. `prepare` runs before
+ * each read (the host resolves the `gh` path there).
+ * @returns {import('../contract.js').ForgeAdapter}
+ */
+export function createGithubAdapter({ settings, transport, clock, profiles = new Map(), prepare = async () => {} }) {
+  let ttlMs = settings.ttlMs
+  return {
+    id: 'github',
+    kind: 'github',
+    // A failed snapshot's `error.code` is `gh-<reason>`, as before adapters.
+    errorPrefix: 'gh',
+    capabilities: { sections: SECTION_IDS },
+    async fetch({ signal } = {}) {
+      await prepare()
+      const result = await scanGithub({ settings, transport, clock, profiles, signal })
+      const remaining = result.meta.rateLimit === null ? null : result.meta.rateLimit.remaining
+      ttlMs = typeof remaining === 'number' && remaining < LOW_QUOTA
+        ? Math.min(MAX_TTL_MS, Math.max(settings.ttlMs * 2, LOW_QUOTA_MIN_TTL_MS))
+        : settings.ttlMs
+      return result
+    },
+    cacheTtlMs: () => ttlMs,
+    parseSlug,
+    settingsSummary: () => githubSettingsSummary(settings),
+  }
+}

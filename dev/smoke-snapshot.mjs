@@ -1,15 +1,16 @@
 /**
- * Dev smoke test for the snapshot builder: runs the real `buildSnapshot` and
- * the host's snapshot cache against the fake `gh` in
- * `test/fixtures/fake-gh.js`, so section classification, pagination, quota
- * handling and failure handling are checked without touching GitHub.
+ * Dev smoke test for the snapshot builder: runs the GitHub adapter through
+ * the shared `buildSnapshot`, and the host's snapshot cache, against the fake
+ * `gh` in `test/fixtures/fake-gh.js`, so section classification, pagination,
+ * quota handling and failure handling are checked without touching GitHub.
  *
  * Run with `npm run smoke:snapshot`. Not shipped in the npm package.
  */
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import { apply } from '../index.js'
-import { buildSnapshot, NEW_ISSUE_WINDOW_DAYS, normalizeSettings } from '../github.js'
+import { NEW_ISSUE_WINDOW_DAYS } from '../classify.js'
+import { normalizeSettings } from '../settings.js'
 import { formatToolText, snapshotAge } from '../host/tool-text.js'
 import {
   aliasOf,
@@ -20,6 +21,7 @@ import {
   gateway502,
   gateway504,
   gatewayEmpty,
+  githubSnapshot,
   handle,
   issueData,
   ME,
@@ -60,7 +62,7 @@ const hasWarning = (snapshot, code) => warningOf(snapshot, code) !== undefined
 await check('new unassigned issues use the fixed 30-day window', async () => {
   const seen = []
   const { ctx } = fakeCtx({ issues: (_login, vars) => { seen.push(vars); return ok(issueData()) } })
-  await buildSnapshot(ctx, settings())
+  await githubSnapshot(ctx, settings())
   const cutoff = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
   const queries = seen.flatMap((vars) => Object.values(vars)).filter((value) => /no:assignee/.test(value))
   assert.ok(queries.length > 0, 'the new-issue search ran')
@@ -80,7 +82,7 @@ await check('re-review compares the reviewed commit with the head, not dates', a
     pull({ number: 3, headOid: 'd3', headAt: '2026-01-01T11:00:00Z', review: { at: '2026-01-01T10:30:00Z', oid: null } }),
   ]
   const { ctx } = fakeCtx({ prs: () => prs })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(ids(snapshot, 'rereview').sort(), [1, 3])
   assert.equal(find(snapshot, 'rereview', 1).rereviewCause, 'new-head')
   assert.match(find(snapshot, 'rereview', 1).reasonDetail, /new head b1/)
@@ -100,7 +102,7 @@ await check('an explicit re-request after my review lands in re-review', async (
     pull({ number: 6, headOid: 'g6', headAt: '2026-01-01T09:00:00Z', review: { at: '2026-01-01T10:30:00Z', oid: 'old' }, requested: true }),
   ]
   const { ctx } = fakeCtx({ prs: () => prs })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(ids(snapshot, 'rereview').sort(), [4, 6])
   const item = find(snapshot, 'rereview', 4)
   assert.equal(item.rereviewCause, 're-requested')
@@ -130,7 +132,7 @@ await check('a pending team request follows the head after my submitted review',
   approvedHead.reviews.nodes.push({ ...approval, commit: { oid: 'head' } })
   const prs = [changed, teamPull(9, null), teamPull(10, 'head'), approvedHead]
   const { ctx } = fakeCtx({ search: () => ok(searchData({ owner: 'Organization', teams: ['platform'], prs })) })
-  const snapshot = await buildSnapshot(ctx, settings({ includePersonal: false, orgs: ['acme'] }))
+  const snapshot = await githubSnapshot(ctx, settings({ includePersonal: false, orgs: ['acme'] }))
   assert.deepEqual(ids(snapshot, 'rereview').sort((a, b) => a - b), [8, 11])
   assert.deepEqual(ids(snapshot, 'review'), [9])
   const item = find(snapshot, 'rereview', 8)
@@ -154,7 +156,7 @@ await check('merge readiness follows the green-check setting and repository poli
   const prs = [ownPull(91, 'BLOCKED'), ownPull(92, 'CLEAN'), unstable]
   const { ctx } = fakeCtx({ prs: () => prs })
   for (const requireGreenChecks of [true, false]) {
-    const snapshot = await buildSnapshot(ctx, settings({ requireGreenChecks }))
+    const snapshot = await githubSnapshot(ctx, settings({ requireGreenChecks }))
     assert.deepEqual(ids(snapshot, 'ci'), [93])
     assert.deepEqual(ids(snapshot, 'merge').sort(), requireGreenChecks ? [92] : [92, 93])
     assert.equal(find(snapshot, 'merge', 92).reason, 'ready-to-merge')
@@ -162,7 +164,7 @@ await check('merge readiness follows the green-check setting and repository poli
   }
   unstable.commits.nodes[0].commit.statusCheckRollup.state = 'SUCCESS'
   unstable.mergeStateStatus = 'CLEAN'
-  const refreshed = await buildSnapshot(ctx, settings({ requireGreenChecks: true }))
+  const refreshed = await githubSnapshot(ctx, settings({ requireGreenChecks: true }))
   assert.deepEqual(ids(refreshed, 'ci'), [])
   assert.deepEqual(ids(refreshed, 'merge').sort(), [92, 93])
 })
@@ -189,7 +191,7 @@ await check('new inline reviewer replies need action until the author answers', 
   laterApproval.reviews.nodes[0].author.login = 'another-reviewer'
   const prs = [ownPull(94, false), ownPull(95, true), approval, conflict, conflictOnly, laterApproval]
   const { ctx } = fakeCtx({ prs: () => prs })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(ids(snapshot, 'respond'), [98])
   assert.deepEqual(ids(snapshot, 'feedback'), [94, 97, 99])
   assert.equal(find(snapshot, 'feedback', 97).reason, 'review-feedback')
@@ -214,7 +216,7 @@ await check('unanswered reviewer comments on my drafts appear in Feedback', asyn
   conflictOnly.mergeable = 'CONFLICTING'
   const prs = [outstanding, answered, approvedDraft(112), conflictOnly]
   const { ctx } = fakeCtx({ prs: () => prs })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(ids(snapshot, 'feedback'), [110])
   const item = find(snapshot, 'feedback', 110)
   assert.equal(item.draft, true)
@@ -241,7 +243,7 @@ await check('an author mention in the comment markdown asks for re-review, but n
     reviewed(409, 'A stray <!-- opener\nthen @me'),
   ]
   const { ctx } = fakeCtx({ prs: () => prs })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(ids(snapshot, 'rereview').sort(), [401, 405, 408, 409])
   assert.equal(find(snapshot, 'rereview', 401).rereviewCause, 'author-reply')
 })
@@ -250,7 +252,7 @@ await check('older review threads beyond the last window raise truncated-history
   const pr = pull({ number: 96, headOid: 'h96', headAt: '2026-01-01T09:00:00Z', author: ME })
   pr.reviewThreads.pageInfo = { hasPreviousPage: true }
   const { ctx } = fakeCtx({ prs: () => [pr] })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   const warning = warningOf(snapshot, 'truncated-history')
   assert.ok(warning, 'a last: window reports older threads through hasPreviousPage')
   assert.match(warning.message, /older review threads/)
@@ -280,7 +282,7 @@ await check('mentions on my own issues and PRs need a reply when another person 
   const authored = pull({ number: 102, repo: 'me/app', author: ME })
   authored.comments = data.mentions.nodes[1].comments
   const { ctx } = fakeCtx({ prs: () => [authored], issues: () => ok(data) })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(ids(snapshot, 'feedback'), [102])
   assert.deepEqual(ids(snapshot, 'respond'), [102, 101, 106])
   assert.equal(find(snapshot, 'respond', 101).reason, 'mentioned')
@@ -308,7 +310,7 @@ await check('personal repositories include failing default and recently authored
       ] },
     }]))
   } })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   const items = snapshot.sections.find((section) => section.id === 'ci').items
   assert.deepEqual(items.map((item) => item.ref).sort(), ['main', 'my-feature'])
   assert.equal(items.find((item) => item.ref === 'main').defaultBranch, true)
@@ -345,7 +347,7 @@ await check('recent self-authored default branch failures are visible without ad
           branchRefs: { nodes: includeInRefs ? [branch] : [] },
         }]))
       } })
-      const snapshot = await buildSnapshot(ctx, settings({ includePersonal: false, orgs: ['acme'], meLogins: [alias] }))
+      const snapshot = await githubSnapshot(ctx, settings({ includePersonal: false, orgs: ['acme'], meLogins: [alias] }))
       const items = snapshot.sections.find((section) => section.id === 'ci').items
       const context = `${permission}, ${login}, ${committedDate}, ${state}, in refs: ${includeInRefs}`
       assert.equal(items.length, expected ? 1 : 0, context)
@@ -390,7 +392,7 @@ await check('extra self logins own discovered PRs, review requests and recently 
       }] },
     }])),
   })
-  const snapshot = await buildSnapshot(ctx, settings({ includePersonal: false, orgs: ['acme'], meLogins: [alias] }))
+  const snapshot = await githubSnapshot(ctx, settings({ includePersonal: false, orgs: ['acme'], meLogins: [alias] }))
   assert.deepEqual(ids(snapshot, 'merge'), [141], 'alias-owned PRs are mine')
   assert.deepEqual(ids(snapshot, 'feedback'), [142], 'alias-owned PRs can require my fixes')
   assert.deepEqual(ids(snapshot, 'review'), [144], 'direct requests to extra self logins need review')
@@ -409,7 +411,7 @@ await check('pull searches are source-scoped, open, unarchived and newest-update
     seen.push(vars)
     return ok(searchData({ owner: login === ME ? 'User' : 'Organization' }))
   } })
-  await buildSnapshot(ctx, settings())
+  await githubSnapshot(ctx, settings())
   assert.equal(seen.length, 2)
   const [personal, org] = seen
   assert.equal(personal.reviewRequestedQ, `user:${ME} is:pr is:open archived:false review-requested:${ME} sort:updated-desc`)
@@ -426,7 +428,7 @@ await check('a PR found only by search, in a repository outside every repository
     // The branch scan never returns acme/rarely-pushed.
     branches: (login) => ok(repoPage(login, [{ nameWithOwner: `${login}/app` }])),
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   const item = find(snapshot, 'review', 151)
   assert.ok(item, 'search discovery does not depend on the repository scan')
   assert.equal(item.id, 'acme/rarely-pushed#151')
@@ -455,7 +457,7 @@ await check('a review pinned to the pre-push head stays a re-review and names a 
     { author: person, state: 'CHANGES_REQUESTED', submittedAt: '2026-11-30T14:00:00Z', commit: { oid: 'h303' } },
   ]
   const { ctx } = fakeCtx({ prs: () => [pr, withdrawn] })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   const item = find(snapshot, 'rereview', 302)
   assert.ok(item, 'the head differs from the commit my review is attached to')
   assert.equal(item.reason, 'changes-after-my-review')
@@ -476,7 +478,7 @@ await check('a review request is optional only while another approval satisfies 
   repeat.viewerLatestReview = { state: 'COMMENTED', submittedAt: '2026-01-01T10:00:00Z', commit: { oid: 'previous' } }
   const prs = [repeat, make(171, 'APPROVED', true), make(172, null, true), make(173, 'REVIEW_REQUIRED', true), make(174, 'APPROVED', false)]
   const { ctx } = fakeCtx({ prs: () => prs })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(find(snapshot, 'rereview', 175).optional, true, 'another approval also satisfies a repeat request')
   assert.equal(find(snapshot, 'review', 171).optional, true, 'approved by someone else and satisfied')
   assert.equal(find(snapshot, 'review', 172).optional, true, 'no required reviews and another approval')
@@ -504,7 +506,7 @@ await check('team review requests use membership, or the search hit when members
     reviewRequested: connection([known, unknown]),
     reviewedBy: connection([other]),
   })) })
-  const snapshot = await buildSnapshot(ctx, settings({ includePersonal: false, orgs: ['acme'] }))
+  const snapshot = await githubSnapshot(ctx, settings({ includePersonal: false, orgs: ['acme'] }))
   assert.deepEqual(ids(snapshot, 'review').sort(), [161, 162])
   assert.equal(find(snapshot, 'review', 161).reason, 'team-review-requested')
   assert.deepEqual(find(snapshot, 'review', 162).waitingOn, ['team:nested-team'])
@@ -531,7 +533,7 @@ await check('pull search pages are followed to a bounded depth and report trunca
       })
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(pages, ['rr:rr-1', 'au:au-1', 'rr:rr-2', 'rr:rr-3'], 'at most four pages per search alias, round by round')
   assert.equal(calls.filter((call) => call.startsWith('page:')).length, 4)
   assert.deepEqual(ids(snapshot, 'review').sort(), [171, 172, 173, 174])
@@ -554,7 +556,7 @@ await check('a repeated pull search cursor ends that search', async () => {
       return ok({ results: { issueCount: 60, pageInfo: { hasNextPage: true, endCursor: 'same' }, nodes: [] }, rateLimit })
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(pages, 1)
   assert.ok(hasWarning(snapshot, 'prs-truncated'))
 })
@@ -585,7 +587,7 @@ await check('branch scans follow repository cursors, newest pushed first, withou
       return ok(data)
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings({ includePersonal: false }))
+  const snapshot = await githubSnapshot(ctx, settings({ includePersonal: false }))
   assert.equal(page, 2)
   assert.equal(snapshot.sources[0].repos, 121)
   assert.ok(snapshot.sections.find((entry) => entry.id === 'ci').items.some((item) => item.ref === 'mine' && item.repo === 'acme/repo-120'),
@@ -595,7 +597,7 @@ await check('branch scans follow repository cursors, newest pushed first, withou
 
 await check('auto-detected organizations use the same ten-organization bound as configuration', async () => {
   const { ctx, calls } = fakeCtx({ orgs: Array.from({ length: 12 }, (_, index) => 'org-' + index) })
-  const snapshot = await buildSnapshot(ctx, settings({ includePersonal: false }))
+  const snapshot = await githubSnapshot(ctx, settings({ includePersonal: false }))
   assert.equal(calls.filter((call) => call.startsWith('search:')).length, 10)
   assert.equal(calls.filter((call) => call.startsWith('branches:')).length, 10)
   assert.ok(hasWarning(snapshot, 'orgs-truncated'))
@@ -610,7 +612,7 @@ await check('repository pagination has a finite per-source cap and reports incom
     data.repositoryOwner.repositories.totalCount = 1000
     return ok(data)
   } })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(pages, 3)
   assert.equal(snapshot.sources[0].repos, 300)
   assert.ok(hasWarning(snapshot, 'repos-truncated'))
@@ -653,7 +655,7 @@ await check('realistic GraphQL costs still scan every source and organization', 
       return ok(data)
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   for (const org of orgs) {
     assert.ok(calls.includes('search:' + org), `${org} is searched`)
     assert.ok(calls.includes('issues:' + org), `${org} issues are searched`)
@@ -678,7 +680,7 @@ await check('the remaining-quota floor stops further queries with scan-budget', 
       return ok(data)
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(calls, ['viewer', 'search:me'], 'no organization, page or branch query starts below the floor')
   assert.deepEqual(ids(snapshot, 'review'), [211], 'fetched results are kept')
   const warning = warningOf(snapshot, 'scan-budget')
@@ -692,7 +694,7 @@ await check('low remaining quota skips further work without replacing the inbox 
   const data = viewer()
   data.rateLimit = { ...rateLimit, remaining: 100 }
   const { ctx, calls } = fakeCtx({ viewer: data, search: () => { throw new Error('must not search') } })
-  await assert.rejects(buildSnapshot(ctx, settings()), (error) => error.code === 'rate-limit')
+  await assert.rejects(githubSnapshot(ctx, settings()), (error) => error.code === 'rate-limit')
   assert.deepEqual(calls, ['viewer'])
 })
 
@@ -708,7 +710,7 @@ await check('a failed later repository page preserves earlier results and report
       return ok(data)
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(page, 2)
   assert.deepEqual(ids(snapshot, 'review'), [71])
   assert.equal(snapshot.sources[0].repos, 1)
@@ -725,7 +727,7 @@ await check('a repeated repository cursor stops pagination and deduplicates repo
     data.repositoryOwner.repositories.totalCount = 100
     return ok(data)
   } })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(page, 2)
   assert.equal(snapshot.sources[0].repos, 1)
   assert.ok(hasWarning(snapshot, 'repos-truncated'))
@@ -737,7 +739,7 @@ await check('partial GraphQL rate-limit errors retain data but stop remaining re
     delete data.rateLimit
     return handle(1, JSON.stringify({ data, errors: [{ type: 'RATE_LIMITED', message: 'quota exhausted' }] }))
   } })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(calls, ['viewer', 'search:me'])
   assert.deepEqual(ids(snapshot, 'review'), [81])
   assert.equal(snapshot.status, 'partial')
@@ -750,7 +752,7 @@ await check('a failed search alias (null data) is not an empty successful snapsh
     data: null,
     errors: [{ type: 'INVALID_SEARCH', message: 'The listed users cannot be searched' }],
   })) })
-  await assert.rejects(buildSnapshot(ctx, settings()), (error) => error.code === 'failed' && /cannot be searched/.test(error.message))
+  await assert.rejects(githubSnapshot(ctx, settings()), (error) => error.reason === 'failed' && /cannot be searched/.test(error.message))
 })
 
 await check('a failed issue search keeps the source pull requests and reports partial coverage', async () => {
@@ -761,7 +763,7 @@ await check('a failed issue search keeps the source pull requests and reports pa
       ? handle(1, JSON.stringify({ data: null, errors: [{ message: 'Something went wrong while executing your query.' }] }))
       : ok(issueData()),
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(ids(snapshot, 'review').sort(), [221, 222])
   assert.deepEqual(snapshot.sources.map((source) => source.login), [ME, 'acme'])
   assert.ok(hasWarning(snapshot, 'search-unavailable'))
@@ -774,8 +776,8 @@ await check('a failed issue search keeps the source pull requests and reports pa
 
 await check('a build where every source scan fails throws instead of returning an empty inbox', async () => {
   const { ctx, calls } = fakeCtx({ orgs: ['acme'], search: () => rateLimited() })
-  await assert.rejects(buildSnapshot(ctx, settings()), (error) => {
-    assert.equal(error.name, 'GhError')
+  await assert.rejects(githubSnapshot(ctx, settings()), (error) => {
+    assert.equal(error.name, 'ForgeError')
     assert.equal(error.code, 'rate-limit')
     return true
   })
@@ -797,7 +799,7 @@ await check('a source whose pull request search fails still shows its issues and
     search: (login) => (login === 'acme' ? handle(1, '', 'gh: Could not resolve to an Organization') : ok(searchData({ prs }))),
     issues: (login) => ok(issueData({ assignedIssues: { pageInfo: { hasNextPage: false }, nodes: [assigned(login)] } })),
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(snapshot.status, 'partial')
   assert.deepEqual(ids(snapshot, 'review'), [7])
   assert.ok(hasWarning(snapshot, 'source-unavailable'))
@@ -814,7 +816,7 @@ await check('a permission-denied HTTP 403 does not stop healthy later sources as
       ? handle(1, '', 'gh: Resource not accessible by integration (HTTP 403)')
       : ok(searchData({ owner: 'Organization', prs: [pull({ number: 107, headOid: 'p107', requested: true })] })),
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(snapshot.status, 'partial')
   assert.deepEqual(ids(snapshot, 'review'), [107])
   assert.ok(calls.includes('search:acme'), 'a denied source must not prevent scanning another source')
@@ -825,7 +827,7 @@ await check('a permission-denied HTTP 403 does not stop healthy later sources as
 await check('HTTP 429 and explicit HTTP 403 rate limits still stop later sources', async () => {
   for (const message of ['gh: Too Many Requests (HTTP 429)', 'gh: API rate limit exceeded (HTTP 403)']) {
     const { ctx, calls } = fakeCtx({ orgs: ['acme'], search: () => handle(1, '', message) })
-    await assert.rejects(buildSnapshot(ctx, settings()), (error) => error.code === 'rate-limit')
+    await assert.rejects(githubSnapshot(ctx, settings()), (error) => error.code === 'rate-limit')
     assert.deepEqual(calls, ['viewer', 'search:me'], 'real rate limits are final and protect remaining quota')
   }
 })
@@ -840,7 +842,7 @@ await check('an oversized response is not fetched twice: the search retries with
   }
   const prs = [pull({ number: 331, headOid: 'o331', requested: true })]
   const { ctx } = fakeCtx({ search: lossy, page: (_login, vars) => ok({ results: connection(vars.q.includes('review-requested:') ? prs : []), rateLimit }) })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(searches, 1)
   assert.deepEqual(ids(snapshot, 'review'), [331])
   assert.ok(hasWarning(snapshot, 'source-degraded'))
@@ -861,7 +863,7 @@ await check('a GitHub timeout on the combined pull search retries each search se
       return ok({ results: connection(prs), rateLimit })
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(calls.filter((call) => call === 'search:llvm').length, 2, 'a timeout is retried once, then the search goes lighter')
   assert.deepEqual(pageCalls.map((call) => call.alias), ['reviewRequested', 'reviewedBy', 'authored'])
   for (const call of pageCalls) {
@@ -894,7 +896,7 @@ await check('a search that still times out moves the source to the lightest leve
       return ok({ results: connection(prs), rateLimit })
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   // Every level retries a timeout once before going lighter or giving up.
   assert.deepEqual(pageCalls, [
     'reviewRequested:10:30/10/5',
@@ -927,7 +929,7 @@ await check('follow-up pages of a large source keep their cursor on a lighter le
       return ok({ results: { issueCount: 900, pageInfo: { hasNextPage: true, endCursor: 'c' + next }, nodes: [pull({ number: 319 + next, headOid: 'x', requested: true })] }, rateLimit })
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(pageCalls, ['25:c1', '25:c1', '10:c1', '10:c2', '10:c3', '10:c4'], 'level 1 reads at most five pages')
   assert.deepEqual(ids(snapshot, 'review').sort(), [320, 321, 322, 323, 324])
   assert.ok(hasWarning(snapshot, 'prs-truncated'))
@@ -950,7 +952,7 @@ await check('a search that steps down after its first page stays within the ligh
       return ok({ results: { issueCount: 900, pageInfo: { hasNextPage: true, endCursor: 'p' + (start + size) }, nodes: prsFrom(1000 + start, size) }, rateLimit })
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(pageCalls, ['25:p25', '25:p25', '10:p25', '10:p35', '5:p45'], 'the last page is cut to the level\'s bound of 50')
   assert.equal(ids(snapshot, 'review').length, 50)
   assert.deepEqual(warningOf(snapshot, 'prs-truncated').params, { list: 'reviewRequested', read: 50, total: 900 })
@@ -967,7 +969,7 @@ await check('one GitHub timeout that passes on the retry leaves the source at th
     },
   })
   const profiles = new Map()
-  const snapshot = await buildSnapshot(ctx, settings(), { profiles })
+  const snapshot = await githubSnapshot(ctx, settings(), { profiles })
   assert.deepEqual(ids(snapshot, 'review'), [341])
   assert.ok(!hasWarning(snapshot, 'source-degraded'))
   assert.deepEqual(profiles.get('org:llvm'), { level: 0, large: false })
@@ -992,7 +994,7 @@ await check('a split level reads the viewer teams once, with the first search of
       })
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(withTeams, ['reviewRequested:true', 'reviewedBy:false', 'authored:false'])
   assert.match(find(snapshot, 'review', 351).reasonDetail, /team clang-reviewers request/)
 })
@@ -1003,14 +1005,14 @@ await check('a source remembers its lighter level for the next build with the sa
     search: (login) => (login === 'llvm' ? gateway502() : ok(searchData())),
   })
   const profiles = new Map()
-  await buildSnapshot(ctx, settings(), { profiles })
+  await githubSnapshot(ctx, settings(), { profiles })
   calls.length = 0
-  const again = await buildSnapshot(ctx, settings(), { profiles })
+  const again = await githubSnapshot(ctx, settings(), { profiles })
   assert.ok(!calls.includes('search:llvm'), 'the next build starts at the remembered level')
   assert.ok(calls.includes('search:me'), 'other sources keep the combined search')
   assert.ok(hasWarning(again, 'source-degraded'))
   calls.length = 0
-  await buildSnapshot(ctx, settings(), { profiles: new Map() })
+  await githubSnapshot(ctx, settings(), { profiles: new Map() })
   assert.ok(calls.includes('search:llvm'), 'new profiles start from the full search')
 })
 
@@ -1025,11 +1027,11 @@ await check('a source busy only in this build hides its new issues for that buil
     })),
   })
   const profiles = new Map()
-  const busy = await buildSnapshot(ctx, settings(), { profiles })
+  const busy = await githubSnapshot(ctx, settings(), { profiles })
   assert.ok(!hasWarning(busy, 'new-issues-skipped'), 'no list would have been shown to a member who cannot triage')
   assert.ok(hasWarning(busy, 'branch-scan-narrowed'))
   count = 1
-  const calm = await buildSnapshot(ctx, settings(), { profiles })
+  const calm = await githubSnapshot(ctx, settings(), { profiles })
   assert.deepEqual(ids(calm, 'issues'), [511], 'issue volume does not make a source large for later builds')
   assert.ok(!hasWarning(calm, 'branch-scan-narrowed'))
 })
@@ -1038,7 +1040,7 @@ await check('sixty new issues in a month is not a large source', async () => {
   const { ctx } = fakeCtx({
     issues: () => ok(issueData({ newIssues: { issueCount: 60, pageInfo: { hasNextPage: true }, nodes: [newIssue('me/app', 521)] } })),
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(ids(snapshot, 'issues'), [521])
   assert.ok(!hasWarning(snapshot, 'new-issues-skipped'))
 })
@@ -1053,7 +1055,7 @@ await check('a source with more new unassigned issues than one page hides that l
     })),
   })
   const profiles = new Map()
-  const snapshot = await buildSnapshot(ctx, settings(), { profiles })
+  const snapshot = await githubSnapshot(ctx, settings(), { profiles })
   assert.deepEqual(ids(snapshot, 'issues'), [502], 'a small source keeps its new issues')
   const warning = warningOf(snapshot, 'new-issues-skipped')
   assert.ok(warning)
@@ -1069,7 +1071,7 @@ await check('a source that needed a lighter pull search is large and hides its n
       newIssues: { issueCount: 3, pageInfo: { hasNextPage: false }, nodes: [newIssue(login === 'llvm' ? 'llvm/lld' : 'me/app', 503)] },
     })),
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(snapshot.sections.find((entry) => entry.id === 'issues').items.map((item) => item.repo), ['me/app'])
   assert.match(warningOf(snapshot, 'new-issues-skipped').message, /^llvm: 3 new unassigned issues/)
 })
@@ -1091,7 +1093,7 @@ await check('a large source checks branch CI only in repositories the viewer con
       })
     },
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.ok(!calls.includes('branches:llvm'), 'the organization-wide branch scan is not run')
   assert.ok(calls.includes('branches:me'), 'small sources keep the full branch scan')
   assert.equal(calls.filter((call) => call === 'contributions').length, 1)
@@ -1114,7 +1116,7 @@ await check('a large source names how many contributed repositories its branch C
     issues: (login) => (login === 'llvm' ? busyIssues() : ok(issueData())),
     contributions: () => contributed(...many),
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(calls.filter((call) => call.startsWith('repo:')).length, 10)
   assert.match(warningOf(snapshot, 'branch-scan-narrowed').message, /10 of the 13 repositories/)
 })
@@ -1128,7 +1130,7 @@ await check('a large source also checks the repositories of the viewer\'s own pu
     contributions: () => handle(1, '', 'gh: Something failed (HTTP 500)'),
     repo: (vars) => ok({ repository: repoNode({ nameWithOwner: `${vars.owner}/${vars.name}` }), rateLimit }),
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.equal(calls.filter((call) => call === 'contributions').length, 2, 'one quiet retry, then the failure is kept for the next source')
   assert.ok(calls.includes('repo:llvm/lld'), 'without contributions the repositories of the viewer\'s pull requests are still scanned')
   assert.deepEqual(snapshot.warnings.filter((entry) => entry.code === 'source-unavailable').map((entry) => entry.message.split(':').slice(0, 2).join(':')), ['org:llvm', 'org:clang'])
@@ -1140,7 +1142,7 @@ await check('a large source also checks the repositories of the viewer\'s own pu
     contributions: () => contributed('llvm/llvm-project'),
     repo: (vars) => ok({ repository: repoNode({ nameWithOwner: `${vars.owner}/${vars.name}` }), rateLimit }),
   })
-  await buildSnapshot(fixed.ctx, settings())
+  await githubSnapshot(fixed.ctx, settings())
   assert.deepEqual(fixed.calls.filter((call) => call.startsWith('repo:')), ['repo:llvm/lld', 'repo:llvm/llvm-project'])
 })
 
@@ -1153,7 +1155,7 @@ await check('the narrowed warning counts only the repositories whose branches we
       ? handle(1, '', 'gh: Could not resolve to a Repository')
       : ok({ repository: repoNode({ nameWithOwner: `${vars.owner}/${vars.name}` }), rateLimit })),
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   assert.deepEqual(warningOf(snapshot, 'branch-scan-narrowed').params, { login: ME, scanned: 1, total: 2 })
   assert.equal(snapshot.status, 'partial', 'the failed repository is missing data')
   assert.ok(hasWarning(snapshot, 'source-unavailable'))
@@ -1162,7 +1164,7 @@ await check('the narrowed warning counts only the repositories whose branches we
 await check('a remembered lighter level is reported only when this build searched the source', async () => {
   const { ctx } = fakeCtx({ orgs: ['llvm'], search: () => ok({ ...searchData(), rateLimit: { ...rateLimit, remaining: 50 } }) })
   const profiles = new Map([['org:llvm', { level: 1, large: true }]])
-  const snapshot = await buildSnapshot(ctx, settings(), { profiles })
+  const snapshot = await githubSnapshot(ctx, settings(), { profiles })
   assert.ok(hasWarning(snapshot, 'scan-budget'), 'the quota floor stopped before llvm')
   assert.ok(!hasWarning(snapshot, 'source-degraded'))
 })
@@ -1183,7 +1185,7 @@ await check('a narrowed scan replaces what an earlier organization page read for
       rateLimit,
     }),
   })
-  const snapshot = await buildSnapshot(ctx, settings())
+  const snapshot = await githubSnapshot(ctx, settings())
   const ci = snapshot.sections.find((entry) => entry.id === 'ci').items.map((item) => item.ref)
   assert.deepEqual(ci, ['users/me/fix'], 'the narrowed read of llvm-project is classified')
   assert.equal(snapshot.sources.find((source) => source.login === 'llvm').repos, 1, 'the repository is counted once')
@@ -1200,14 +1202,14 @@ await check('a GitHub timeout on the organization branch scan narrows it for tha
     }),
   })
   const profiles = new Map()
-  const snapshot = await buildSnapshot(ctx, settings(), { profiles })
+  const snapshot = await githubSnapshot(ctx, settings(), { profiles })
   assert.equal(calls.filter((call) => call === 'branches:llvm').length, 2, 'the scan is retried once, then narrowed')
   assert.ok(calls.includes('repo:llvm/llvm-project'))
   assert.deepEqual(snapshot.sections.find((entry) => entry.id === 'ci').items.map((item) => item.ref), ['users/me/a'])
   assert.match(warningOf(snapshot, 'branch-scan-narrowed').message, /in the 1 repository you work in$/)
   assert.ok(!hasWarning(snapshot, 'source-unavailable'))
   calls.length = 0
-  await buildSnapshot(ctx, settings(), { profiles })
+  await githubSnapshot(ctx, settings(), { profiles })
   assert.ok(!calls.includes('branches:llvm'), 'the source stays large for the next build')
 })
 

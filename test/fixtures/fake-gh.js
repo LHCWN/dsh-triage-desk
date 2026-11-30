@@ -3,11 +3,16 @@
  * operation name (ViewerSources, PullSearch, IssueSearch, PullSearchPage,
  * BranchScan, ContributedRepos, BranchScanRepo) with canned payloads, after
  * checking each query the way GitHub validates it. The payload builders below
- * use fixed dates unless a caller passes its own.
+ * use fixed dates unless a caller passes its own. `githubSnapshot` builds a
+ * snapshot through the GitHub adapter; `everySection()` is an answer set with
+ * a row in every section.
  *
  * Shared by `dev/smoke-snapshot.mjs` and the `node:test` suite under `test/`.
  */
 import assert from 'node:assert/strict'
+import { systemClock } from '../../forges/contract.js'
+import { createGithubAdapter } from '../../forges/github/index.js'
+import { buildSnapshot } from '../../snapshot.js'
 
 export const ME = 'me'
 export const rateLimit = { cost: 1, remaining: 4000, resetAt: '2026-01-01T11:00:00Z' }
@@ -220,6 +225,15 @@ export function fakeCtx(answers = {}) {
   }
 }
 
+/**
+ * A snapshot of the GitHub adapter reading `ctx`'s fake `gh`, on the system
+ * clock (which a test may pin). `profiles` is the adapter's per-source memory.
+ */
+export function githubSnapshot(ctx, settings, { profiles, signal } = {}) {
+  const adapter = createGithubAdapter({ settings, transport: ctx.subprocess, clock: systemClock, profiles })
+  return buildSnapshot(adapter, settings, { signal, clock: systemClock })
+}
+
 // GitHub ends a GraphQL request after about 10 s of server time and answers
 // with these (measured on org:llvm): gh prints `gh: HTTP 502` / `gh: HTTP 504`
 // for an HTML body, and `unexpected end of JSON input` for an empty one.
@@ -283,3 +297,70 @@ export const issue = (repo, number, extra = {}) => ({
 
 /** One complete page of IssueSearch nodes. */
 export const issuePage = (nodes) => ({ pageInfo: { hasNextPage: false }, nodes })
+
+/** A pull request whose head commit is from 2026-01-06, two days before the tests' "now". */
+export const pr = (fields) => pull({ headAt: '2026-01-06T09:00:00Z', ...fields })
+
+/** One PR or issue in every section, from a personal source and an organization. */
+export function everySection() {
+  const own = (number, extra = {}) => {
+    const node = pr({ number, headOid: 'head-' + number, repo: 'me/app', author: ME })
+    node.reviewDecision = 'APPROVED'
+    node.mergeStateStatus = 'CLEAN'
+    node.commits.nodes[0].commit.statusCheckRollup = { state: 'SUCCESS' }
+    return Object.assign(node, extra)
+  }
+  const review = pr({ number: 1, headOid: 'h1', requested: true })
+
+  // Re-review: a new head after my review, approved by a bot and a person.
+  const newHead = pr({ number: 2, headOid: 'b2', headAt: '2026-01-06T11:00:00Z', review: { at: '2026-01-06T10:30:00Z', oid: 'a2' } })
+  newHead.reviewDecision = 'APPROVED'
+  newHead.reviews.nodes.push(
+    { author: { __typename: 'Bot', login: 'review-app' }, state: 'APPROVED', submittedAt: '2026-01-06T12:00:00Z', commit: { oid: 'b2' } },
+    { author: { __typename: 'User', login: 'colleague' }, state: 'APPROVED', submittedAt: '2026-01-06T12:30:00Z', commit: { oid: 'b2' } },
+  )
+  // Re-review: requested again on the head I already reviewed.
+  const reRequested = pr({ number: 3, headOid: 'e3', review: { at: '2026-01-06T10:30:00Z', oid: 'e3' }, requested: true })
+  // Re-review: the author mentions me after my review.
+  const authorReply = pr({ number: 4, headOid: 'h4', review: { at: '2026-01-06T10:00:00Z', oid: 'h4' } })
+  authorReply.comments.nodes = [comment('author', '2026-01-06T11:00:00Z', 'Thanks @me, fixed in the latest push.')]
+
+  // Feedback: a reviewer's inline reply I have not answered.
+  const feedback = own(5)
+  feedback.reviews.nodes = [{ author: { login: 'reviewer' }, state: 'APPROVED', submittedAt: '2026-01-06T09:30:00Z' }]
+  feedback.reviewThreads.nodes = [{ comments: { nodes: [comment(ME, '2026-01-06T10:00:00Z'), comment('reviewer', '2026-01-06T11:00:00Z')] } }]
+  const merge = own(6)
+  const conflict = own(7, { mergeable: 'CONFLICTING' })
+  const failing = own(8, { mergeStateStatus: 'UNSTABLE' })
+  failing.commits.nodes[0].commit.statusCheckRollup = { state: 'FAILURE' }
+
+  const team = pr({ number: 21, headOid: 'h21' })
+  team.reviewRequests.nodes = [{ requestedReviewer: { __typename: 'Team', slug: 'platform', teamName: 'platform' } }]
+
+  const personalIssues = issueData({
+    assignedIssues: issuePage([issue('me/app', 30, { assignees: { nodes: [{ login: ME }] } })]),
+    newIssues: { issueCount: 1, pageInfo: { hasNextPage: false }, nodes: [{ ...newIssue('me/app', 32), createdAt: '2026-01-04T08:00:00Z' }] },
+    mentions: issuePage([issue('me/app', 31, { author: { login: ME }, comments: { nodes: [comment('teammate', '2026-01-07T11:00:00Z')] } })]),
+  })
+
+  return {
+    orgs: ['acme'],
+    search: (login) => (login === ME
+      ? ok(searchData({ prs: [review, newHead, reRequested, authorReply, feedback, merge, conflict, failing] }))
+      : ok(searchData({ owner: 'Organization', teams: ['platform'], reviewRequested: connection([team]) }))),
+    issues: (login) => ok(login === ME ? personalIssues : issueData()),
+    branches: (login) => ok(login === ME
+      ? repoPage(ME, [{
+        nameWithOwner: 'me/app',
+        viewerPermission: 'ADMIN',
+        defaultBranchRef: branch('main', 'teammate', '2025-11-01T00:00:00Z'),
+        branchRefs: { nodes: [
+          branch('six-days', ME, '2026-01-02T12:00:00Z'),
+          branch('eight-days', ME, '2025-12-31T12:00:00Z'),
+          branch('their-feature', 'teammate', '2026-01-07T12:00:00Z'),
+          branch('green', ME, '2026-01-07T12:00:00Z', 'SUCCESS'),
+        ] },
+      }])
+      : repoPage(login)),
+  }
+}

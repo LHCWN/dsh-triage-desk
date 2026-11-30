@@ -8,12 +8,16 @@ loader cannot load local imports. The public behavior is documented in
 ## Host half
 
 Everything host-side uses `ctx.*`; no `@deepseek-ai/*` imports. Host modules
-import the launcher layer only through `launcher.js` and the data layer through
-`github.js`. A new host or launcher module must be added to `package.json`
-`files` (`host/*.js`, `launcher/*.js` globs) and is linted by the same rules.
+import the launcher layer only through `launcher.js`, and a forge only through
+its adapter entry (`forges/<kind>/index.js`, see [Forge adapters](#forge-adapters)).
+A new host, launcher or forge module must be covered by `package.json` `files`
+(`host/*.js`, `launcher/*.js`, `forges/*.js`, `forges/*/*.js` globs) and by the
+ESLint `files` list; `npm run check:package` imports the host entry from the
+files `npm pack` ships and fails on a missing one.
 
 - `index.js` — `apply(ctx, config)`: settings normalization, wiring of the
-  `host/` factories, the exact web routes, the `triage_desk` tool and the
+  `host/` factories and the GitHub adapter (transport: `ctx.subprocess`,
+  looked up per call; clock: `systemClock`), the exact web routes, the `triage_desk` tool and the
   system-prompt section. It keeps its public exports (`apply`, `inject`,
   `name`, `createSnapshotCache`, `shouldCacheSnapshot`, `hasTransientWarnings`).
   `wire(config, previous)` builds the settings and the `host/` factories,
@@ -26,12 +30,13 @@ import the launcher layer only through `launcher.js` and the data layer through
     refresh, `retire` for a replaced cache, `raceAbort` so a cancelled caller
     never cancels the shared build), `shouldCacheSnapshot`,
     `hasTransientWarnings`;
-  - `snapshot.js` — `createSnapshotStore`: build, adaptive TTL on low quota,
-    the per-source `profiles` Map passed to every build (pull level and
-    `large`; the new store of a GitHub settings change starts empty), and the stale fallback (a
-    failed build serves the previous snapshot as `stale` with
-    `meta.lastError`; a store a save replaced hands over its snapshot as that
-    fallback until the new store caches a build);
+  - `snapshot.js` — `createSnapshotStore({ adapter, settings, log, previous })`:
+    builds through the shared `buildSnapshot`, caches for the adapter's
+    `cacheTtlMs()`, and serves the stale fallback (a failed build serves the
+    previous snapshot as `stale` with `meta.lastError.code` set to the
+    `ForgeError` reason; a store a save replaced hands over its snapshot as
+    that fallback until the new store caches a build). A GitHub settings save
+    makes a new adapter, so its source profiles start empty;
   - `config.js` — `EDITABLE_FIELDS`, `sanitizePatch`, `publicConfig` (adds
     `detectedAgents[id].draft` from `draftCommandForStatus`);
   - `processes.js` — `createProcesses`: `runProcess`, executable lookup,
@@ -66,13 +71,26 @@ import the launcher layer only through `launcher.js` and the data layer through
   - `gh.js` — `createGh`: `gh`/`git` resolution and auth status;
   - `http.js`, `errors.js`, `tool-text.js` — JSON body/response helpers,
     `BadRequest`/`LaunchError`, and the tool's text rendering.
-- `github.js` — `gh` runner and GraphQL queries, `buildSnapshot`, the
-  normalization of GraphQL nodes into the classifier's facts (`pullFact`,
-  `branchFacts`, `issueFact`, `mentionFact`), warnings/rate-limit metadata,
-  settings normalization. It re-exports `SECTION_IDS` and
-  `NEW_ISSUE_WINDOW_DAYS` from `classify.js`. Query
-  operations: `ViewerSources` (viewer and up to 11 memberships, so the
-  10-organization cap `MAX_ORGS` can report `orgs-truncated`), `PullSearch`
+- `snapshot.js` — the shared snapshot layer: `buildSnapshot(adapter,
+  settings, { signal, clock })` runs one adapter read, classifies its facts
+  with `classify.js`, and wraps the sections in the snapshot contract (counts,
+  `partial` when a warning is not a limit, `settings` from
+  `snapshotSettings`); `failedSnapshot` is the error snapshot, its
+  `error.code` the adapter's `errorPrefix` and the failure's reason
+  (`gh-unauthenticated`). It holds no forge logic.
+- `settings.js` — `normalizeSettings` (the GitHub fields from
+  `forges/github/settings.js` plus the shared refresh, cache time and pull
+  request rules) and `REFRESH_SECONDS`.
+- `forges/github/` — the GitHub adapter: `index.js` (`createGithubAdapter`,
+  the low-quota cache time: below 1,500 points it doubles the configured
+  TTL, at least 15 and at most 60 minutes), `gh.js` (the `gh api graphql`
+  runner and failure mapping), `queries.js` (query texts with their cost
+  estimates), `facts.js` (GraphQL nodes into the classifier's facts:
+  `pullFact`, `branchFacts`, `issueFact`, `mentionFact`), `scan.js`
+  (`scanGithub`: the phases below), `settings.js` (`normalizeGithubSettings`,
+  `MAX_ORGS`) and `slug.js` (two-segment slugs). Query operations:
+  `ViewerSources` (viewer and up to 11 memberships, so the 10-organization
+  cap `MAX_ORGS` can report `orgs-truncated`), `PullSearch`
   (one per source at pull level 0: team membership and the
   `review-requested:`/`reviewed-by:`/`author:` PR searches), `IssueSearch` (one
   per source: assigned issues, new issues, mentions; a failure only adds
@@ -87,12 +105,13 @@ import the launcher layer only through `launcher.js` and the data layer through
   then PR pages by page number, then branch pages.
   `PULL_LEVELS` is the ladder for sources GitHub cannot serve: a GraphQL
   request past GitHub's ~10 s server limit answers `HTTP 502`/`504` or an
-  empty body, classified as the `gateway-timeout` GhError and retried once by
-  `ghGraphql` like `failed`. A pull search that still fails that way, or with
+  empty body, classified as a `ForgeError` with reason `gateway-timeout`
+  and retried once by `ghGraphql` like `failed`. A pull search that still fails that way, or with
   `too-large`, steps the source one level down (level 1: each search on its
   own, 10 × 5 pages; level 2: 5 × 5 pages with smaller comment windows; the
   first split page of a source also reads team membership), records
-  `source-degraded`, and keeps the level in its profile. A source is large
+  `source-degraded`, and keeps the level in its profile (the adapter's
+  `profiles` Map, keyed `kind:login` in lower case). A source is large
   when it stepped down or its branch scan was overloaded (kept in the profile),
   or when its new-issue search counts more than `LARGE_NEW_ISSUES` (500, that
   build only); a large source shows no new unassigned issues
@@ -104,8 +123,7 @@ import the launcher layer only through `launcher.js` and the data layer through
   point budget. A failed query loses only its own results: a source whose pull
   searches all failed still shows its issues and branch CI. A source counts as
   scanned once one of its pull searches succeeded; when no source is scanned
-  `buildSnapshot` throws. Searches use the
-  viewer login only; `meLogins` classify ownership, requests and activity on
+  `scanGithub` throws. Searches use the viewer login only; `meLogins` classify ownership, requests and activity on
   the PRs found and do not expand discovery. Cost estimates per query are in
   the comments next to the query texts.
 - `classify.js` — the forge-neutral classifier, shared by every forge.
@@ -248,6 +266,80 @@ Useful route boundaries: `GET /triage-desk/snapshot`, `POST /triage-desk/launch`
 `POST /triage-desk/pick-directory`, `POST /triage-desk/pick-clone`,
 `GET /triage-desk/auth`, `POST /triage-desk/auth/login`. Custom routes are fenced
 with `ctx.connection.requestRejection`.
+
+## Forge adapters
+
+A forge adapter reads one forge connection and hands the shared layer
+forge-neutral facts. The contract is JSDoc in `forges/contract.js`; there is no
+TypeScript and no build step.
+
+- **Shape.** `createXAdapter({ settings, transport, clock, … })` returns
+  `{ id, kind, errorPrefix, capabilities, fetch, cacheTtlMs, parseSlug,
+  settingsSummary }`. `fetch({ signal })` returns a `ForgeResult`: `viewer`,
+  `me` (the viewer's logins for the classifier), `orgs`, source summaries,
+  `facts` in the shapes at the top of `classify.js`, `warnings` and
+  `meta: { calls, rateLimit }`. `capabilities.sections` lists the sections the
+  adapter's facts can fill.
+- **Who owns what.** The adapter owns everything about how its API is read:
+  query phases and their order, degradation (GitHub's pull-level ladder and
+  per-source `profiles`), the quota gate and the longer cache time on low
+  quota (`cacheTtlMs()`). The shared layer (`snapshot.js`, `host/snapshot.js`)
+  only runs the adapter, classifies, caches and serves the stale fallback.
+- **Forge ID.** `id` names a connection, not a product: it is opaque and never
+  parsed, and nothing shared assumes one host per adapter type (GitCode
+  already has self-hosted deployments). v1 has one connection per adapter
+  type (`github`).
+- **Repository identity.** `{ owner, name, slug }`, where `owner` may contain
+  `/` (nested namespaces) and `name` never does. Each adapter validates its own
+  slugs with `parseSlug` (GitHub's are two segments); shared code keeps a slug
+  whole and never splits it on `/`.
+- **Errors.** An adapter throws `ForgeError(code, message, { reason,
+  retryAt })`. `code` is one of `ERROR_CODES`: `unauthenticated`,
+  `credential-rejected`, `forbidden`, `rate-limit` (with `retryAt` when
+  known), `network`, `server`, `unavailable` (the adapter's client cannot run
+  here) and `no-sources`. `reason` is the adapter's finer code, shown as
+  `meta.lastError.code` and, after `errorPrefix`, as a failed snapshot's
+  `error.code`; GitHub's reasons are the codes it reported before adapters
+  (`unauthenticated`, `rate-limit`, `gateway-timeout`, `failed`, `timeout`,
+  `too-large`, `unavailable`, `no-sources`, `source-unavailable`).
+- **Transport and clock are passed in.** GitHub's transport is a subprocess
+  runner (`{ spawn }`); an HTTP forge's can be `fetch` or a `curl` runner,
+  swappable without touching the adapter. `clock` is `{ now, sleep }`; the
+  host passes `systemClock`. An adapter never reads `Date.now()`, `new
+  Date()`, timers or `fetch` itself.
+- **Contract suite.** `test/helpers/forge-contract.js` (`adapterContract`)
+  registers the same cases for every adapter on its recorded fixtures, with a
+  fake transport and a fixed clock: the descriptor, every fact's shape (UTC
+  timestamps, yes/no/unknown flags, request roles, merge gates, slugs the
+  adapter parses), rows only in declared sections, each failure fixture's
+  shared code, and slug parsing. Reads run with the system clock, timers and
+  `fetch` throwing (`withoutSystemClockOrNetwork`), so an adapter that reaches
+  them on its own fails. `test/github-contract.test.js` runs it for GitHub.
+
+### Adding a forge
+
+- [ ] **Adapter**: `forges/<kind>/index.js` exporting the factory, with the
+  read, its degradation and its quota gate inside the folder; no forge logic
+  in `snapshot.js` or `host/`.
+- [ ] **Fixtures**: recorded API answers under `test/fixtures/`, with a fake
+  transport that rejects requests the forge would reject.
+- [ ] **Contract run**: `test/<kind>-contract.test.js` calling
+  `adapterContract` with success scenarios, one failure fixture per shared
+  error code the forge can produce, and valid and invalid slugs.
+- [ ] **Error-code mapping**: every API and transport failure mapped onto
+  `ERROR_CODES`, with the forge's own `reason`.
+- [ ] **URL parsing**: row and remote URLs of the forge's hosts parsed by the
+  adapter (pull request, issue, branch and repository URLs).
+- [ ] **Remote host patterns**: the hosts and SSH remote forms clone discovery
+  recognizes for the forge, including self-hosted ones.
+- [ ] **Settings block and validation**: the forge's settings normalized and
+  validated (unknown keys rejected), and covered by the config save path.
+- [ ] **Connections card entry**: the forge's card in Settings.
+- [ ] **Prompt texts**: the forge's built-in scenario prompts and tooling.
+- [ ] **Package files and lint globs**: covered by `package.json` `files`
+  and the ESLint `files` list; `npm run check:package` passes.
+- [ ] **EN/ZH strings and README rows**: dictionaries, `README.md` and
+  `README.zh.md` in sync, plus `CHANGELOG.md`.
 
 ## Client half
 
@@ -395,12 +487,17 @@ binding persist.
     payloads, shared with `dev/smoke-snapshot.mjs`. It answers by GraphQL
     operation name (`ViewerSources`, `PullSearch`, `IssueSearch`,
     `PullSearchPage`, `BranchScan`, `ContributedRepos`, `BranchScanRepo`) and
-    rejects queries with unused or undeclared variables.
+    rejects queries with unused or undeclared variables. `githubSnapshot`
+    builds a snapshot through the GitHub adapter; `everySection()` answers
+    with a row in every section.
+  - `test/helpers/forge-contract.js`, `test/forge-contract.test.js` and
+    `test/github-contract.test.js` — the forge adapter contract suite, its
+    own guard check, and its run for GitHub ([Forge adapters](#forge-adapters)).
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written
     facts (GitHub-shaped and GitCode-shaped) and a `now` argument, no `gh`,
     no fixtures and no clock. Add a case here when changing a section rule.
-  - `test/snapshot.test.js` — characterization tests: `buildSnapshot` with the
-    clock pinned (`mock.timers`, `Date` only) and fixed fixture dates, covering
+  - `test/snapshot.test.js` — characterization tests: the GitHub adapter's
+    snapshot with the clock pinned (`mock.timers`, `Date` only) and fixed fixture dates, covering
     every section, the limit and degradation warnings, item and branch IDs,
     and the source keys of `profiles`. Each case but the ID-rule check compares
     the whole snapshot (minus `meta.durationMs`) and the source keys with a
@@ -411,8 +508,12 @@ binding persist.
     on CI; extra arguments go to `node --test`, and without a test file among
     them the whole suite runs and pinned files no test wrote are removed).
     Review their diff like code: a changed file means changed inbox output.
-- `dev/smoke-snapshot.mjs` runs `buildSnapshot` and the host cache against the
-  shared fake `gh`; add a case there when changing section classification,
+- `dev/check-package.mjs` (`npm run check:package`) copies the files
+  `npm pack` would ship into a temporary directory and imports the host
+  entry from there, so a module missing from `files` fails with
+  `ERR_MODULE_NOT_FOUND`.
+- `dev/smoke-snapshot.mjs` runs the GitHub adapter's snapshot and the host
+  cache against the shared fake `gh`; add a case there when changing section classification,
   pagination, quota limits or snapshot failure handling, and rewrite the
   pinned files when the change alters their output.
 - `POST /triage-desk/config` returns 200 only after `configEditor.edit` resolves,

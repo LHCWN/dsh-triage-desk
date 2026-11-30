@@ -1,0 +1,155 @@
+/**
+ * Triage Desk — the forge adapter contract.
+ *
+ * A forge adapter reads one forge connection (GitHub, later GitCode), turns
+ * what its API returns into the classifier's facts (shapes in
+ * `../classify.js`), and declares which sections it can supply. The shared
+ * snapshot layer (`../snapshot.js`) only runs adapters and keeps their
+ * results: query order, degradation, the quota gate and the cache time all
+ * live inside the adapter.
+ *
+ * JSDoc only; there is no TypeScript and no build step.
+ */
+
+/**
+ * The connection an adapter reads, such as `github`. Opaque and never parsed:
+ * it names a connection, not a product, so a self-hosted deployment of the
+ * same adapter type gets its own ID. v1 has one connection per adapter type.
+ * @typedef {string} ForgeId
+ */
+
+/**
+ * A repository. `owner` may contain `/` (GitCode and GitLab nest
+ * namespaces); `name` never does, and `slug` is `${owner}/${name}`. Shared
+ * code keeps a slug whole and never splits it on `/`: only the adapter that
+ * made it parses it (`ForgeAdapter.parseSlug`).
+ * @typedef {object} RepoIdentity
+ * @property {string} owner
+ * @property {string} name
+ * @property {string} slug
+ */
+
+/**
+ * The failures every adapter maps its own onto, so the shared layer and the UI
+ * handle each one once:
+ * - `unauthenticated`: not signed in;
+ * - `credential-rejected`: the forge refused the credential;
+ * - `forbidden`: signed in, but without the permission;
+ * - `rate-limit`: the forge's quota is used up (`retryAt` when it says when);
+ * - `network`: the forge could not be reached, or did not answer in time;
+ * - `server`: the forge answered with an error, or with something unusable;
+ * - `unavailable`: the adapter's client cannot run on this machine;
+ * - `no-sources`: the settings leave nothing to read.
+ * @typedef {'unauthenticated' | 'credential-rejected' | 'forbidden' | 'rate-limit' | 'network' | 'server' | 'unavailable' | 'no-sources'} ForgeErrorCode
+ */
+
+/** @type {readonly ForgeErrorCode[]} */
+export const ERROR_CODES = Object.freeze([
+  'unauthenticated',
+  'credential-rejected',
+  'forbidden',
+  'rate-limit',
+  'network',
+  'server',
+  'unavailable',
+  'no-sources',
+])
+
+/**
+ * A failure an adapter reports. `code` is the shared code; `reason` is the
+ * adapter's own finer code, which the snapshot shows (`meta.lastError.code`,
+ * `error.code` after the adapter's `errorPrefix`), so the codes users already
+ * see do not change. `retryAt` is an ISO time or null.
+ */
+export class ForgeError extends Error {
+  /**
+   * @param {ForgeErrorCode} code
+   * @param {string} message
+   * @param {{ reason?: string, retryAt?: string | null }} [options]
+   */
+  constructor(code, message, { reason = code, retryAt = null } = {}) {
+    super(message)
+    this.name = 'ForgeError'
+    this.code = code
+    this.reason = reason
+    this.retryAt = retryAt
+  }
+}
+
+/**
+ * How an adapter reaches its forge, passed in by the caller so the contract
+ * suite can answer from recorded fixtures. Its shape belongs to the adapter
+ * type: GitHub's is a subprocess runner (`{ spawn }`, the shape of
+ * `ctx.subprocess`); an HTTP adapter's can be a `fetch` or a `curl` runner.
+ * An adapter reaches the forge only through it.
+ * @typedef {object} Transport
+ */
+
+/**
+ * Time, passed in like the transport. An adapter reads the time only through
+ * `now` (milliseconds since the epoch) and waits only through `sleep`.
+ * @typedef {object} Clock
+ * @property {() => number} now
+ * @property {(ms: number) => Promise<void>} sleep
+ */
+
+/** The machine's clock, for the host. */
+export const systemClock = Object.freeze({
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+})
+
+/**
+ * What an adapter can supply. A section the adapter cannot fill (its facts
+ * are missing on that forge) is left out and hidden for its rows.
+ * @typedef {object} Capabilities
+ * @property {readonly string[]} sections  IDs from `SECTION_IDS`
+ */
+
+/**
+ * A source summary, as the snapshot lists it. `large`: read in the adapter's
+ * lighter mode.
+ * @typedef {object} SourceSummary
+ * @property {string} kind
+ * @property {string} login
+ * @property {string} label
+ * @property {number} repos
+ * @property {boolean} large
+ */
+
+/**
+ * A warning. A `kind: 'limit'` warning is a coverage bound (the data is
+ * complete within it); any other warning is data that failed to load and
+ * makes the snapshot partial.
+ * @typedef {object} Warning
+ * @property {string} code
+ * @property {string} message
+ * @property {'limit'} [kind]
+ * @property {string | null} [source]
+ * @property {object} [params]
+ */
+
+/**
+ * One read of a forge.
+ * @typedef {object} ForgeResult
+ * @property {{ login: string, name: string | null, avatarUrl: string | null }} viewer
+ * @property {string[]} me  the viewer's logins, for the classifier
+ * @property {string[]} orgs  the organizations the read covered, in order
+ * @property {SourceSummary[]} sources  the sources that returned data
+ * @property {import('../classify.js').Facts} facts
+ * @property {Warning[]} warnings
+ * @property {{ calls: object[], rateLimit: object | null }} meta
+ */
+
+/**
+ * @typedef {object} ForgeAdapter
+ * @property {ForgeId} id
+ * @property {string} kind  the adapter type, such as `github`
+ * @property {string} errorPrefix  put before `ForgeError.reason` in a failed snapshot's `error.code`
+ * @property {Capabilities} capabilities
+ * @property {(options?: { signal?: AbortSignal }) => Promise<ForgeResult>} fetch
+ *   reads the forge; throws a `ForgeError` when nothing could be read
+ * @property {() => number} cacheTtlMs  how long the last result stays fresh
+ * @property {(slug: string) => RepoIdentity | null} parseSlug  null for a slug this forge cannot have
+ * @property {() => object} settingsSummary  the forge's part of a snapshot's `settings`
+ */

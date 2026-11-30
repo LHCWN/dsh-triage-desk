@@ -39,7 +39,8 @@ import {
   validateDefaultScenario,
   validateScenario,
 } from '../launcher.js'
-import { MAX_ORGS, REFRESH_SECONDS } from '../github.js'
+import { MAX_ORGS } from '../forges/github/settings.js'
+import { REFRESH_SECONDS } from '../settings.js'
 import { BadRequest } from './errors.js'
 
 export const EDITABLE_FIELDS = [
