@@ -11,7 +11,9 @@
  * - `spec.scenarios`: `[{ name, fixture }]` reads that must succeed;
  * - `spec.failures`: `[{ name, fixture, code }]` reads that must fail with
  *   that shared error code;
- * - `spec.slugs`: `{ valid: [[slug, owner, name]], invalid: [slug] }`.
+ * - `spec.slugs`: `{ valid: [[slug, owner, name]], invalid: [slug] }`;
+ * - `spec.urls`: `{ valid: [[url, link]], invalid: [url] }`, each `link` the
+ *   `ForgeLink` without its `forge` (the adapter's `id`).
  *
  * Every read runs with the system clock, timers and `fetch` replaced by
  * versions that throw, so an adapter that reaches the network or the clock
@@ -187,7 +189,7 @@ function assertResult(result, adapter) {
   }
 }
 
-export function adapterContract({ name, now, create, scenarios, failures, slugs }) {
+export function adapterContract({ name, now, create, scenarios, failures, slugs, urls }) {
   test(`${name} adapter: describes itself`, () => {
     const { adapter } = create(scenarios[0].fixture, fixedClock(now))
     assert.ok(typeof adapter.id === 'string' && adapter.id !== '', 'id')
@@ -238,5 +240,14 @@ export function adapterContract({ name, now, create, scenarios, failures, slugs 
       assert.ok(!repoName.includes('/'), `${slug}: the name has no slash`)
     }
     for (const slug of slugs.invalid) assert.equal(adapter.parseSlug(slug), null, `${slug} is refused`)
+  })
+
+  test(`${name} adapter: parses its own links, including nested owners and paths after the number`, () => {
+    const { adapter } = create(scenarios[0].fixture, fixedClock(now))
+    for (const [url, link] of urls.valid) {
+      assert.deepEqual(adapter.parseUrl(url), { forge: adapter.id, ...link }, url)
+      assert.equal(adapter.parseSlug(link.slug)?.slug, link.slug, `${url}: the slug is one the adapter parses`)
+    }
+    for (const url of urls.invalid) assert.equal(adapter.parseUrl(url), null, `${url} is refused`)
   })
 }

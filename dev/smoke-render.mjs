@@ -1372,6 +1372,36 @@ for (const labels of [{ sections: { review: 'awaiting my review', rereview: 're-
   harness.dispose()
 }
 
+for (const [edited, early] of [[false, false], [true, false], [false, true]]) {
+  // On Windows the host renders a local draft for PowerShell and an SSH draft
+  // for a POSIX shell: choosing an SSH host renders an unedited draft again
+  // for it, also when the local draft was still loading. An edited draft is
+  // the user's text and is kept.
+  const harness = settingsHarness({ snapshotPayload: snapshot, prompt: 'Review this pull request', configExtra: {
+    platform: 'win32', supportsEditablePrompt: true, sshServers: [{ alias: 'build', agent: 'claude' }], sshAgents: [{ id: 'claude', label: 'Claude Code' }],
+  } })
+  await harness.flush()
+  harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'launch.title'))
+  const field = (name, tag) => flattenTree(harness.nodes().find((node) => node.type === 'label' &&
+    node.props.children.includes(name)).props.children).find((node) => node.type === tag)
+  const prompts = () => harness.launches.filter((request) => request.url === '/triage-desk/prompt')
+  if (early) harness.change(field('launch.machine', 'select'), 'build')
+  await harness.flush()
+  assert.equal(prompts()[0].body.sshAlias, undefined, 'a local draft names no SSH host')
+  if (edited) harness.change(field('launch.prompt', 'textarea'), 'My own words')
+  if (!early) harness.change(field('launch.machine', 'select'), 'build')
+  await harness.flush()
+  if (edited) {
+    assert.equal(prompts().length, 1, 'an edited draft is not rendered again')
+    assert.equal(field('launch.prompt', 'textarea').props.value, 'My own words')
+  } else {
+    assert.equal(prompts().length, 2, 'the draft is rendered again for the SSH host')
+    assert.equal(prompts()[1].body.sshAlias, 'build')
+    assert.equal(field('launch.prompt', 'textarea').props.value, 'Review this pull request')
+  }
+  harness.dispose()
+}
+
 {
   const harness = settingsHarness({ snapshotPayload: snapshot, prompt: 'Review this pull request', configExtra: {
     supportsEditablePrompt: true, sshServers: [{ alias: 'build', agent: 'claude' }], sshAgents: [{ id: 'claude', label: 'Claude Code' }],
@@ -2730,6 +2760,40 @@ for (const target of ['dsh', 'claude']) {
   harness.dispose()
 }
 
+for (const supportsForgeRepoKeys of [false, true]) {
+  // A forge-prefixed repository key goes only to a host that advertises it:
+  // an older host's key check rejects `:` and the save would fail.
+  const harness = settingsHarness({ configExtra: { repoPaths: {}, ...(supportsForgeRepoKeys ? { supportsForgeRepoKeys } : {}) } })
+  await harness.flush()
+  harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'page.settings'))
+  await harness.flush()
+  harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.children.includes('settings.addRepoPath')))
+  const inputs = (placeholder) => harness.nodes().filter((node) => node.type === 'input' && node.props.placeholder === placeholder)
+  harness.change(inputs('~/Projects/repo')[0], '/clones/app')
+  const save = () => harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.children.includes('settings.save')))
+  // The host checks a prefixed key's forge and slug; the form only its shape.
+  for (const invalid of ['fake:app', 'fake:group/ app', 'acme/']) {
+    harness.change(inputs('owner/repo')[0], invalid)
+    save()
+    assert.equal(harness.pending.length, 0, 'reject ' + invalid)
+  }
+  harness.change(inputs('owner/repo')[0], 'fake:group/sub/app')
+  save()
+  if (!supportsForgeRepoKeys) {
+    assert.equal(harness.pending.length, 0, 'an older host never receives a prefixed key')
+    assert.ok(harness.text().includes('settings.invalidRepoPaths:1'))
+  } else {
+    assert.deepEqual(harness.pending[0].body.repoPaths, { 'fake:group/sub/app': '/clones/app' })
+    // A forge the host does not know: its answer is shown, and the form stays dirty.
+    const message = 'invalid repository key "fake:group/sub/app"'
+    harness.reply(400, { ok: false, error: { code: 'invalid-config', message } })
+    await harness.flush()
+    assert.ok(harness.text().includes('settings.error: ' + message))
+    assert.equal(inputs('owner/repo')[0].props.value, 'fake:group/sub/app', 'the typed key is kept for correction')
+  }
+  harness.dispose()
+}
+
 {
   // Two forges: the same login is two source chips, a pull request and an
   // issue with the same number are two rows, and snoozes are pruned per forge.
@@ -2779,6 +2843,17 @@ for (const target of ['dsh', 'claude']) {
     'the limits notice keeps the same login on two forges apart')
   harness.host.snapshot = twoForges()
   await harness.store.load(false)
+  await harness.flush()
+
+  // A group spanning forges is one request: the host renders one prompt with a
+  // heading per forge. A row sends its own URL; the host knows its forge.
+  harness.click(harness.nodes().find((node) => node.type === 'button' && node.props['aria-label'] === 'launch.sectionTitle'))
+  harness.click(menuAction(harness, 'launch.prepare'))
+  await harness.flush()
+  assert.deepEqual(harness.launches.at(-1).body.urls,
+    ['https://github.com/acme/app/pull/1', 'https://forge.example/group/sub/app/pulls/3'], 'a mixed group sends both forges\' rows')
+  assert.equal(harness.launches.at(-1).body.section, 'review')
+  harness.store.set({ openMenu: null })
   await harness.flush()
 
   let view = inboxView(harness)

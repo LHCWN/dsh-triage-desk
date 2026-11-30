@@ -3274,17 +3274,26 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState('')
       const [attempt, setAttempt] = useState(0)
       const empty = count === 0
-      const request = actions.buildRequest()
+      // The host renders the prompt for where the agent runs: an SSH host
+      // gets POSIX commands, a local Windows launch PowerShell ones, so the
+      // request names the chosen host. On Windows a switch between the two
+      // renders an unedited draft again; an edited draft is the user's text.
+      const request = { ...actions.buildRequest(), ...(machine ? { sshAlias: machine } : {}) }
       const identity = JSON.stringify([request.section, request.url || request.urls])
+      const shellTarget = config.platform === 'win32' && machine ? 'ssh' : 'local'
       useEffect(() => {
         let current = true
         setDraft(null)
         setError('')
         if (!empty) postJson(PROMPT_URL, request).then((payload) => {
-          if (current) setDraft({ ...payload, identity })
+          if (current) setDraft({ ...payload, identity, shellTarget })
         }).catch((failure) => { if (current) setError(failure.message) })
         return () => { current = false }
       }, [identity, empty, attempt])
+      // Also when the draft arrives: one requested before the switch is stale.
+      useEffect(() => {
+        if (draft && !draft.edited && draft.shellTarget !== shellTarget) setAttempt((value) => value + 1)
+      }, [shellTarget, draft])
       const server = targets.servers.find(({ alias }) => alias === machine)
       // Batch-mode probing can fail on a host that permits interactive login.
       const configured = new Set([choice, server?.agent, ...(server?.alternatives || [])])
@@ -3323,7 +3332,7 @@ window.__ModuleLoader__.load({
         !shell && group && draft && h('span', { className: 'adx-form-note' }, batchActionLabel(t, template || draft.scenario, group, count)),
         !shell && h('label', null, t('launch.prompt'), h('textarea', { className: 'adx-textarea', rows: 6, ref: textArea,
           value: draft?.identity === identity ? draft.prompt : '', disabled: busy || draft?.identity !== identity,
-          onChange: (event) => setDraft({ ...draft, prompt: event.target.value }) })),
+          onChange: (event) => setDraft({ ...draft, prompt: event.target.value, edited: true }) })),
         !shell && tooLong && h('div', { role: 'alert' }, t('launch.tooLong')),
         !shell && error && h('div', { role: 'alert' }, error, outlineButton(t('launch.retry'), () => setAttempt(attempt + 1))),
         !shell && !machine && launchVia(t, config, { ...targets, selected }),
@@ -4887,12 +4896,19 @@ window.__ModuleLoader__.load({
         const agentsEdited = JSON.stringify(form.agents) !== JSON.stringify((baseline.current || {}).agents)
         const repoPaths = {}
         const repoPathsEdited = JSON.stringify(form.repoPaths) !== JSON.stringify(baseline.current?.repoPaths)
+        // A bare owner/repo is GitHub's. A host that advertises
+        // supportsForgeRepoKeys also takes `<forge>:<owner…>/<repo>` and
+        // checks the forge and the slug itself; an older host's key check
+        // rejects `:`, so only a bare owner/repo is sent to it.
+        const repoKeyPattern = config.supportsForgeRepoKeys === true
+          ? /^[^\s/]+(?:\/[^\s/]+)+$/
+          : /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
         if (repoPathsEdited) {
           const seen = new Set()
           for (const [index, row] of form.repoPaths.entries()) {
             const repo = row.repo.trim()
             const path = row.path.trim()
-            if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || !path) {
+            if (!repoKeyPattern.test(repo) || !path) {
               setNotice({ tone: 'error', text: t('settings.invalidRepoPaths', { n: index + 1 }) })
               return
             }

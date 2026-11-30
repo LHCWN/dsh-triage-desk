@@ -7,7 +7,7 @@
 import { normalizeSshServers } from './ssh.js'
 import path from 'node:path'
 import { asObject, expandHome } from './common.js'
-import { REPO_PATTERN } from './repo-urls.js'
+import { FORGE_LAUNCH, parseRepoKey } from './forges.js'
 import { AGENTS_VERSION, DISCOVERABLE_AGENTS, DSH_TARGET, normalizeAgentConfig } from './agents.js'
 import { normalizeScenarios, SCENARIOS_VERSION } from './scenarios.js'
 import { normalizeTerminalChoice } from './terminals.js'
@@ -44,22 +44,25 @@ function normalizePathList(value) {
   return out
 }
 
-function normalizeRepoPaths(value) {
+/** Saved manual paths whose key (`repoKey`) names a registered forge and a slug it accepts. */
+function normalizeRepoPaths(value, forges) {
   const input = asObject(value)
   const out = {}
   let count = 0
   for (const key of Object.keys(input)) {
     if (count >= MAX_REPO_PATHS) break
-    if (!REPO_PATTERN.test(key)) continue
+    const parsed = parseRepoKey(key, forges)
+    if (parsed === null || Object.hasOwn(out, parsed.key)) continue
     const clean = normalizeAbsolutePath(input[key])
     if (clean === '') continue
-    out[key.slice(0, 140)] = clean
+    out[parsed.key] = clean
     count += 1
   }
   return out
 }
 
-export function normalizeLauncherConfig(config) {
+/** `forges` are the registered forges (`FORGE_LAUNCH`), which decide the valid `repoPaths` keys. */
+export function normalizeLauncherConfig(config, forges = FORGE_LAUNCH) {
   const input = asObject(config)
   // No saved agent list: the candidates are the whole discovery catalog, and
   // the panel shows the ones detection finds (`agentsAuto`). Saving agents in
@@ -90,7 +93,7 @@ export function normalizeLauncherConfig(config) {
     invalidAgents,
     defaultAgent,
     cloneDirs: normalizePathList(input.cloneDirs),
-    repoPaths: normalizeRepoPaths(input.repoPaths),
+    repoPaths: normalizeRepoPaths(input.repoPaths, forges),
     scenarios,
     defaultScenario,
     terminal: normalizeTerminalChoice(input.terminal),

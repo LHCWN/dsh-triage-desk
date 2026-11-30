@@ -1,11 +1,13 @@
 /**
  * Triage Desk launcher — prompt rendering: item tokens, the section `{links}`
- * block, and size-bounded rendering of a scenario prompt.
+ * block, and size-bounded rendering of a scenario prompt. An item's link is
+ * parsed by its forge (`parseForgeUrl`); the template and the tooling note
+ * follow the forge (`scenarioTemplate`).
  */
 
 import { asObject, sanitizePromptValue } from './common.js'
-import { parseRepoUrl } from './repo-urls.js'
-import { SCENARIO_REASON_LABELS, SCENARIO_SECTION_IDS, SCENARIO_SECTION_LABELS } from './scenarios.js'
+import { FORGE_LAUNCH, forgeLaunch, parseForgeUrl } from './forges.js'
+import { SCENARIO_REASON_LABELS, SCENARIO_SECTION_IDS, SCENARIO_SECTION_LABELS, scenarioTemplate } from './scenarios.js'
 
 export const MAX_RENDERED_PROMPT = 16_000
 
@@ -17,10 +19,24 @@ function itemAuthorLogin(item) {
   return ''
 }
 
-export function promptVars(item) {
+/**
+ * The link of an item, parsed by its forge: the item's `forge` when it names
+ * one (a row from the snapshot), else the forge whose hosts the URL names.
+ */
+function itemLink(item, forges) {
   const input = asObject(item)
-  const parsed = parseRepoUrl(input.url)
-  if (parsed === null) return null
+  const forge = typeof input.forge === 'string' && input.forge !== '' ? input.forge : undefined
+  return parseForgeUrl(input.url, forges, forge)
+}
+
+export function promptVars(item, forges = FORGE_LAUNCH) {
+  const parsed = itemLink(item, forges)
+  return parsed === null ? null : linkVars(item, parsed)
+}
+
+/** The item tokens of `item`, whose link its forge parsed as `parsed`. */
+function linkVars(item, parsed) {
+  const input = asObject(item)
   let canonical = input.url.trim()
   try {
     canonical = new URL(canonical).href
@@ -51,8 +67,17 @@ function canonicalUrl(value) {
   }
 }
 
-function isPromptItem(item) {
-  return parseRepoUrl(asObject(item).url) !== null
+/**
+ * `{ item, link, bullet }` for each item with a link of a known forge, in
+ * order: each URL is parsed once per render, whatever the trimming tries.
+ */
+function linkedItems(items, forges) {
+  const entries = []
+  for (const item of items) {
+    const link = itemLink(item, forges)
+    if (link !== null) entries.push({ item, link, bullet: itemBullet(item, link) })
+  }
+  return entries
 }
 
 function todayStamp() {
@@ -73,13 +98,11 @@ function sectionLabels(items) {
   return labels
 }
 
-/** One markdown bullet for an item, or null when it has no usable GitHub URL. */
-function itemBullet(item) {
+/** One markdown bullet for an item whose link its forge parsed as `parsed`, or null without a usable URL. */
+function itemBullet(item, parsed) {
   const input = asObject(item)
   const url = canonicalUrl(input.url)
   if (url === null) return null
-  const parsed = parseRepoUrl(url)
-  if (parsed === null) return null
   const repo = parsed.slug
   const title = sanitizePromptValue(input.title) || repo
   const number = sanitizePromptValue(input.number === undefined || input.number === null ? '' : input.number)
@@ -106,15 +129,26 @@ function itemsHeader(items, shown, total) {
   return `Items: ${count} · sections: ${sections} · date: ${todayStamp()}`
 }
 
-function itemsBlock(items, limit) {
-  const total = items.length
+/**
+ * The header and the bullets of the first `limit` entries (`linkedItems`).
+ * `groups`, for entries spanning forges, lists each forge with its tooling
+ * note: its shown bullets then follow a heading with its label, and its note.
+ */
+function itemsBlock(entries, limit, groups = null) {
+  const total = entries.length
   const shown = Math.max(0, Math.min(Number.isInteger(limit) ? limit : total, total))
-  const lines = [itemsHeader(items, shown, total)]
-  if (shown > 0) {
-    lines.push('')
-    for (let index = 0; index < shown; index += 1) {
-      const bullet = itemBullet(items[index])
-      if (bullet !== null) lines.push(bullet)
+  const lines = [itemsHeader(entries.map((entry) => entry.item), shown, total)]
+  const bullets = (list) => list.map((entry) => entry.bullet).filter((bullet) => bullet !== null)
+  const included = entries.slice(0, shown)
+  if (groups === null) {
+    if (shown > 0) lines.push('', ...bullets(included))
+  } else {
+    for (const { forge, note } of groups) {
+      const own = included.filter((entry) => entry.link.forge === forge.id)
+      if (own.length === 0) continue
+      lines.push('', '### ' + forge.label, '')
+      if (note !== '') lines.push(note, '')
+      lines.push(...bullets(own))
     }
   }
   return { text: lines.join('\n'), shown, total }
@@ -122,14 +156,18 @@ function itemsBlock(items, limit) {
 
 /**
  * English item list for section prompts: a header line with the section labels
- * and the date, then one markdown bullet per item. Items without a usable
- * GitHub URL are skipped.
+ * and the date, then one markdown bullet per item. Items without a link of a
+ * known forge are skipped.
  */
-export function buildItemsBlock(items) {
-  const source = Array.isArray(items) ? items : []
-  const usable = source.filter((item) => isPromptItem(item))
-  const block = itemsBlock(usable, usable.length)
+export function buildItemsBlock(items, forges = FORGE_LAUNCH) {
+  const block = itemsBlock(linkedItems(Array.isArray(items) ? items : [], forges))
   return { text: block.text, shown: block.shown, total: block.total }
+}
+
+/** What forge `forge` tells an agent whose template is `owner`'s text: nothing for its own. */
+function toolingNote(forge, owner, target) {
+  if (owner === forge.id || typeof forge.toolingNote !== 'function') return ''
+  return forge.toolingNote(target)
 }
 
 const SCENARIO_TOKEN_PATTERN = /\{([A-Za-z0-9_-]+)\}/g
@@ -149,11 +187,11 @@ function codePointLength(text) {
   return Array.from(text).length
 }
 
-/** Truncates by Unicode code points without splitting surrogate pairs. */
-function truncatePrompt(text) {
+/** Truncates to `limit` Unicode code points without splitting surrogate pairs. */
+function truncatePrompt(text, limit = MAX_RENDERED_PROMPT) {
   const points = Array.from(text)
-  if (points.length <= MAX_RENDERED_PROMPT) return text
-  return points.slice(0, MAX_RENDERED_PROMPT - 1).join('') + '…'
+  if (points.length <= limit) return text
+  return points.slice(0, limit - 1).join('') + '…'
 }
 
 function scenarioSectionLabel(context, items) {
@@ -170,40 +208,63 @@ function scenarioSectionLabel(context, items) {
  * Renders a scenario prompt for one item or for a section item list.
  * Returns `{prompt, trimmed}` where `trimmed` is `{shown, total}` only when
  * section bullets had to be dropped to stay under `MAX_RENDERED_PROMPT`.
+ * `context.forges` are the registered forges (`FORGE_LAUNCH`); `context.shell`
+ * is where the agent runs commands (`posix`, the default, or `powershell`).
+ * Rows of one forge get that forge's template (`scenarioTemplate`) and, when
+ * it is not the forge's own text, its tooling note at the end. A group that
+ * spans forges keeps the scenario's template and lists each forge's links
+ * under a heading with that forge's note.
  */
 export function buildScenarioPrompt(scenario, context) {
   if (scenario === null || typeof scenario !== 'object' || Array.isArray(scenario)) {
     throw new Error('a scenario is required')
   }
   if (scenario.scope !== 'item' && scenario.scope !== 'section') throw new Error('the scenario scope is invalid')
-  const template = typeof scenario.prompt === 'string' ? scenario.prompt : ''
   const input = context !== null && typeof context === 'object' ? context : {}
+  const forges = Array.isArray(input.forges) ? input.forges : FORGE_LAUNCH
+  const target = { shell: input.shell === 'powershell' ? 'powershell' : 'posix' }
+  const withNote = (text, note) => (note === '' ? text : text + '\n\n' + note)
 
   if (scenario.scope === 'item') {
     const item = input.item
     if (item === null || item === undefined) throw new Error('an item scenario needs an item')
-    const vars = promptVars(item)
-    if (vars === null) throw new Error('the item has no GitHub URL')
-    const block = buildItemsBlock([item]).text
+    const entries = linkedItems([item], forges)
+    if (entries.length === 0) throw new Error('the item has no link of a known forge')
+    const { link } = entries[0]
+    const vars = linkVars(item, link)
+    if (vars === null) throw new Error('the item has no link of a known forge')
+    const forge = forgeLaunch(link.forge, forges)
+    const { text: template, owner } = scenarioTemplate(scenario, forge, target)
+    const block = itemsBlock(entries, 1).text
     const rendered = renderScenarioTemplate(template, { ...vars, links: block, count: '1', date: todayStamp() })
     let text = rendered.trim()
     if (text === '') text = block
     else if (!template.includes('{url}') && !template.includes('{links}')) text = text + '\n\n' + block
-    return { prompt: truncatePrompt(text), trimmed: null }
+    // The note is kept whole: a long text is cut before it.
+    const note = toolingNote(forge, owner, target)
+    const room = note === '' ? MAX_RENDERED_PROMPT : MAX_RENDERED_PROMPT - codePointLength(note) - 2
+    return { prompt: withNote(truncatePrompt(text, room), note), trimmed: null }
   }
 
   if (!Array.isArray(input.items)) throw new Error('a section scenario needs an item list')
-  const items = input.items.filter((item) => isPromptItem(item))
-  const total = items.length
+  const entries = linkedItems(input.items, forges)
+  const items = entries.map((entry) => entry.item)
+  const total = entries.length
+  const spanned = [...new Set(entries.map((entry) => entry.link.forge))].map((id) => forgeLaunch(id, forges))
+  const single = spanned.length === 1 ? spanned[0] : null
+  const { text: template, owner } = scenarioTemplate(scenario, single, target)
+  const note = single === null ? '' : toolingNote(single, owner, target)
+  const groups = spanned.length > 1 ? spanned.map((forge) => ({ forge, note: toolingNote(forge, owner, target) })) : null
   const hasLinks = template.includes('{links}')
   const vars = {
     section: scenarioSectionLabel(input, items),
     date: todayStamp(),
   }
   const render = (shown) => {
-    const block = itemsBlock(items, shown)
+    const block = itemsBlock(entries, shown, groups)
     let text = renderScenarioTemplate(template, { ...vars, count: String(shown), links: block.text }).trim()
     if (!hasLinks) text = text === '' ? block.text : text + '\n\n' + block.text
+    text = withNote(text, note)
     if (shown < total) {
       const omitted = total - shown
       text =

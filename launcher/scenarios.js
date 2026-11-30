@@ -5,6 +5,7 @@
  */
 
 import { AGENT_ID_PATTERN } from './agents.js'
+import { GITHUB } from './forges.js'
 
 export const DEFAULT_SCENARIO_ID = 'link'
 export const SCENARIOS_VERSION = 2
@@ -411,6 +412,22 @@ export function validateDefaultScenario(id, scenarios) {
     return { ok: false, error: `defaultScenario: scenario "${wanted}" is disabled` }
   }
   return { ok: true }
+}
+
+/**
+ * The template `scenario` renders for rows of `forge` (a `ForgeLaunch`, or
+ * null for a group spanning forges) with the agent's `target` shell, and
+ * whose text it is (`owner`: a forge ID, or null for the user's own text).
+ * An unedited built-in is the forge's own text when it has one, else the
+ * built-in default, which is GitHub's; an edited or custom prompt is the user's.
+ */
+export function scenarioTemplate(scenario, forge, target) {
+  const builtin = BUILTIN_SCENARIO_MAP.get(scenario.id)
+  const prompt = typeof scenario.prompt === 'string' ? scenario.prompt : ''
+  if (builtin === undefined || scenario.scope !== builtin.scope || prompt !== builtin.prompt) return { text: prompt, owner: null }
+  const own = forge !== null && typeof forge.prompt === 'function' ? forge.prompt(scenario.id, target) : null
+  if (typeof own === 'string' && own !== '') return { text: own, owner: forge.id }
+  return { text: builtin.prompt, owner: GITHUB }
 }
 
 /** Terminal title for a scenario: its label, then the builtin English title, then its id. */

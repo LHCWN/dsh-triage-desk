@@ -18,7 +18,8 @@ import {
   MAX_REPO_PATHS,
   MAX_SCENARIOS,
   PROMPT_DELIVERY_MODES,
-  REPO_PATTERN,
+  FORGE_LAUNCH,
+  parseRepoKey,
   SCENARIO_REASON_LABELS,
   SCENARIO_SECTION_LABELS,
   SCENARIOS_VERSION,
@@ -146,6 +147,10 @@ export function publicConfig(settings, runtime, launcher, detected, environment 
     promptPaste: environment.promptPaste || null,
     platform,
     supportsSshRepositoryFolders: true,
+    // `repoPaths` keys may name a forge (`<forge>:owner/repo`); a client sends
+    // such a key only to a host that advertises it, since an older host's key
+    // check rejects `:`.
+    supportsForgeRepoKeys: true,
     supportsPrompt: true,
     supportsTaskDefault: true,
     supportsAgentDiscovery: true,
@@ -236,22 +241,27 @@ function sanitizeCloneDirs(input) {
   return dirs
 }
 
-function sanitizeRepoPaths(input) {
+/**
+ * Manual clone paths by repository key: a bare `owner/repo` is GitHub's,
+ * `<forge>:owner/repo` the key of another of `forges` (`parseRepoKey`).
+ */
+function sanitizeRepoPaths(input, forges) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
-    throw new BadRequest('repoPaths must be an object of "owner/repo" to absolute path')
+    throw new BadRequest('repoPaths must be an object of "owner/repo" or "<forge>:owner/repo" to absolute path')
   }
   const paths = {}
   const seen = new Set()
   for (const key of Object.keys(input)) {
     if (seen.size >= MAX_REPO_PATHS) throw new BadRequest(`at most ${MAX_REPO_PATHS} manual clone paths are supported`)
-    if (!REPO_PATTERN.test(key)) throw new BadRequest(`invalid repository key "${key}"`)
-    const normalized = key.toLowerCase()
+    const parsed = parseRepoKey(key, forges)
+    if (parsed === null) throw new BadRequest(`invalid repository key "${key}"`)
+    const normalized = parsed.key.toLowerCase()
     if (seen.has(normalized)) throw new BadRequest(`duplicate repository override "${key}"`)
     const expanded = expandHome(typeof input[key] === 'string' ? input[key] : '')
     if (expanded === '') throw new BadRequest(`missing path for "${key}"`)
     if (!path.isAbsolute(expanded)) throw new BadRequest(`clone path must be absolute: "${input[key]}"`)
     if (/[\r\n\u0000]/.test(expanded) || expanded.length > 300) throw new BadRequest(`invalid clone path for "${key}"`)
-    paths[key] = path.normalize(expanded)
+    paths[parsed.key] = path.normalize(expanded)
     seen.add(normalized)
   }
   return paths
@@ -287,9 +297,10 @@ function sanitizeForges(input, forgeSettings) {
 /**
  * A POST /triage-desk/config body as a profile patch. `forgeSettings` are
  * the registered forges' settings modules; the patch's `forges` is applied
- * by `mergeSavedConfig`.
+ * by `mergeSavedConfig`. `forges` are the forges a launch knows
+ * (`FORGE_LAUNCH`), which decide the valid `repoPaths` keys.
  */
-export function sanitizePatch(input, currentLauncher, forgeSettings = FORGE_SETTINGS) {
+export function sanitizePatch(input, currentLauncher, forgeSettings = FORGE_SETTINGS, forges = FORGE_LAUNCH) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     throw new BadRequest('config patch must be a JSON object')
   }
@@ -351,7 +362,7 @@ export function sanitizePatch(input, currentLauncher, forgeSettings = FORGE_SETT
     }
   }
   if (input.cloneDirs !== undefined) patch.cloneDirs = sanitizeCloneDirs(input.cloneDirs)
-  if (input.repoPaths !== undefined) patch.repoPaths = sanitizeRepoPaths(input.repoPaths)
+  if (input.repoPaths !== undefined) patch.repoPaths = sanitizeRepoPaths(input.repoPaths, forges)
   if (input.scenarios !== undefined) {
     const agents = patch.agents !== undefined ? patch.agents : currentLauncher.agents
     patch.scenarios = sanitizeScenarios(input.scenarios, agents)

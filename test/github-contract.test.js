@@ -42,6 +42,14 @@ adapterContract({
     valid: [['acme/app', 'acme', 'app'], ['me/dotfiles.git-tools', 'me', 'dotfiles.git-tools']],
     invalid: ['acme', 'group/sub/app', '/app', 'acme/', ''],
   },
+  urls: {
+    valid: [
+      ['https://github.com/acme/app/pull/12/files', { owner: 'acme', name: 'app', slug: 'acme/app', number: '12', kind: 'pull' }],
+      ['https://github.com/acme/app/issues/3#issuecomment-9', { owner: 'acme', name: 'app', slug: 'acme/app', number: '3', kind: 'issue' }],
+      ['https://github.com/acme/app/tree/main', { owner: 'acme', name: 'app', slug: 'acme/app', number: '', kind: '' }],
+    ],
+    invalid: ['https://gitlab.com/acme/app/-/merge_requests/1', 'https://github.com/acme', 'file:///etc/passwd', 'not a url'],
+  },
 })
 
 test('GitHub adapter: a rate limit carries the reset time the read last saw', async () => {

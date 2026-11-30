@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {
   DEFAULT_CLONE_DIRS,
+  FORGE_LAUNCH,
   discoverCloneRoots,
   expandHome,
   isGitCloneDir,
@@ -20,7 +21,7 @@ import { LaunchError } from './errors.js'
 
 const CLONE_CACHE_MS = 60_000
 
-export function createClones({ ctx, settings, launcherSettings }) {
+export function createClones({ ctx, settings, launcherSettings, forges = FORGE_LAUNCH }) {
   const pickDirectoryPath = async () => {
     const controller = typeof ctx.get === 'function' ? ctx.get('directoryPickerController') : null
     if (controller === null || controller === undefined || typeof controller.pick !== 'function') {
@@ -99,14 +100,14 @@ export function createClones({ ctx, settings, launcherSettings }) {
       return cloneCache.value
     }
     const dirs = await effectiveCloneDirs()
-    const result = await scanCloneDirs(dirs, { sshHosts: await readSshHostAliases() })
+    const result = await scanCloneDirs(dirs, { sshHosts: await readSshHostAliases({ forges }), forges })
     result.roots = dirs
     cloneCache.at = Date.now()
     cloneCache.value = result
     return result
   }
 
-  /** Resolves the local checkout of a repository, or the workspace fallback. */
+  /** Resolves the local checkout of a repository key (`repoKey`), or the workspace fallback. */
   const resolveClone = async (repo) => {
     let clonePath = ''
     let cloneMissing = false

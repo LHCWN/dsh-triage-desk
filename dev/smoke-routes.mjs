@@ -132,7 +132,7 @@ function fakeSpawn(spec) {
   if (argv[0] === 'ssh') {
     assert.deepEqual(argv.slice(0, -1), ['ssh', '-T', '-o', 'BatchMode=yes', '--', 'builder'])
     assert.ok(argv.at(-1).includes('/work/remote'))
-    return fakeHandle(0, 'acme/widgets\t/work/remote/fork\n', '')
+    return fakeHandle(0, 'acme/widgets\t/work/remote/fork\nfake:group/app\t/work/remote/mirror\ngroup/sub/app\t/work/remote/nested\n', '')
   }
   if (argv[0] === '/usr/bin/pbcopy') {
     captured.clipboard = spec.stdio && spec.stdio.stdin ? spec.stdio.stdin.data : null
@@ -352,6 +352,7 @@ await recordAsync('repository discovery uses only the selected saved destination
   const config = (await json(await callHandler('/triage-desk/config', 'GET'))).config
   assert.equal(config.supportsSshRepositoryFolders, true)
   assert.deepEqual(config.sshServers[0].folders, ['/work/remote'])
+  // Keys of an unregistered forge, and slugs GitHub cannot have, are dropped.
   assert.deepEqual((await json(await scan('builder'))).clones, [{ repo: 'acme/widgets', path: '/work/remote/fork' }])
   assert.equal((await json(await scan('unknown'))).error.code, 'bad-destination')
 })

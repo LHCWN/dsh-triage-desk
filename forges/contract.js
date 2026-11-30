@@ -162,8 +162,53 @@ export const systemClock = Object.freeze({
  *   reads the forge; throws a `ForgeError` when nothing could be read
  * @property {() => number} cacheTtlMs  how long the last result stays fresh
  * @property {(slug: string) => RepoIdentity | null} parseSlug  null for a slug this forge cannot have
+ * @property {(url: string) => ForgeLink | null} parseUrl  its launch module's `parseUrl`
  * @property {() => { orgs: string[] }} settingsSummary  the forge's part of a snapshot's
  *   `settings`; `orgs` lists the organizations the settings name (empty for none)
+ */
+
+/**
+ * A web link of a forge, as its adapter parses it: the repository, and the
+ * pull request (or merge request) or issue it points at. `number` is `''`
+ * and `kind` is `''` for any other link, such as a branch or the repository.
+ * The owner may have several segments, and a path may continue after the
+ * number (`…/merge_requests/12/diffs`).
+ * @typedef {object} ForgeLink
+ * @property {ForgeId} forge
+ * @property {string} owner
+ * @property {string} name
+ * @property {string} slug
+ * @property {string} number
+ * @property {'pull' | 'issue' | ''} kind
+ */
+
+/**
+ * What the launcher needs from a forge (`forges/<kind>/launch.js`),
+ * registered in `FORGE_LAUNCH` (`launcher/forges.js`). It needs no connection,
+ * so the host parses links and matches clones of a forge that is not signed in.
+ * - `parseUrl`: a link on one of the forge's web hosts, else null. Only the
+ *   forge that owns a link parses it; shared code never splits a slug.
+ * - `remoteHosts`: the hosts a clone remote names. `any` matches remotes of
+ *   every transport (HTTPS, `git://`, `ssh://` and the scp form); `ssh` adds
+ *   hosts reached only over SSH (`ssh://` and the scp form). An OpenSSH
+ *   `Host` alias counts for the forge when its `HostName` is one of either
+ *   list. Plain lower-case host names: the remote shell matches them too
+ *   (`ssh-repositories.sh`).
+ * - `prompt(id, { shell })`: the forge's own text for a built-in scenario, or
+ *   null for the built-in default. `shell` is where the agent runs commands:
+ *   `posix` (macOS, Linux, any SSH host) or `powershell` (Windows 5.1).
+ *   GitHub has none: the built-in defaults (`launcher/scenarios.js`) are its texts.
+ * - `toolingNote({ shell })`: told to an agent whose prompt is not the
+ *   forge's own text (an edited prompt, a group spanning forges), such as
+ *   which tools reach the forge. GitHub has none.
+ * @typedef {object} ForgeLaunch
+ * @property {ForgeId} id
+ * @property {string} label  the forge's name in prompts
+ * @property {(url: string) => ForgeLink | null} parseUrl
+ * @property {(slug: string) => RepoIdentity | null} parseSlug
+ * @property {{ any: readonly string[], ssh: readonly string[] }} remoteHosts
+ * @property {(id: string, target: { shell: 'posix' | 'powershell' }) => string | null} [prompt]
+ * @property {(target: { shell: 'posix' | 'powershell' }) => string} [toolingNote]
  */
 
 /**

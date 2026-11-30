@@ -44,7 +44,7 @@ import {
   AGENTS_VERSION,
   LEGACY_AGENT_COMMANDS,
   openTerminalPlan,
-  parseRepoUrl,
+  parseForgeUrl,
   promptVars,
   scanCloneDirs,
   scenarioTitle,
@@ -555,17 +555,19 @@ check('validateDefaultScenario only accepts item scenarios', () => {
 })
 
 check('GitHub URLs parse to repository slugs', () => {
-  assert.deepEqual(parseRepoUrl('https://github.com/acme/widgets/pull/288'), {
+  assert.deepEqual(parseForgeUrl('https://github.com/acme/widgets/pull/288'), {
+    forge: 'github',
     owner: 'acme',
     name: 'widgets',
     slug: 'acme/widgets',
     number: '288',
+    kind: 'pull',
   })
-  assert.equal(parseRepoUrl('https://github.com/acme/relay.git').slug, 'acme/relay')
-  assert.equal(parseRepoUrl('https://github.com/acme/relay.git').number, '')
-  assert.equal(parseRepoUrl('https://gitlab.com/acme/relay'), null)
-  assert.equal(parseRepoUrl('not a url'), null)
-  assert.equal(parseRepoUrl('file:///etc/passwd'), null)
+  assert.equal(parseForgeUrl('https://github.com/acme/relay.git').slug, 'acme/relay')
+  assert.equal(parseForgeUrl('https://github.com/acme/relay.git').number, '')
+  assert.equal(parseForgeUrl('https://gitlab.com/acme/relay'), null)
+  assert.equal(parseForgeUrl('not a url'), null)
+  assert.equal(parseForgeUrl('file:///etc/passwd'), null)
 })
 
 check('prompt variables include the author and the raw reason', () => {
