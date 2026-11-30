@@ -29,7 +29,10 @@ const REVIEW_STATES = ['approved', 'changes-requested', 'commented', 'dismissed'
 const CHECK_STATES = ['success', 'failure', 'pending', 'none', 'unknown']
 const GATES = ['conflict', 'checks', 'approvals', 'changes-requested', 'discussions', 'draft', 'behind', 'missing-branch', 'dependencies', 'policy']
 
-/** A fixed clock: `now` never moves and `sleep` returns at once, counting its calls. */
+/**
+ * A fixed clock: `now` never moves, `sleep` returns at once, counting its
+ * calls, and a `timeout` signal never aborts.
+ */
 export function fixedClock(now) {
   const clock = {
     sleeps: [],
@@ -37,6 +40,7 @@ export function fixedClock(now) {
     sleep: async (ms) => {
       clock.sleeps.push(ms)
     },
+    timeout: () => new AbortController().signal,
   }
   return clock
 }

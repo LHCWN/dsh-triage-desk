@@ -18,9 +18,9 @@ ESLint `files` list; `npm run check:package` imports the host entry from the
 files `npm pack` ships and fails on a missing one.
 
 - `index.js` — `apply(ctx, config)`: settings normalization, wiring of the
-  `host/` factories and the forges the snapshot store reads (GitHub's entry:
-  `{ id, inputs: githubInputs(settings), create }`, transport `ctx.subprocess`
-  looked up per call, clock `systemClock`), the exact web routes, the `triage_desk` tool and the
+  `host/` factories and the forges the snapshot store reads (`githubForge`:
+  `{ id, inputs, create }` over the adapter options, transport
+  `ctx.subprocess` looked up per call, clock `systemClock`), the exact web routes, the `triage_desk` tool and the
   system-prompt section. It keeps its public exports (`apply`, `inject`,
   `name`, `createSnapshotCache`, `shouldCacheSnapshot`, `hasTransientWarnings`).
   `wire(config, previous)` builds the settings and the `host/` factories,
@@ -78,14 +78,15 @@ files `npm pack` ships and fails on a missing one.
   - `gh.js` — `createGh`: `gh`/`git` resolution and auth status;
   - `http.js`, `errors.js`, `tool-text.js` — JSON body/response helpers,
     `BadRequest`/`LaunchError`, and the tool's text rendering.
-- `snapshot.js` — the shared snapshot layer: `buildSnapshot(adapter,
-  settings, { signal, clock })` runs one adapter read, classifies its facts
-  with `classify.js`, and wraps the sections in the snapshot contract (counts,
-  `partial` when a warning is not a limit, `settings` from
-  `snapshotSettings`, sections outside the adapter's capabilities empty);
-  `failedSnapshot` is the error snapshot, its `error.code` the adapter's
-  `errorPrefix` and the failure's reason (`gh-unauthenticated`). It holds no
-  forge logic.
+- `snapshot.js` — the shared snapshot layer: `composeSnapshot(reads,
+  settings, { now, startedAt })` classifies the facts of every forge read
+  with `classifyForges` and wraps the sections in the snapshot contract
+  (counts, the status from the forge outcomes, `settings` from
+  `snapshotSettings`, each forge's rows only in its adapter's capabilities,
+  `meta.forges`); `readOutcome` tells `complete` from `incomplete`. With
+  nothing to show it is the error snapshot, its `error.code` the reporting
+  adapter's `errorPrefix` and the failure's reason (`gh-unauthenticated`).
+  It holds no forge logic.
 - `settings.js` — `normalizeSettings` (the GitHub fields from
   `forges/github/settings.js` plus the shared refresh, cache time and pull
   request rules), `REFRESH_SECONDS` and `TTL_MS`.
@@ -291,7 +292,8 @@ TypeScript and no build step.
   `me` (the viewer's logins for the classifier), `orgs`, source summaries,
   `facts` in the shapes at the top of `classify.js`, `warnings` and
   `meta: { calls, rateLimit }`. `capabilities.sections` lists the sections the
-  adapter's facts can fill; `buildSnapshot` leaves any other section empty.
+  adapter's facts can fill; `composeSnapshot` leaves that forge's rows out of
+  any other section.
   `errorPrefix` is optional (the `id` when absent; GitHub's is `gh`).
   `settingsSummary()` is the forge's part of a snapshot's `settings`,
   including `orgs`, the organizations the settings name.

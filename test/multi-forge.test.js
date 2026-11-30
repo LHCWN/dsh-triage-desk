@@ -5,8 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createGithubAdapter } from '../forges/github/index.js'
-import { githubInputs } from '../forges/github/settings.js'
+import { githubForge } from '../forges/github/index.js'
 import { createSnapshotStore, READ_DEADLINE } from '../host/snapshot.js'
 import { normalizeSettings } from '../settings.js'
 import { createFakeForge, fakeBranch, fakeIssue, fakePull, fakeSource, manualClock } from './fixtures/fake-forge.js'
@@ -24,7 +23,7 @@ function harness({ fake = {}, config = {}, answers } = {}) {
     const settings = normalizeSettings({ cwd: '/work', ...settingsConfig })
     return createSnapshotStore({
       forges: [
-        { id: 'github', inputs: githubInputs(settings), create: () => createGithubAdapter({ settings, transport: github.ctx.subprocess, clock }) },
+        githubForge({ settings, transport: github.ctx.subprocess, clock }),
         { id: 'fake', inputs, create: () => forge.adapter },
       ],
       settings,

@@ -19,8 +19,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { SECTION_IDS } from './classify.js'
 import { systemClock } from './forges/contract.js'
-import { createGithubAdapter } from './forges/github/index.js'
-import { githubInputs } from './forges/github/settings.js'
+import { githubForge } from './forges/github/index.js'
 import { normalizeSettings, REFRESH_SECONDS } from './settings.js'
 import {
   DEFAULT_CLONE_DIRS,
@@ -101,12 +100,7 @@ export function apply(ctx, config = {}) {
     // The service is looked up per call, so a call from a disposed context
     // fails like one (a transient snapshot) instead of using a stale service.
     const transport = { spawn: (spec) => ctx.subprocess.spawn(spec) }
-    const github = {
-      id: 'github',
-      // Taken before resolveGh rewrites settings.ghCommand.
-      inputs: githubInputs(settings),
-      create: () => createGithubAdapter({ settings, transport, clock: systemClock, prepare: gh.resolveGh }),
-    }
+    const github = githubForge({ settings, transport, clock: systemClock, prepare: gh.resolveGh })
     const snapshots = createSnapshotStore({ forges: [github], settings, log: safeLog, previous })
     return { settings, ...processes, ...gh, ...snapshots }
   }

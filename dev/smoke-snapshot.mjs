@@ -1,6 +1,6 @@
 /**
  * Dev smoke test for the snapshot builder: runs the GitHub adapter through
- * the shared `buildSnapshot`, and the host's snapshot cache, against the fake
+ * the shared `composeSnapshot`, and the host's snapshot cache, against the fake
  * `gh` in `test/fixtures/fake-gh.js`, so section classification, pagination,
  * quota handling and failure handling are checked without touching GitHub.
  *

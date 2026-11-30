@@ -133,6 +133,7 @@ export function createFakeForge({ id = 'fake', label = 'Fake', ...initial } = {}
     viewer: FAKE_ME,
     ...initial,
   }
+  const orgs = () => state.sources.filter((source) => source.source.kind === 'org').map((source) => source.source.login)
   const forge = {
     state,
     reads: 0,
@@ -149,7 +150,7 @@ export function createFakeForge({ id = 'fake', label = 'Fake', ...initial } = {}
         if (split <= 0 || split === slug.length - 1) return null
         return { owner: slug.slice(0, split), name: slug.slice(split + 1), slug }
       },
-      settingsSummary: () => ({ orgs: state.sources.filter((source) => source.source.kind === 'org').map((source) => source.source.login) }),
+      settingsSummary: () => ({ orgs: orgs() }),
       async fetch({ signal } = {}) {
         forge.reads += 1
         forge.signals.push(signal)
@@ -164,7 +165,7 @@ export function createFakeForge({ id = 'fake', label = 'Fake', ...initial } = {}
         return {
           viewer: { login: state.viewer, name: null, avatarUrl: null },
           me: [state.viewer],
-          orgs: state.sources.filter((source) => source.source.kind === 'org').map((source) => source.source.login),
+          orgs: orgs(),
           sources: state.sources.map(({ source }) => ({ ...source, repos: 1, large: false })),
           facts: { sources: state.sources },
           warnings: state.warnings,

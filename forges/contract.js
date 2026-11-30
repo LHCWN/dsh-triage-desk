@@ -95,7 +95,7 @@ export class ForgeError extends Error {
  * @typedef {object} Clock
  * @property {() => number} now
  * @property {(ms: number) => Promise<void>} sleep
- * @property {(ms: number) => AbortSignal} [timeout]
+ * @property {(ms: number) => AbortSignal} timeout
  */
 
 /** The machine's clock, for the host. */

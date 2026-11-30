@@ -8,8 +8,8 @@
 
 import { isDeepStrictEqual } from 'node:util'
 import { ForgeError, systemClock } from '../forges/contract.js'
-import { composeSnapshot, readOutcome } from '../snapshot.js'
-import { createSnapshotCache, hasTransientWarnings, shouldCacheSnapshot } from './snapshot-cache.js'
+import { composeSnapshot, forgeLabel, readOutcome } from '../snapshot.js'
+import { createSnapshotCache, hasTransientWarnings, raceAbort, shouldCacheSnapshot } from './snapshot-cache.js'
 
 /**
  * A forge read's deadline. At `softMs` its signal aborts and what it returns
@@ -32,23 +32,44 @@ function readError(error) {
  * `{ error }`. The clock's `timeout` makes both deadline signals.
  */
 async function readWithDeadline(adapter, clock, { softMs, graceMs }) {
-  const label = adapter.label || adapter.id
+  const label = forgeLabel(adapter)
   const soft = clock.timeout(softMs)
-  const hard = clock.timeout(softMs + graceMs)
-  let stopWaiting = () => {}
-  const cutoff = new Promise((resolve) => {
-    stopWaiting = () => resolve({ error: { code: 'timeout', message: `${label} did not answer within ${(softMs + graceMs) / 1000} s`, retryAt: null } })
-    hard.addEventListener('abort', stopWaiting, { once: true })
-  })
   const read = Promise.resolve()
     .then(() => adapter.fetch({ signal: soft }))
     .then((result) => ({ result }), (error) => ({ error: readError(error) }))
-  const settled = await Promise.race([read, cutoff])
-  hard.removeEventListener('abort', stopWaiting)
+  // `read` never rejects, so a rejection is the hard cutoff.
+  const settled = await raceAbort(read, clock.timeout(softMs + graceMs)).catch(() => ({
+    error: { code: 'timeout', message: `${label} did not answer within ${(softMs + graceMs) / 1000} s`, retryAt: null },
+  }))
   if (settled.error !== undefined) return settled
   if (!soft.aborted) return { result: settled.result, outcome: readOutcome(settled.result) }
   const warning = { code: 'forge-deadline', message: `${label}: the read stopped at its ${softMs / 1000} s deadline; some data was not read` }
   return { result: { ...settled.result, warnings: [...settled.result.warnings, warning] }, outcome: 'incomplete' }
+}
+
+/**
+ * Each forge's state for a new store: the replaced store's entry when the
+ * forge's inputs are unchanged, else a new one with a new adapter that keeps
+ * the last good read as `handover`. Outside the store so that its closures
+ * never hold the replaced store.
+ */
+function carryEntries(forges, previous) {
+  return forges.map((spec) => {
+    const kept = previous === undefined ? undefined : previous.forgeEntry(spec.id)
+    if (kept !== undefined && isDeepStrictEqual(kept.inputs, spec.inputs)) return kept
+    // `good`: the last read that returned ({ result, outcome, at, credential, retry });
+    // `failure`: the last read's error while it keeps failing; `handover`: the
+    // last good read before a save changed the inputs; `reading`: the read in flight.
+    return {
+      id: spec.id,
+      inputs: spec.inputs,
+      adapter: spec.create(),
+      good: null,
+      failure: null,
+      handover: kept === undefined ? null : kept.good || kept.handover,
+      reading: null,
+    }
+  })
 }
 
 /**
@@ -69,23 +90,7 @@ async function readWithDeadline(adapter, clock, { softMs, graceMs }) {
 export function createSnapshotStore({ forges, settings, log: safeLog, previous, clock = systemClock, deadline = READ_DEADLINE }) {
   let lastSnapshot = null
   let inherited = previous === undefined ? null : previous.fallbackSnapshot()
-
-  const entries = forges.map((spec) => {
-    const kept = previous === undefined ? undefined : previous.forgeEntry(spec.id)
-    if (kept !== undefined && isDeepStrictEqual(kept.inputs, spec.inputs)) return kept
-    // `good`: the last read that returned ({ result, outcome, at, credential, retry });
-    // `failure`: the last read's error while it keeps failing; `handover`: the
-    // last good read before a save changed the inputs; `reading`: the read in flight.
-    return {
-      id: spec.id,
-      inputs: spec.inputs,
-      adapter: spec.create(),
-      good: null,
-      failure: null,
-      handover: kept === undefined ? null : kept.good || kept.handover,
-      reading: null,
-    }
-  })
+  const entries = carryEntries(forges, previous)
 
   /** Reads `entry` once at a time; a build that finds a read in flight waits for it. */
   const readEntry = (entry, credential) => {
@@ -127,8 +132,14 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
     const { adapter, good, failure, handover } = entry
     if (credential === null) return { adapter, outcome: 'skipped', result: null, at: null, error: null }
     if (failure !== null) {
-      const outage = good || handover
-      return { adapter, outcome: 'failed', result: good && good.result, at: good && good.at, outage: outage && outage.result, error: failure }
+      return {
+        adapter,
+        outcome: 'failed',
+        result: good && good.result,
+        at: good ? good.at : handover && handover.at,
+        handover: handover && handover.result,
+        error: failure,
+      }
     }
     return { adapter, outcome: good.outcome, result: good.result, at: good.at, error: null }
   }

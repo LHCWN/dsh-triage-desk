@@ -1732,13 +1732,12 @@ window.__ModuleLoader__.load({
           if (item !== null && item !== undefined) current.set(String(item.id), snoozeFingerprint(item))
         }
       }
-      const forges = payload !== null && payload !== undefined && payload.meta && payload.meta.forges
-      const complete = (entry) => {
-        if (payload === null || payload === undefined) return false
-        if (forges === null || typeof forges !== 'object') return payload.status === 'ok'
-        const forge = forges[entry.forge || 'github']
-        return Boolean(forge) && forge.outcome === 'complete'
-      }
+      const forges = payload?.meta?.forges
+      // An older host without per-forge outcomes: only an `ok` snapshot is complete.
+      const allComplete = payload?.status === 'ok'
+      const complete = forges !== null && typeof forges === 'object'
+        ? (entry) => forges[forgeOf(entry)]?.outcome === 'complete'
+        : () => allComplete
       const next = {}
       let changed = false
       for (const id of Object.keys(snoozed)) {
@@ -1816,9 +1815,14 @@ window.__ModuleLoader__.load({
       return t('snooze.on', { day, time })
     }
 
-    /** `<forge>:<kind>:<login>`: the same login on two forges is two sources; no `forge` means GitHub. */
+    /** The forge of a row, source or snooze entry; one without `forge` (older data) is GitHub's. */
+    function forgeOf(value) {
+      return value.forge || 'github'
+    }
+
+    /** `<forge>:<kind>:<login>`: the same login on two forges is two sources. */
     function sourceKey(source) {
-      return (source.forge || 'github') + ':' + source.kind + ':' + source.login
+      return forgeOf(source) + ':' + source.kind + ':' + source.login
     }
 
     function itemMatchesSource(item, key) {
@@ -2777,7 +2781,7 @@ window.__ModuleLoader__.load({
         const changes = {}
         for (const item of items) {
           const fingerprint = snoozeFingerprint(item)
-          if (fingerprint !== '') changes[String(item.id)] = { fingerprint, until: end, at, forge: item.forge || 'github' }
+          if (fingerprint !== '') changes[String(item.id)] = { fingerprint, until: end, at, forge: forgeOf(item) }
         }
         return setSnoozes(changes)
       }
@@ -6020,11 +6024,11 @@ window.__ModuleLoader__.load({
       const sources = (data && data.sources) || []
       // Sources of two or more forges name their forge (`meta.forges[id].label`).
       const forgeLabels = (data && data.meta && data.meta.forges) || {}
-      const multiForge = new Set(sources.map((source) => source.forge || 'github')).size > 1
+      const multiForge = new Set(sources.map(forgeOf)).size > 1
       const sourceLabel = (source) => {
         const label = source.kind === 'user' ? t('source.personal') : source.login
         if (!multiForge) return label
-        const forge = source.forge || 'github'
+        const forge = forgeOf(source)
         return t('source.onForge', { forge: (forgeLabels[forge] && forgeLabels[forge].label) || forge, source: label })
       }
       const sourceLabels = sources.map(sourceLabel)

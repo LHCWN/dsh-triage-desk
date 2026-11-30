@@ -28,28 +28,16 @@ export function readOutcome(result) {
 }
 
 /**
- * Build a snapshot from one read of `adapter`. A `ForgeError` from the read
- * propagates; failures the adapter could work around are its warnings.
- * `signal` cancels the read; `clock` gives the time.
- */
-export async function buildSnapshot(adapter, settings, { signal, clock }) {
-  const startedAt = clock.now()
-  const result = await adapter.fetch({ signal })
-  const now = clock.now()
-  return composeSnapshot([{ adapter, outcome: readOutcome(result), result, at: now, error: null }], settings, { now, startedAt })
-}
-
-/**
  * One forge's part of a build.
  * @typedef {object} ForgeRead
  * @property {import('./forges/contract.js').ForgeAdapter} adapter
  * @property {'skipped' | 'complete' | 'incomplete' | 'failed'} outcome
  * @property {import('./forges/contract.js').ForgeResult | null} result  the rows to show: this
  *   read, or for a failed forge its last good read for the same account and settings
- * @property {import('./forges/contract.js').ForgeResult | null} [outage]  rows to show only when
- *   every connected forge failed (the last good read from before a save changed the
- *   forge's settings); `result` when absent
- * @property {number | null} at  when `result` was read, in milliseconds
+ * @property {import('./forges/contract.js').ForgeResult | null} [handover]  a failed forge's
+ *   last good read from before a save changed its settings: shown only when every
+ *   connected forge failed, and only without a `result`
+ * @property {number | null} at  when `result` (else `handover`) was read, in milliseconds
  * @property {{ code: string, message: string, retryAt?: string | null } | null} error
  *   why the read failed; `code` is the `ForgeError` reason, or `internal`
  */
@@ -85,7 +73,7 @@ export function composeSnapshot(reads, settings, { now, startedAt }) {
   const error = reported === undefined
     ? { code: 'no-sources', message: 'no forge is connected' }
     : reported.error
-  const shown = reads.map((read) => ({ ...read, result: read.outage === undefined ? read.result : read.outage }))
+  const shown = reads.map((read) => ({ ...read, result: read.result || read.handover || null }))
   if (!shown.some((read) => read.result !== null)) return failedSnapshot(reported || reads[0], reads, settings, error, now)
   const snapshot = assemble(shown, settings, { now, startedAt, live: false })
   return {
@@ -97,7 +85,7 @@ export function composeSnapshot(reads, settings, { now, startedAt }) {
 }
 
 /** The forge's name in messages: its `label`, else its ID. */
-function forgeLabel(adapter) {
+export function forgeLabel(adapter) {
   return adapter.label || adapter.id
 }
 
