@@ -126,8 +126,9 @@ import the launcher layer only through `launcher.js` and the data layer through
     `tester`, `assignee`; GitHub's are all `reviewer`) and a `state`
     (`pending`, `accepted`, `null`). Only an accepted request is closed. A
     `reviewer` request clears on submission, so one still pending after the
-    viewer's review counts as a re-request; other roles stay pending until
-    accepted.
+    viewer's review counts as a re-request. Other roles stay pending until
+    accepted, so such a request keeps the pull request in *Review* after the
+    viewer's comments.
   - `mergeability` is `{ blockers, unknown }`, two lists of named gates
     (`conflict`, `checks`, `approvals`, `changes-requested`, `discussions`,
     `draft`, `behind`, `missing-branch`, `dependencies`, `policy`). GitHub maps
@@ -149,7 +150,7 @@ import the launcher layer only through `launcher.js` and the data layer through
   - Rows keep the snapshot's row contract, including GitHub's spelling of
     review states. A fact's `display` holds row fields the rules don't read
     (GitHub: `reviewDecision`, `mergeable`, `mergeStateStatus`) and is copied
-    onto the row unchanged.
+    onto the row unchanged; it cannot replace a field the classifier sets.
 - `launcher.js` — the launcher layer's public entry: named re-exports only.
   Names it does not re-export are internal to `launcher/`. Modules:
   - `agent-command.js` — `commandWords` (static word decoding with raw spans),

@@ -11,7 +11,8 @@
  * for review states and decisions (`APPROVED`, `CHANGES_REQUESTED`). A fact's
  * `display` object carries row fields the client reads but the rules do not
  * (GitHub: `reviewDecision`, `mergeable`, `mergeStateStatus`); it is copied
- * onto the row unchanged and never read here.
+ * onto the row unchanged and never read here; it cannot replace a field the
+ * classifier sets.
  */
 
 /** Section ids in snapshot order. */
@@ -306,12 +307,16 @@ export function classify(facts, settings, now) {
     for (const request of open) {
       const { reviewer } = request
       if (reviewer.type === 'user' && me.has(reviewer.login) && directRequest === null) directRequest = request
-      if (reviewer.type === 'team' && reviewer.member === true) teamRequest = reviewer.slug || reviewer.name
+      if (reviewer.type === 'team' && reviewer.member === true) teamRequest = reviewer.slug || reviewer.name || 'team'
     }
     const requestedFromMe = directRequest !== null || teamRequest !== null
+    // Approver, tester and assignee requests stay open until accepted, so one
+    // is still owed after an earlier review or comment.
+    const roleRequest = open.find((request) => request.role !== 'reviewer' &&
+      request.reviewer.type === 'user' && me.has(request.reviewer.login)) || null
     const isMine = me.has(author.login)
     const draft = pull.draft === true
-    const base = {
+    const head = {
       id: pull.id,
       kind: 'pull',
       source: sourceRef,
@@ -323,8 +328,8 @@ export function classify(facts, settings, now) {
       createdAt: pull.createdAt,
       updatedAt: pull.updatedAt,
       draft,
-      // Forge-specific row fields, placed where GitHub's rows had them.
-      ...pull.display,
+    }
+    const tail = {
       approvedBy,
       headRefName: pull.headRef,
       checks,
@@ -341,6 +346,8 @@ export function classify(facts, settings, now) {
               mine: myLastActionAt !== null && myLastActionAt === lastActivityAt,
             },
     }
+    // Forge-specific row fields sit where GitHub's rows had them.
+    const base = { ...head, ...displayFields(pull.display, head, tail), ...tail }
 
     const firstPassDetail = lastReview !== null && isBot(lastReview.author)
       ? `first pass by ${lastReview.author.login} (${ROW_REVIEW_STATE[lastReview.state] || 'unknown'} review)`
@@ -367,18 +374,19 @@ export function classify(facts, settings, now) {
     // roles stay pending until accepted.
     const reRequested = myLastReview !== null &&
       open.some((request) => request.role === 'reviewer' && request.reviewer.type === 'user' && me.has(request.reviewer.login))
-    if (!draft && !isMine && requestedFromMe && myLastReview === null) {
-      const details = [directRequest !== null ? ROLE_REQUEST[directRequest.role]
-        : `team ${teamRequest} request (you are a member)`]
+    const owed = myLastReview === null ? requestedFromMe : roleRequest !== null
+    if (!draft && !isMine && owed) {
+      const request = myLastReview === null ? directRequest : roleRequest
+      const details = [request !== null ? ROLE_REQUEST[request.role] : `team ${teamRequest} request (you are a member)`]
       if (firstPassDetail !== null) details.push(firstPassDetail)
       if (optional) details.push(optionalDetail)
       const item = {
         ...base,
         section: 'review',
-        reason: directRequest !== null ? 'review-requested' : 'team-review-requested',
+        reason: request !== null ? 'review-requested' : 'team-review-requested',
         reasonDetail: details.join('; '),
         optional,
-        waitingOn: [directRequest !== null ? 'you' : `team:${teamRequest}`],
+        waitingOn: [request !== null ? 'you' : `team:${teamRequest}`],
       }
       if (pull.approved === true) approvedRows.add(item)
       sections.review.push(item)
@@ -520,7 +528,7 @@ export function classify(facts, settings, now) {
 
 /** The row of an issue or a mention, in the row contract's field order. */
 function itemRow(fact, source, { kind = 'issue', section = 'issues', display = {}, reason, reasonDetail, lastActivity = null }) {
-  return {
+  const head = {
     id: fact.id,
     kind,
     source,
@@ -532,7 +540,8 @@ function itemRow(fact, source, { kind = 'issue', section = 'issues', display = {
     author: fact.author,
     createdAt: fact.createdAt,
     updatedAt: fact.updatedAt,
-    ...display,
+  }
+  const tail = {
     checks: null,
     labels: fact.labels,
     assignees: fact.assignees,
@@ -540,6 +549,12 @@ function itemRow(fact, source, { kind = 'issue', section = 'issues', display = {
     reasonDetail,
     lastActivity,
   }
+  return { ...head, ...displayFields(display, head, tail), ...tail }
+}
+
+/** A fact's `display` fields without the ones the classifier sets on the row itself. */
+function displayFields(display, ...rows) {
+  return Object.fromEntries(Object.entries(display).filter(([key]) => !rows.some((row) => Object.hasOwn(row, key))))
 }
 
 function time(value) {

@@ -735,7 +735,7 @@ function countTruncated(pr, truncated) {
  * requested is marked as the viewer's. The request list must still contain a
  * team, so a stale search index cannot resurrect a request already satisfied.
  */
-function requestsOf(pr, found, teams) {
+function requestsOf(pr, found, teams, viewerLogin) {
   const requests = []
   for (const entry of nodesOf(pr.reviewRequests)) {
     const reviewer = entry.requestedReviewer
@@ -747,7 +747,8 @@ function requestsOf(pr, found, teams) {
     }
   }
   const teamRequests = requests.map((request) => request.reviewer).filter((reviewer) => reviewer.type === 'team')
-  if (found.has('reviewRequested') && teamRequests.length > 0 && !teamRequests.some((team) => team.member === true)) {
+  const direct = requests.some((request) => request.reviewer.type === 'user' && request.reviewer.login === viewerLogin)
+  if (found.has('reviewRequested') && !direct && teamRequests.length > 0 && !teamRequests.some((team) => team.member === true)) {
     teamRequests[0].member = true
   }
   return requests
@@ -785,7 +786,7 @@ function pullFact(pr, repoName, found, teams, viewerLogin) {
     headSha: pr.headRefOid || (headCommit && headCommit.oid) || null,
     headAt: headCommit ? iso(headCommit.committedDate) : null,
     approved: pr.reviewDecision === 'APPROVED',
-    requests: requestsOf(pr, found, teams),
+    requests: requestsOf(pr, found, teams, viewerLogin),
     reviews,
     comments,
     mergeability: mergeabilityOf(pr),
@@ -1384,7 +1385,7 @@ async function buildSnapshot(ctx, settings, { signal, profiles = new Map() } = {
     sourceSummaries.push({ kind: source.kind, login: source.login, label: source.label, repos: state.repos.length, large: isLarge(state) })
     // A large source lists no new unassigned issues. The warning says so only
     // when the list would have shown some: issues in repositories the viewer
-    // maintains (classifySearch lists no others).
+    // maintains (the classifier lists no others: `viewerMaintains` in classify.js).
     const newIssues = state.issueData && state.issueData.newIssues
     if (isLarge(state) && newIssues) {
       const triageable = (newIssues.nodes || []).some((node) => node && node.repository &&
