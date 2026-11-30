@@ -31,6 +31,9 @@ export function createGithubAdapter({ settings, transport, clock, profiles = new
   return {
     id: 'github',
     kind: 'github',
+    label: 'GitHub',
+    // gh holds the login; it is always tried, and a signed-out gh fails the read.
+    credential: () => 'gh',
     // A failed snapshot's `error.code` is `gh-<reason>`, such as `gh-unauthenticated`.
     errorPrefix: 'gh',
     capabilities: { sections: SECTION_IDS },

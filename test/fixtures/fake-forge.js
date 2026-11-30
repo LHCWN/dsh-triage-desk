@@ -1,0 +1,177 @@
+/**
+ * A fake second forge for multi-forge tests: an adapter that answers from
+ * hand-written facts (the shapes in `classify.js`) and can be switched to
+ * fail, hang or lose part of its read between builds, plus a clock the test
+ * moves by hand so deadlines and cache times are deterministic.
+ *
+ * Its IDs follow the rule for forges other than GitHub:
+ * `<forge>:pr:owner/repo#N`, `<forge>:issue:owner/repo#N` and
+ * `<forge>:branch:<login>@<repo>@<branch>`; owners may be nested.
+ */
+import { ForgeError } from '../../forges/contract.js'
+
+export const FAKE_ME = 'me'
+
+/**
+ * A clock that moves only through `advance(ms)`. `timeout(ms)` signals abort
+ * once the clock has moved `ms` past the call; `sleep` returns at once.
+ */
+export function manualClock(start) {
+  let now = start
+  const timers = []
+  return {
+    now: () => now,
+    sleep: async () => {},
+    timeout(ms) {
+      const controller = new AbortController()
+      timers.push({ at: now + ms, controller })
+      return controller.signal
+    },
+    advance(ms) {
+      now += ms
+      for (const timer of timers) {
+        if (timer.at <= now && !timer.controller.signal.aborted) {
+          timer.controller.abort(new Error('the deadline passed'))
+        }
+      }
+    },
+  }
+}
+
+const person = (login) => ({ login, name: null, isBot: false, avatarUrl: null })
+
+/** A pull request someone else opened in `repo` that asks the fake viewer for a review. */
+export function fakePull(forge, repo, number, fields = {}) {
+  return {
+    id: `${forge}:pr:${repo}#${number}`,
+    repo,
+    number,
+    title: `Fake PR ${number}`,
+    url: `https://forge.example/${repo}/pulls/${number}`,
+    author: person('alice'),
+    createdAt: '2026-01-05T09:00:00Z',
+    updatedAt: '2026-01-07T09:00:00Z',
+    draft: false,
+    headRef: 'feature',
+    headSha: `sha-${number}`,
+    headAt: '2026-01-06T09:00:00Z',
+    approved: false,
+    requests: [{ role: 'reviewer', reviewer: { type: 'user', login: FAKE_ME }, state: 'pending' }],
+    reviews: [],
+    comments: [],
+    mergeability: { blockers: [], unknown: [] },
+    checks: { state: 'success', failing: [], pending: 0, total: 1, truncated: false },
+    labels: [],
+    assignees: [],
+    display: {},
+    ...fields,
+  }
+}
+
+/** An issue in `repo` assigned to the fake viewer. */
+export function fakeIssue(forge, repo, number, fields = {}) {
+  return {
+    id: `${forge}:issue:${repo}#${number}`,
+    repo,
+    number,
+    title: `Fake issue ${number}`,
+    url: `https://forge.example/${repo}/issues/${number}`,
+    author: person('alice'),
+    createdAt: '2026-01-05T09:00:00Z',
+    updatedAt: '2026-01-07T10:00:00Z',
+    labels: [],
+    assignees: [FAKE_ME],
+    viewerMaintains: true,
+    ...fields,
+  }
+}
+
+/** A default branch with failing CI in a repository the fake viewer maintains. */
+export function fakeBranch(forge, login, repo, ref, fields = {}) {
+  return {
+    id: `${forge}:branch:${login}@${repo}@${ref}`,
+    repo,
+    ref,
+    isDefault: true,
+    commit: `commit-${ref}`,
+    committedAt: '2026-01-07T08:00:00Z',
+    author: 'alice',
+    url: `https://forge.example/${repo}/tree/${ref}`,
+    checks: { state: 'failure', failing: [{ name: 'build', url: null }], pending: 0, total: 1, truncated: false },
+    viewerMaintains: true,
+    ...fields,
+  }
+}
+
+/** One source's facts; lists default to empty. */
+export function fakeSource(kind, login, lists = {}) {
+  return {
+    source: { kind, login, label: login },
+    pulls: [],
+    branches: [],
+    mentions: [],
+    assignedIssues: [],
+    newIssues: [],
+    ...lists,
+  }
+}
+
+/**
+ * The fake adapter. `state` is read on every call, so a test changes the
+ * forge between builds: `sources` (facts per source), `credential`
+ * (null: not connected), `mode` (`ok`, `fail`, `rate-limit`, `hang`, `slow`:
+ * answers only once its signal aborted), `warnings` and `ttlMs`.
+ * `reads` counts the reads.
+ */
+export function createFakeForge({ id = 'fake', label = 'Fake', ...initial } = {}) {
+  const state = {
+    sources: [],
+    credential: 'token-a',
+    mode: 'ok',
+    warnings: [],
+    ttlMs: 600_000,
+    viewer: FAKE_ME,
+    ...initial,
+  }
+  const forge = {
+    state,
+    reads: 0,
+    signals: [],
+    adapter: {
+      id,
+      kind: 'fake',
+      label,
+      capabilities: { sections: ['review', 'rereview', 'feedback', 'merge', 'respond', 'ci', 'issues'] },
+      credential: () => state.credential,
+      cacheTtlMs: () => state.ttlMs,
+      parseSlug: (slug) => {
+        const split = slug.lastIndexOf('/')
+        if (split <= 0 || split === slug.length - 1) return null
+        return { owner: slug.slice(0, split), name: slug.slice(split + 1), slug }
+      },
+      settingsSummary: () => ({ orgs: state.sources.filter((source) => source.source.kind === 'org').map((source) => source.source.login) }),
+      async fetch({ signal } = {}) {
+        forge.reads += 1
+        forge.signals.push(signal)
+        if (state.mode === 'fail') throw new ForgeError('server', 'the fake forge answered 500', { reason: 'http-500' })
+        if (state.mode === 'rate-limit') {
+          throw new ForgeError('rate-limit', 'the fake forge quota is used up', { reason: 'rate-limit', retryAt: '2026-01-08T13:00:00Z' })
+        }
+        if (state.mode === 'hang') return new Promise(() => {})
+        if (state.mode === 'slow') {
+          await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+        }
+        return {
+          viewer: { login: state.viewer, name: null, avatarUrl: null },
+          me: [state.viewer],
+          orgs: state.sources.filter((source) => source.source.kind === 'org').map((source) => source.source.login),
+          sources: state.sources.map(({ source }) => ({ ...source, repos: 1, large: false })),
+          facts: { sources: state.sources },
+          warnings: state.warnings,
+          meta: { calls: [{ call: 'fake', cost: 1, remaining: 99 }], rateLimit: { cost: 1, remaining: 99, resetAt: null } },
+        }
+      },
+    },
+  }
+  return forge
+}

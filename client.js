@@ -257,6 +257,7 @@ window.__ModuleLoader__.load({
       'settings.personal': 'Personal repositories',
       'settings.personalHint': 'Show your personal repositories as a separate source.',
       'source.personal': 'personal',
+      'source.onForge': '{forge} · {source}',
       'filter.allSources': 'All sources',
       'settings.loading': 'Reading settings…',
       'launch.title': 'Open task',
@@ -635,6 +636,7 @@ window.__ModuleLoader__.load({
       'settings.personal': '个人仓库',
       'settings.personalHint': '将个人仓库作为单独来源显示。',
       'source.personal': '个人',
+      'source.onForge': '{forge} · {source}',
       'filter.allSources': '所有来源',
       'settings.loading': '正在读取设置…',
       'launch.title': '打开任务',
@@ -1675,10 +1677,13 @@ window.__ModuleLoader__.load({
       return activeSnooze(snoozed, item, now) !== null
     }
 
+    /** A stored entry, or null; `forge` is kept when present (entries without one are GitHub's). */
     function snoozeEntry(value) {
       if (value === null || typeof value !== 'object' || typeof value.fingerprint !== 'string' || value.fingerprint === '') return null
       const until = typeof value.until === 'string' && Number.isFinite(Date.parse(value.until)) ? value.until : null
-      return { fingerprint: value.fingerprint, until, at: typeof value.at === 'string' ? value.at : '' }
+      const entry = { fingerprint: value.fingerprint, until, at: typeof value.at === 'string' ? value.at : '' }
+      if (typeof value.forge === 'string' && value.forge !== '') entry.forge = value.forge
+      return entry
     }
 
     /**
@@ -1712,9 +1717,12 @@ window.__ModuleLoader__.load({
 
     /**
      * Drops snoozes that ended: expired ones at any time, changed items in any
-     * snapshot, and items missing from a complete (`ok`) snapshot only, since a
-     * partial or stale one can miss items that still exist. `payload` may be
-     * null (expiry only). Returns `snoozed` itself when nothing changed.
+     * snapshot, and missing items only when their forge's scan is complete
+     * (`meta.forges[forge].outcome`; an entry without `forge` is GitHub's),
+     * since a skipped, incomplete or failed forge can miss items that still
+     * exist. An older host without `meta.forges` prunes missing items only
+     * after an `ok` snapshot. `payload` may be null (expiry only). Returns
+     * `snoozed` itself when nothing changed.
      */
     function pruneSnoozed(snoozed, payload, now) {
       const current = new Map()
@@ -1724,14 +1732,20 @@ window.__ModuleLoader__.load({
           if (item !== null && item !== undefined) current.set(String(item.id), snoozeFingerprint(item))
         }
       }
-      const complete = payload !== null && payload !== undefined && payload.status === 'ok'
+      const forges = payload !== null && payload !== undefined && payload.meta && payload.meta.forges
+      const complete = (entry) => {
+        if (payload === null || payload === undefined) return false
+        if (forges === null || typeof forges !== 'object') return payload.status === 'ok'
+        const forge = forges[entry.forge || 'github']
+        return Boolean(forge) && forge.outcome === 'complete'
+      }
       const next = {}
       let changed = false
       for (const id of Object.keys(snoozed)) {
         const entry = snoozed[id]
         const fingerprint = current.get(id)
         const ended =
-          snoozeExpired(entry, now) || (fingerprint !== undefined && fingerprint !== entry.fingerprint) || (complete && fingerprint === undefined)
+          snoozeExpired(entry, now) || (fingerprint !== undefined && fingerprint !== entry.fingerprint) || (fingerprint === undefined && complete(entry))
         if (ended) changed = true
         else next[id] = entry
       }
@@ -1802,9 +1816,14 @@ window.__ModuleLoader__.load({
       return t('snooze.on', { day, time })
     }
 
-    function itemMatchesSource(item, sourceKey) {
-      if (sourceKey === 'all') return true
-      return Boolean(item.source) && item.source.kind + ':' + item.source.login === sourceKey
+    /** `<forge>:<kind>:<login>`: the same login on two forges is two sources; no `forge` means GitHub. */
+    function sourceKey(source) {
+      return (source.forge || 'github') + ':' + source.kind + ':' + source.login
+    }
+
+    function itemMatchesSource(item, key) {
+      if (key === 'all') return true
+      return Boolean(item.source) && sourceKey(item.source) === key
     }
 
     function itemMatchesQuery(item, query) {
@@ -2758,7 +2777,7 @@ window.__ModuleLoader__.load({
         const changes = {}
         for (const item of items) {
           const fingerprint = snoozeFingerprint(item)
-          if (fingerprint !== '') changes[String(item.id)] = { fingerprint, until: end, at }
+          if (fingerprint !== '') changes[String(item.id)] = { fingerprint, until: end, at, forge: item.forge || 'github' }
         }
         return setSnoozes(changes)
       }
@@ -5999,7 +6018,16 @@ window.__ModuleLoader__.load({
       const snoozed = state.snoozed
       const sections = (data && data.sections) || []
       const sources = (data && data.sources) || []
-      const sourceLabels = sources.map((source) => (source.kind === 'user' ? t('source.personal') : source.login))
+      // Sources of two or more forges name their forge (`meta.forges[id].label`).
+      const forgeLabels = (data && data.meta && data.meta.forges) || {}
+      const multiForge = new Set(sources.map((source) => source.forge || 'github')).size > 1
+      const sourceLabel = (source) => {
+        const label = source.kind === 'user' ? t('source.personal') : source.login
+        if (!multiForge) return label
+        const forge = source.forge || 'github'
+        return t('source.onForge', { forge: (forgeLabels[forge] && forgeLabels[forge].label) || forge, source: label })
+      }
+      const sourceLabels = sources.map(sourceLabel)
       const user = data && data.user ? data.user : null
       const settings = (data && data.settings) || {}
       const sourcesAuto = settings.sourcesAuto === true
@@ -6012,7 +6040,7 @@ window.__ModuleLoader__.load({
 
       const query = search.trim().toLowerCase()
       const activeFilter = state.filter || 'all'
-      const sourceKeys = new Set(sources.map((source) => source.kind + ':' + source.login))
+      const sourceKeys = new Set(sources.map(sourceKey))
       const requestedSource = state.sourceFilter || 'all'
       const activeSource = requestedSource === 'all' || sourceKeys.has(requestedSource) ? requestedSource : 'all'
 
@@ -6366,7 +6394,7 @@ window.__ModuleLoader__.load({
                           t('filter.allSources'),
                         ),
                         sources.map((source) => {
-                          const key = source.kind + ':' + source.login
+                          const key = sourceKey(source)
                           return h(
                             'button',
                             {
@@ -6376,7 +6404,7 @@ window.__ModuleLoader__.load({
                               'aria-pressed': activeSource === key ? 'true' : 'false',
                               onClick: () => store.set({ sourceFilter: activeSource === key ? 'all' : key }),
                             },
-                            source.kind === 'user' ? t('source.personal') : source.login,
+                            sourceLabel(source),
                           )
                         }),
                       )

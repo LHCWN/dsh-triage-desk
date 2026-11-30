@@ -145,8 +145,11 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
 
   // Gate for every query after ViewerSources. Returns false once GitHub has
   // reported a rate limit or the remaining quota reached MIN_RATE_REMAINING,
-  // and records the `scan-budget` warning the first time it says no.
+  // and records the `scan-budget` warning the first time it says no. It also
+  // says no once `signal` aborted (the host's deadline, which reports it), so
+  // the read returns what it has.
   const canStartQuery = () => {
+    if (signal !== undefined && signal !== null && signal.aborted) return false
     let reason = null
     if (quotaExhausted) {
       reason = 'GitHub reported a rate limit; remaining pages, sources and searches were skipped.'

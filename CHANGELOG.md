@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Saving the PR rules (green checks, bot reviews) sorts the last GitHub read again instead of reading GitHub, so it spends no quota. Saving sources, the refresh interval or `gh` settings still reads GitHub again.
+
 ### Fixed
 
 - Review prompts check the head commit again right before posting, review newer commits first, and post against the head they reviewed. A force-push during a review no longer leaves the review on an outdated commit, which made the PR come back as *new commits since your review*.

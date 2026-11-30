@@ -38,3 +38,13 @@ export function githubSettingsSummary(settings) {
     sourcesAuto: settings.orgs.length === 0,
   }
 }
+
+/**
+ * The saved values a GitHub read depends on: its connection fields and the
+ * cache time. The host keeps GitHub's cached read across a save that leaves
+ * these equal; the shared rules only re-classify it.
+ */
+export function githubInputs(settings) {
+  const fields = [...Object.keys(normalizeGithubSettings({})), 'ttlMs']
+  return structuredClone(Object.fromEntries(fields.map((key) => [key, settings[key]])))
+}

@@ -2043,7 +2043,7 @@ const rowButton = (harness, title, label, nth = 0) => {
   assert.equal(view.all, '8', 'All counts the rows the list shows')
   assert.equal(view.chip('reviews'), '3')
   assert.equal(view.chip('ci'), '2')
-  harness.store.set({ sourceFilter: 'org:acme' })
+  harness.store.set({ sourceFilter: 'github:org:acme' })
   await harness.flush()
   view = inboxView(harness)
   assert.deepEqual(view.rows, ['PR 3', 'PR 5'])
@@ -2141,8 +2141,8 @@ const itemLabel = (harness) => flattenTree(scenarioPicker(harness).props.childre
   assert.ok(!view.rows.includes('PR 4'), 'a snoozed item leaves every section it was listed in')
   assert.equal(view.badge, '4', 'a snoozed item leaves the badge')
   assert.equal(view.all, '6')
-  assert.deepEqual(stored(), { 'acme/app#4': { fingerprint: '2026-01-01T09:00:00.000Z', until: null, at: new Date(snoozeNow).toISOString() } },
-    'v2 entries keep the fingerprint, the end and the snooze time')
+  assert.deepEqual(stored(), { 'acme/app#4': { fingerprint: '2026-01-01T09:00:00.000Z', until: null, at: new Date(snoozeNow).toISOString(), forge: 'github' } },
+    'v2 entries keep the fingerprint, the end, the snooze time and the item\'s forge (GitHub without one)')
   assert.equal(view.toast.props.role, 'status')
   assert.deepEqual(flattenTree(view.toast.props.children).filter((child) => typeof child === 'string'), ['snooze.toastActivity', 'snooze.undo'],
     'the toast names the snooze and offers Undo')
@@ -2242,7 +2242,7 @@ const itemLabel = (harness) => flattenTree(scenarioPicker(harness).props.childre
   snoozeChoice(harness, 'PR 1', 'activity')
   snoozeChoice(harness, 'PR 3', 'next-week')
   assert.equal(inboxView(harness).snoozedChipCount, '2')
-  harness.store.set({ sourceFilter: 'org:acme' })
+  harness.store.set({ sourceFilter: 'github:org:acme' })
   await harness.flush()
   assert.equal(inboxView(harness).snoozedChipCount, '1', 'the Snoozed count follows the source filter')
   harness.store.set({ sourceFilter: 'all' })
@@ -2338,7 +2338,7 @@ const undo = (harness) => harness.click(flattenTree(harness.nodes().find((node) 
   const stored = () => JSON.parse(storage.data['triage-desk:snoozed:v2'] || '{}')
   const harness = settingsHarness({ snapshotPayload: inbox(), withPanel: true, storage, clock: { now: snoozeNow } })
   await harness.flush()
-  harness.store.set({ sourceFilter: 'user:tester' })
+  harness.store.set({ sourceFilter: 'github:user:tester' })
   await harness.flush()
   const trigger = sectionButton(harness, 'review', 'snooze.section')
   assert.equal(trigger.props['aria-label'], 'snooze.section:2', 'the section button counts the visible rows (PR 1, PR 2)')
@@ -2447,7 +2447,7 @@ const allRows = (harness) => harness.nodes().filter((node) => node.props?.classN
   assert.equal(copied.at(-1), prompt)
   harness.dispatch('keydown', null, { key: 'Escape' })
   await draft('feedback', 'launch.replyFeedbackOne:1', [6])
-  harness.store.set({ sourceFilter: 'user:tester' })
+  harness.store.set({ sourceFilter: 'github:user:tester' })
   await harness.flush()
   await draft('review', 'launch.reviewOne:1', [1])
   harness.change(harness.nodes().find((node) => node.props?.type === 'search'), 'PR 2')
@@ -2532,7 +2532,7 @@ for (const target of ['dsh', 'claude']) {
   assert.deepEqual(Object.keys(harness.store.get().selected), [], 'a search change clears the selection')
   assert.equal(harness.store.get().selectMode, true, '... and keeps Select mode')
   harness.click(row1())
-  harness.store.set({ sourceFilter: 'user:tester' })
+  harness.store.set({ sourceFilter: 'github:user:tester' })
   await harness.flush()
   assert.deepEqual(Object.keys(harness.store.get().selected), [], 'a source change clears the selection')
   harness.store.set({ sourceFilter: 'all' })
@@ -2688,6 +2688,101 @@ for (const target of ['dsh', 'claude']) {
   assert.equal(Object.hasOwn(harness.pending[0].body, 'repoPaths'), false, 'unrelated edits preserve legacy overrides')
   harness.reply(200, { ok: true })
   await harness.flush()
+  harness.dispose()
+}
+
+{
+  // Two forges: the same login is two source chips, a pull request and an
+  // issue with the same number are two rows, and snoozes are pruned per forge.
+  const fakeAcme = { forge: 'fake', kind: 'org', login: 'acme' }
+  const fakeRow = (section, kind, number) => ({
+    ...pull(section, number), forge: 'fake', source: fakeAcme, kind, repo: 'group/sub/app',
+    id: 'fake:' + (kind === 'pull' ? 'pr' : 'issue') + ':group/sub/app#' + number,
+    title: (kind === 'pull' ? 'Fake PR ' : 'Fake issue ') + number,
+    url: 'https://forge.example/group/sub/app/' + (kind === 'pull' ? 'pulls/' : 'issues/') + number,
+  })
+  const twoForges = ({ status = 'ok', fake = 'complete', github = 'complete', forges = true, review, respond } = {}) => ({
+    ...inbox({
+      review: review ?? [pull('review', 1), fakeRow('review', 'pull', 3)],
+      respond: respond ?? [pull('respond', 4), fakeRow('respond', 'issue', 3)],
+    }),
+    status,
+    sources: [tester, acme, fakeAcme],
+    meta: forges ? { forges: { github: { label: 'GitHub', outcome: github }, fake: { label: 'Fake', outcome: fake } } } : {},
+  })
+  const storage = memoryStorage()
+  const stored = () => JSON.parse(storage.data['triage-desk:snoozed:v2'] || '{}')
+  const harness = settingsHarness({ snapshotPayload: twoForges(), withPanel: true, storage, clock: { now: snoozeNow } })
+  await harness.flush()
+  const sourceChips = () => {
+    const group = harness.nodes().find((node) => node.props?.className === 'adx-filters adx-filters--sources')
+    return flattenTree(group.props.children).filter((node) => node.type === 'button')
+  }
+  const chipText = (node) => flattenTree(node.props.children).join('')
+  assert.deepEqual(sourceChips().map(chipText),
+    ['filter.allSources', 'source.onForge:GitHub,source.personal', 'source.onForge:GitHub,acme', 'source.onForge:Fake,acme'],
+    'sources of two forges name their forge')
+  harness.click(sourceChips()[3])
+  assert.equal(harness.store.get().sourceFilter, 'fake:org:acme')
+  assert.deepEqual(inboxView(harness).rows, ['Fake PR 3', 'Fake issue 3'], 'the fake forge\'s acme, nested repository included')
+  harness.click(sourceChips()[2])
+  assert.equal(harness.store.get().sourceFilter, 'github:org:acme')
+  assert.deepEqual(inboxView(harness).rows, ['PR 5'], 'GitHub\'s acme only')
+  harness.click(sourceChips()[0])
+
+  let view = inboxView(harness)
+  assert.ok(view.rows.includes('Fake PR 3') && view.rows.includes('Fake issue 3'), 'a PR and an issue with one number are two rows')
+  const badge = Number(view.badge)
+  harness.store.set({ selectMode: true })
+  await harness.flush()
+  harness.click(rowNodes(harness, 'Fake PR 3')[0])
+  assert.deepEqual(selectedTitles(harness), ['Fake PR 3'], 'selecting the PR leaves the issue with its number unselected')
+  harness.store.set({ selectMode: false, selected: {} })
+  await harness.flush()
+  snoozeChoice(harness, 'Fake PR 3', 'activity')
+  view = inboxView(harness)
+  assert.ok(!view.rows.includes('Fake PR 3') && view.rows.includes('Fake issue 3'), 'snoozing the PR leaves the issue')
+  assert.equal(Number(view.badge), badge - 1, 'each is counted once')
+  assert.equal(stored()['fake:pr:group/sub/app#3'].forge, 'fake', 'a snooze names its item\'s forge')
+  snoozeChoice(harness, 'PR 1', 'activity')
+  assert.equal(stored()['acme/app#1'].forge, 'github')
+
+  const load = async (payload) => {
+    harness.host.snapshot = payload
+    await harness.store.load(false)
+    await harness.flush()
+    return Object.keys(stored()).sort()
+  }
+  const gone = { review: [], respond: [pull('respond', 4)] }
+  assert.deepEqual(await load(twoForges({ ...gone, status: 'partial', fake: 'skipped', github: 'incomplete' })),
+    ['acme/app#1', 'fake:pr:group/sub/app#3'], 'an incomplete or skipped forge prunes nothing')
+  assert.deepEqual(await load(twoForges({ ...gone, status: 'partial', forges: false })),
+    ['acme/app#1', 'fake:pr:group/sub/app#3'], 'an older host without per-forge outcomes keeps the ok-only rule')
+  assert.deepEqual(await load(twoForges({ ...gone, status: 'partial', fake: 'failed' })),
+    ['fake:pr:group/sub/app#3'], 'a complete GitHub prunes its missing items even when the snapshot is partial; the failed forge keeps its snoozes')
+  assert.deepEqual(await load(twoForges({ ...gone, status: 'ok', fake: 'incomplete' })), ['fake:pr:group/sub/app#3'])
+  assert.deepEqual(await load(twoForges({ ...gone, status: 'ok' })), [], 'a complete forge prunes its missing items')
+  harness.dispose()
+}
+
+{
+  // A snooze saved before the upgrade has no forge: it is GitHub's, still
+  // hides the same item, and is pruned only by a complete GitHub.
+  const storage = memoryStorage({ 'triage-desk:snoozed:v2': JSON.stringify({
+    'acme/app#1': { fingerprint: '2026-01-01T09:00:00.000Z', until: null, at: '' },
+  }) })
+  const forges = (github) => ({ github: { label: 'GitHub', outcome: github }, fake: { label: 'Fake', outcome: 'complete' } })
+  const harness = settingsHarness({ snapshotPayload: { ...inbox(), meta: { forges: forges('complete') } }, withPanel: true, storage, clock: { now: snoozeNow } })
+  await harness.flush()
+  assert.ok(!inboxView(harness).rows.includes('PR 1'), 'an old snooze still hides its GitHub item')
+  harness.host.snapshot = { ...inbox({ status: 'partial', review: [] }), meta: { forges: forges('incomplete') } }
+  await harness.store.load(false)
+  await harness.flush()
+  assert.deepEqual(Object.keys(JSON.parse(storage.data['triage-desk:snoozed:v2'])), ['acme/app#1'], 'kept while GitHub is incomplete')
+  harness.host.snapshot = { ...inbox({ status: 'partial', review: [] }), meta: { forges: forges('complete') } }
+  await harness.store.load(false)
+  await harness.flush()
+  assert.deepEqual(JSON.parse(storage.data['triage-desk:snoozed:v2']), {}, 'pruned once GitHub is complete')
   harness.dispose()
 }
 

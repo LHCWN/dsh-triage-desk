@@ -214,7 +214,22 @@ const ROLE_REQUEST = {
  * @returns {Record<string, object[]>}
  */
 export function classify(facts, settings, now) {
-  const me = new Set([...settings.me].filter(Boolean))
+  return classifyForges([{ facts, me: settings.me }], settings, now)
+}
+
+/**
+ * The inbox sections for the facts of several forges, sorted together. Each
+ * entry is `{ forge, facts, me }`: the forge's ID, its facts and its viewer's
+ * logins, so the same login on two forges is two people. With `forge` set,
+ * its rows and their `source` carry `forge`. Item IDs come from the adapters
+ * and are unique across forges (`forges/contract.js`).
+ * @param {{ forge?: string, facts: Facts, me: Iterable<string> }[]} forges
+ * @param {{ includeBotReviews: boolean, requireGreenChecks: boolean }} settings
+ * @param {number} now  Milliseconds since the epoch.
+ * @returns {Record<string, object[]>}
+ */
+export function classifyForges(forges, settings, now) {
+  let me = new Set()
   const sections = Object.fromEntries(SECTION_IDS.map((id) => [id, []]))
   const reviewIds = new Set()
   const respondIds = new Set()
@@ -233,8 +248,20 @@ export function classify(facts, settings, now) {
     sections.issues.push(item)
   }
 
-  for (const { source, pulls, branches, mentions, assignedIssues, newIssues } of facts.sources) {
+  for (const { forge, facts, me: logins } of forges) {
+    me = new Set([...logins].filter(Boolean))
+    for (const sourceFacts of facts.sources) classifySource(sourceFacts, forge)
+  }
+
+  sortSections(sections, approvedRows)
+  for (const row of Object.values(sections).flat()) {
+    if (row.source.forge !== undefined) row.forge = row.source.forge
+  }
+  return sections
+
+  function classifySource({ source, pulls, branches, mentions, assignedIssues, newIssues }, forge) {
     const sourceRef = { kind: source.kind, login: source.login, label: source.label }
+    if (forge !== undefined) sourceRef.forge = forge
     for (const pull of pulls) classifyPull(pull, sourceRef)
     for (const branch of branches) classifyBranch(branch, sourceRef)
     for (const mention of mentions) classifyMention(mention, sourceRef)
@@ -256,9 +283,6 @@ export function classify(facts, settings, now) {
       }))
     }
   }
-
-  sortSections(sections, approvedRows)
-  return sections
 
   function classifyPull(pull, sourceRef) {
     const { author, reviews, comments } = pull

@@ -34,7 +34,12 @@ export function raceAbort(promise, signal) {
   })
 }
 
-export function createSnapshotCache(build, ttlMs, cacheable) {
+/**
+ * `build({ force })` makes a snapshot; `force` is true for a forced read.
+ * `ttlMs` is a time or a function returning one; `cacheable(snapshot)`
+ * decides what is kept; `now` gives the time.
+ */
+export function createSnapshotCache(build, ttlMs, cacheable, now = Date.now) {
   let state = { at: 0, snapshot: null }
   let inflight = null
   let queuedForce = false
@@ -47,7 +52,7 @@ export function createSnapshotCache(build, ttlMs, cacheable) {
   const read = (force, signal) => {
     // An already-cancelled caller must not start a build nobody waits for.
     if (signal !== undefined && signal !== null && signal.aborted) return raceAbort(Promise.resolve(null), signal)
-    const fresh = state.snapshot !== null && Date.now() - state.at < ttl()
+    const fresh = state.snapshot !== null && now() - state.at < ttl()
     if (!force && fresh) return Promise.resolve(state.snapshot)
     if (inflight !== null) {
       // Keep the forced request instead of silently returning the cached build.
@@ -55,11 +60,11 @@ export function createSnapshotCache(build, ttlMs, cacheable) {
       return raceAbort(inflight, signal)
     }
     inflight = Promise.resolve()
-      .then(() => build())
+      .then(() => build({ force: force === true }))
       .then((snapshot) => {
         // Do not pin a failure for the whole success TTL: the next request
         // should retry GitHub instead of replaying the error.
-        if (shouldCache(snapshot)) state = { at: Date.now(), snapshot }
+        if (shouldCache(snapshot)) state = { at: now(), snapshot }
         return snapshot
       })
       .finally(() => {

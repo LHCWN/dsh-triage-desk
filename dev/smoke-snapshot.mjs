@@ -432,7 +432,7 @@ await check('a PR found only by search, in a repository outside every repository
   const item = find(snapshot, 'review', 151)
   assert.ok(item, 'search discovery does not depend on the repository scan')
   assert.equal(item.id, 'acme/rarely-pushed#151')
-  assert.deepEqual(item.source, { kind: 'org', login: 'acme', label: 'acme' })
+  assert.deepEqual(item.source, { kind: 'org', login: 'acme', label: 'acme', forge: 'github' })
 })
 
 await check('a review pinned to the pre-push head stays a re-review and names a bot approver as a bot', async () => {
@@ -1350,8 +1350,13 @@ await check('a GitHub settings save whose first build fails serves the previous 
   apply(ctx, { cwd: process.cwd() })
   assert.equal((await captured.tool.execute({})).status, 'ok')
   failing = true
-  // The save rewires the GitHub part live (a new snapshot store); no restart.
+  // A rules-only save re-classifies the cached read: no GitHub call, no failure.
   captured.update({ cwd: process.cwd(), includeBotReviews: true }, () => assert.fail('the save must not restart'))
+  const rules = await captured.tool.execute({})
+  assert.equal(rules.status, 'ok', 'a rules-only save does not read GitHub')
+  assert.equal(rules.counts.review, 1)
+  // A GitHub settings save rewires the GitHub part live (a new snapshot store); no restart.
+  captured.update({ cwd: process.cwd(), includeBotReviews: true, meLogins: ['me-alt'] }, () => assert.fail('the save must not restart'))
   const saved = await captured.tool.execute({})
   assert.equal(saved.status, 'stale', 'the new store falls back to the replaced store\'s snapshot')
   assert.equal(saved.counts.review, 1)
@@ -1367,7 +1372,7 @@ await check('a GitHub settings save whose first build fails serves the previous 
   assert.equal(rebuilt.status, 'ok', 'the first successful build replaces the fallback')
 })
 
-await check('the snapshot store keeps lighter pull levels across refreshes until a settings save', async () => {
+await check('the snapshot store keeps lighter pull levels across refreshes until a GitHub settings save', async () => {
   const fake = fakeCtx({ orgs: ['llvm'], search: (login) => (login === 'llvm' ? gateway502() : ok(searchData())) })
   const { ctx, captured } = hostCtx(fake)
   apply(ctx, { cwd: process.cwd() })
@@ -1378,8 +1383,12 @@ await check('the snapshot store keeps lighter pull levels across refreshes until
   assert.ok(!fake.calls.includes('search:llvm'), 'a refresh starts at the remembered level')
   fake.calls.length = 0
   captured.update({ cwd: process.cwd(), includeBotReviews: true }, () => assert.fail('the save must not restart'))
+  await captured.tool.execute({ refresh: true })
+  assert.ok(!fake.calls.includes('search:llvm'), 'a rules-only save keeps the GitHub adapter and its levels')
+  fake.calls.length = 0
+  captured.update({ cwd: process.cwd(), includeBotReviews: true, meLogins: ['me-alt'] }, () => assert.fail('the save must not restart'))
   await captured.tool.execute({})
-  assert.ok(fake.calls.includes('search:llvm'), 'a settings save starts from the full search again')
+  assert.ok(fake.calls.includes('search:llvm'), 'a GitHub settings save starts from the full search again')
 })
 
 await check('a cancelled tool call does not cancel the shared build', async () => {
@@ -1474,6 +1483,17 @@ await check('the tool header says how old the snapshot is', async () => {
   assert.equal(snapshotAge('2026-11-19T12:00:00.000Z', Date.parse('2026-11-19T15:30:00.000Z')), '3 h ago')
   assert.equal(snapshotAge('2026-11-17T12:00:00.000Z', Date.parse('2026-11-19T12:00:00.000Z')), '2 d ago')
   assert.equal(snapshotAge('not a date', toolNow), '')
+})
+
+await check('the tool text names the forge of each source when sources span two forges', async () => {
+  const fakeAcme = { forge: 'fake', kind: 'org', login: 'acme', label: 'acme' }
+  const text = formatToolText(toolSnapshot({
+    sources: [{ forge: 'github', kind: 'org', login: 'acme', label: 'acme' }, fakeAcme],
+    sections: [{ id: 'merge', items: [{ kind: 'pull', forge: 'fake', source: fakeAcme, repo: 'group/sub/app', number: 5, title: 'Ready', reason: 'approved', url: 'https://forge.example/group/sub/app/pulls/5' }] }],
+    meta: { forges: { github: { label: 'GitHub' }, fake: { label: 'Fake' } } },
+  }), null, toolNow)
+  assert.ok(text.startsWith('Triage Desk — GitHub acme + Fake acme — '), text)
+  assert.ok(text.includes('- [Fake acme] group/sub/app #5 — Ready'), text)
 })
 
 const failed = checks.filter((entry) => entry.ok === false)

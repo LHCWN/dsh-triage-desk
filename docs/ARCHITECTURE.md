@@ -18,8 +18,9 @@ ESLint `files` list; `npm run check:package` imports the host entry from the
 files `npm pack` ships and fails on a missing one.
 
 - `index.js` — `apply(ctx, config)`: settings normalization, wiring of the
-  `host/` factories and the GitHub adapter (transport: `ctx.subprocess`,
-  looked up per call; clock: `systemClock`), the exact web routes, the `triage_desk` tool and the
+  `host/` factories and the forges the snapshot store reads (GitHub's entry:
+  `{ id, inputs: githubInputs(settings), create }`, transport `ctx.subprocess`
+  looked up per call, clock `systemClock`), the exact web routes, the `triage_desk` tool and the
   system-prompt section. It keeps its public exports (`apply`, `inject`,
   `name`, `createSnapshotCache`, `shouldCacheSnapshot`, `hasTransientWarnings`).
   `wire(config, previous)` builds the settings and the `host/` factories,
@@ -32,13 +33,17 @@ files `npm pack` ships and fails on a missing one.
     refresh, `retire` for a replaced cache, `raceAbort` so a cancelled caller
     never cancels the shared build), `shouldCacheSnapshot`,
     `hasTransientWarnings`;
-  - `snapshot.js` — `createSnapshotStore({ adapter, settings, log, previous })`:
-    builds through the shared `buildSnapshot`, caches for the adapter's
-    `cacheTtlMs()`, and serves the stale fallback (a failed build serves the
-    previous snapshot as `stale` with `meta.lastError.code` set to the
-    `ForgeError` reason; a store a save replaced hands over its snapshot as
-    that fallback until the new store caches a build). A GitHub settings save
-    makes a new adapter, so its source profiles start empty;
+  - `snapshot.js` — `createSnapshotStore({ forges, settings, log, previous,
+    clock, deadline })`: keeps each forge's last read, reads the due forges
+    at the same time under `READ_DEADLINE`, and composes one snapshot through
+    the shared `composeSnapshot` ([Several forges](#several-forges)). A forge
+    whose `inputs` equal its entry in the replaced store keeps that entry
+    (adapter, cached read, failure), so a save that leaves a forge's settings
+    alone makes no request to it and a shared-rule save only re-classifies.
+    A forge whose inputs changed gets a new adapter (GitHub's source profiles
+    start empty) and keeps its last good read for a full outage only. Until
+    the new store caches a build, the replaced store's snapshot serves row
+    lookups;
   - `config.js` — `EDITABLE_FIELDS`, `sanitizePatch`, `publicConfig` (adds
     `detectedAgents[id].draft` from `draftCommandForStatus`);
   - `processes.js` — `createProcesses`: `runProcess`, executable lookup,
@@ -277,8 +282,12 @@ forge-neutral facts. The contract is JSDoc in `forges/contract.js`; there is no
 TypeScript and no build step.
 
 - **Shape.** `createXAdapter({ settings, transport, clock, … })` returns
-  `{ id, kind, errorPrefix, capabilities, fetch, cacheTtlMs, parseSlug,
-  settingsSummary }`. `fetch({ signal })` returns a `ForgeResult`: `viewer`,
+  `{ id, kind, label, errorPrefix, capabilities, credential, fetch,
+  cacheTtlMs, parseSlug, settingsSummary }`. `label` names the forge in
+  messages and source chips (the `id` when absent). `credential()` is a
+  fingerprint of the credential the next read uses, or null when the forge is
+  not connected; it is never the secret itself (GitHub's is the constant
+  `gh`: gh holds the login). `fetch({ signal })` returns a `ForgeResult`: `viewer`,
   `me` (the viewer's logins for the classifier), `orgs`, source summaries,
   `facts` in the shapes at the top of `classify.js`, `warnings` and
   `meta: { calls, rateLimit }`. `capabilities.sections` lists the sections the
@@ -313,18 +322,69 @@ TypeScript and no build step.
   read last saw as `retryAt`.
 - **Transport and clock are passed in.** GitHub's transport is a subprocess
   runner (`{ spawn }`); an HTTP forge's can be `fetch` or a `curl` runner,
-  swappable without touching the adapter. `clock` is `{ now, sleep }`; the
-  host passes `systemClock`. An adapter never reads `Date.now()`, `new
+  swappable without touching the adapter. `clock` is `{ now, sleep,
+  timeout }`; the host passes `systemClock`, whose `timeout(ms)` is
+  `AbortSignal.timeout` and makes the host's read deadlines. An adapter never reads `Date.now()`, `new
   Date()`, `performance.now()`, timers or `fetch` itself; it may bound a
   request with `AbortSignal.timeout`.
 - **Contract suite.** `test/helpers/forge-contract.js` (`adapterContract`)
   registers the same cases for every adapter on its recorded fixtures, with a
-  fake transport and a fixed clock: the descriptor, every fact's shape (UTC
+  fake transport and a fixed clock: the descriptor (including `label` and
+  `credential()`), every fact's shape (UTC
   timestamps, yes/no/unknown flags, request roles, merge gates, slugs the
   adapter parses), rows only in declared sections, each failure fixture's
   shared code, and slug parsing. Reads run with the system clock,
   `performance.now()`, timers and `fetch` throwing (`withoutSystemClockOrNetwork`), so an adapter that reaches
   them on its own fails. `test/github-contract.test.js` runs it for GitHub.
+
+### Several forges
+
+The host lists its forges in order; the first is the primary forge (GitHub),
+whose read gives the top-level `user`, `orgs`, `settings`, `error`,
+`meta.calls`, `meta.rateLimit` and `meta.lastError`, with today's meaning.
+
+- **Identity.** Rows, `sources` and warnings carry `forge`; a missing one
+  means GitHub. GitHub's item and branch IDs are unchanged
+  (`owner/repo#N`, `login@owner/repo@branch`). Other forges number pull
+  requests and issues separately, so their adapters make
+  `<forge>:pr:owner/repo#N`, `<forge>:issue:owner/repo#N` and
+  `<forge>:branch:<login>@<repo>@<branch>`, with nested owners kept whole.
+  IDs are opaque and unique across forges: nothing parses one; the forge,
+  repository and number come from the row's fields. Source keys are
+  `<forge>:<kind>:<login>` everywhere the client builds them (`sourceKey`),
+  so the same login on two forges is two sources; the source filter is not
+  saved, so nothing stored changes. `classifyForges` classifies each forge's
+  facts with that forge's own `me`, and sorts all rows together.
+- **Caching.** Each forge's read is cached on its own `cacheTtlMs()`; low
+  quota on one forge stretches only its own. A build reads only the forges
+  whose read is missing, expired, failed or lost data to a plugin reload;
+  *Refresh* (a forced read, `build({ force: true })`) reads all of them. The
+  composed snapshot is cached until the soonest forge cache time ends. A
+  read already in flight is joined, not repeated.
+- **Deadlines.** Due forges are read at the same time. At
+  `READ_DEADLINE.softMs` (45 s) a forge's signal aborts: GitHub's scan starts
+  no further query and returns what it read, which is `incomplete` with a
+  `forge-deadline` warning. At `softMs + graceMs` (50 s, inside the agent
+  tool's 60 s) the build stops waiting and that forge has `failed` (reason
+  `timeout`). Deadlines come from `clock.timeout`, never the global timers,
+  so tests fire them by moving a manual clock.
+- **Accounts.** A forge whose `credential()` is null is `skipped` and its
+  rows are dropped. Cached rows read with another credential are dropped.
+- **Outcomes.** `meta.forges[id]` is `{ label, outcome, user, readAt, ttlMs,
+  rateLimit, error }`, with `outcome` one of `skipped`, `complete` (limit
+  warnings only), `incomplete` (a non-limit warning or the soft deadline)
+  and `failed` (no usable read; `error` is `{ code: reason, message,
+  retryAt }`).
+- **Status.** `ok` when every connected forge is complete; `partial` when one
+  is incomplete (even the only one), or failed while another has rows. A
+  failed forge keeps its last good rows, as stale, only for the same
+  credential and the same inputs, with a warning naming the forge. When every
+  connected forge failed (a full outage) the snapshot is `stale` with the
+  last good reads (inputs from before a save included) and
+  `meta.lastError`, else the primary forge's `error` snapshot.
+- **Snoozes.** The client prunes a snooze of a missing item only when its
+  forge's outcome is `complete` (entries store `forge`; none means GitHub);
+  an older host without `meta.forges` keeps the `ok`-only rule.
 
 ### Adding a forge
 
@@ -372,12 +432,13 @@ whole file.
 - snooze lives in the store (`snoozed`, `snooze(item, until?)` returning the
   replaced entry, `setSnooze(id, entry)` for Undo, `unsnooze(id)`), persisted
   under the localStorage key `triage-desk:snoozed:v2` as
-  `{ id: { fingerprint, until, at } }`; an unavailable storage falls back to
+  `{ id: { fingerprint, until, at, forge } }`; an unavailable storage falls back to
   memory. `activeSnooze(snoozed, item, now)`
   is the one rule: the fingerprint (`updatedAt`, or a branch's `commit`)
-  matches and `until` is null or later than `now`. `pruneSnoozed` drops
-  expired and changed entries on any snapshot, missing items only after an
-  `ok` one; `scheduleSnoozeExpiry` keeps one timer at the earliest `until`
+  matches and `until` is null or later than `now`. New entries also store the
+  item's `forge`. `pruneSnoozed` drops expired and changed entries on any
+  snapshot, and missing items only when their forge is `complete` in
+  `meta.forges` (after an `ok` snapshot from an older host without it); `scheduleSnoozeExpiry` keeps one timer at the earliest `until`
   while a slot is mounted, so the badge and the list update on time.
   `snoozeChoices` (new activity, tomorrow / next Monday at `SNOOZE_HOUR`) and
   `formatSnoozeTime` (Intl, UI language from the `snooze.locale` dictionary
@@ -503,6 +564,13 @@ binding persist.
   - `test/helpers/forge-contract.js`, `test/forge-contract.test.js` and
     `test/github-contract.test.js` — the forge adapter contract suite, its
     own guard check, and its run for GitHub ([Forge adapters](#forge-adapters)).
+  - `test/multi-forge.test.js` with `test/fixtures/fake-forge.js` — the
+    snapshot store over the GitHub adapter (fake `gh`) and a fake second
+    forge whose facts, credential and failures (`fail`, `rate-limit`,
+    `hang`, `slow`) a test sets between builds, on `manualClock` (deadlines
+    and cache times move only with `advance(ms)`): identity, per-forge
+    caching and saves, deadlines, outcomes, partial and outage status, and
+    credential switches ([Several forges](#several-forges)).
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written
     facts (GitHub-shaped and GitCode-shaped) and a `now` argument, no `gh`,
     no fixtures and no clock. Add a case here when changing a section rule.
