@@ -809,7 +809,6 @@ async function editSettings(harness) {
   assert.ok(harness.text().includes('settings.saved'))
   const config = harness.store.get().config
   assert.deepEqual(config.forges.github.orgs, ['edited-org', 'my-org'], 'the confirmed config has the saved block')
-  assert.deepEqual(config.orgs, ['edited-org', 'my-org'], 'and GitHub\'s top-level fields')
   harness.dispose()
 }
 

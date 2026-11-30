@@ -22,7 +22,8 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value))
 }
 
-const isBlock = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+/** A plain object: not null, not an array. */
+export const isBlock = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 /** The saved block of `module`'s forge: the top-level config for GitHub, else `forges.<id>`. */
 export function savedBlock(config, module) {

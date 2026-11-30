@@ -1637,17 +1637,13 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The confirmed config after the host saved `patch`. A sent forge block
-     * replaces that forge's block; GitHub's also sets its top-level fields,
-     * which older code paths read.
+     * The confirmed config after the host saved `patch`, until the config is
+     * read back: a sent forge block replaces that forge's block, the other
+     * blocks stay.
      */
     function savedConfig(config, patch) {
-      const { forges, ...fields } = patch
-      const next = Object.assign({}, config, fields)
-      if (forges === undefined) return next
-      next.forges = Object.assign({}, config && config.forges)
-      for (const id of Object.keys(forges)) next.forges[id] = Object.assign({}, next.forges[id], forges[id])
-      if (forges.github) Object.assign(next, forges.github)
+      const next = Object.assign({}, config, patch)
+      if (patch.forges !== undefined) next.forges = Object.assign({}, config && config.forges, patch.forges)
       return next
     }
 

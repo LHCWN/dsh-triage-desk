@@ -361,8 +361,8 @@ for (const outcome of ['success', 'failure']) {
 }
 
 {
-  // A save of GitHub's forges block confirms both the block and GitHub's
-  // top-level fields before the config is read back; other blocks stay.
+  // A save of GitHub's forges block confirms that block before the config is
+  // read back; other blocks stay.
   const harness = lifecycleHarness()
   harness.store.set({ config: {
     orgs: ['old-org'], includePersonal: true, refreshSeconds: 1200,
@@ -370,10 +370,10 @@ for (const outcome of ['success', 'failure']) {
   }, configStatus: 'ready' })
   await harness.store.saveConfig({ forges: { github: { orgs: ['new-org'], includePersonal: false } }, refreshSeconds: 60 })
   const confirmed = harness.store.get().config
-  assert.deepEqual([confirmed.orgs, confirmed.includePersonal, confirmed.refreshSeconds], [['new-org'], false, 60])
+  assert.equal(confirmed.refreshSeconds, 60)
   // Objects the client made come from its own realm: compare their JSON.
   assert.deepEqual(JSON.parse(JSON.stringify(confirmed.forges)), {
-    github: { orgs: ['new-org'], includePersonal: false, sourcesAuto: false },
+    github: { orgs: ['new-org'], includePersonal: false },
     other: { orgs: ['team'] },
   })
   harness.rejectConfig(new Error('host still restarting'))

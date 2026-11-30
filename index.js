@@ -728,10 +728,11 @@ export function apply(ctx, config = {}) {
   // Clean launcher scratch directories left by previous launches.
   void host.cleanupStaleTempDirs()
 
+  const github = host.settings.forges.github
   safeLog(
     'info',
     'ready (organizations: %s; personal: %s)',
-    host.settings.forges.github.orgs.length > 0 ? host.settings.forges.github.orgs.join(', ') : 'auto-detect all',
-    host.settings.forges.github.includePersonal ? 'on' : 'off',
+    github.orgs.length > 0 ? github.orgs.join(', ') : 'auto-detect all',
+    github.includePersonal ? 'on' : 'off',
   )
 }

@@ -39,16 +39,16 @@ import {
   validateDefaultScenario,
   validateScenario,
 } from '../launcher.js'
-import { FORGE_SETTINGS, REFRESH_SECONDS } from '../settings.js'
+import { githubSettings, githubSettingsSummary } from '../forges/github/settings.js'
+import { FORGE_SETTINGS, isBlock, REFRESH_SECONDS, savedBlock } from '../settings.js'
 import { BadRequest } from './errors.js'
 
 /**
- * The top-level keys a save may send. `orgs` and `includePersonal` are
- * GitHub's, sent top-level by a client that predates `forges`.
+ * The top-level keys a save may send. GitHub's fields come first: a client
+ * that predates `forges` sends them top-level.
  */
 export const EDITABLE_FIELDS = [
-  'orgs',
-  'includePersonal',
+  ...githubSettings.fields,
   'forges',
   'refreshSeconds',
   'requireGreenChecks',
@@ -108,9 +108,7 @@ export function publicConfig(settings, runtime, launcher, detected, environment 
   const platform = environment.platform || process.platform
   return {
     // GitHub's settings also stay top-level for a client that predates `forges`.
-    orgs: settings.forges.github.orgs,
-    includePersonal: settings.forges.github.includePersonal,
-    sourcesAuto: settings.forges.github.orgs.length === 0,
+    ...githubSettingsSummary(settings.forges.github),
     sources: runtime.sources,
     refreshSeconds: settings.refreshSeconds,
     requireGreenChecks: settings.requireGreenChecks,
@@ -259,8 +257,6 @@ function sanitizeRepoPaths(input) {
   return paths
 }
 
-const isBlock = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
-
 /** `block` validated by `module`; `prefix` names the block in error messages. */
 function validated(module, block, prefix) {
   const result = module.validate(block)
@@ -302,13 +298,12 @@ export function sanitizePatch(input, currentLauncher, forgeSettings = FORGE_SETT
     if (!EDITABLE_FIELDS.includes(key)) throw new BadRequest(`unknown setting "${key}"`)
   }
   // GitHub's fields from a client that predates `forges`, validated as GitHub's block.
-  const github = forgeSettings.find((module) => module.topLevel)
-  const legacy = github.fields.filter((key) => input[key] !== undefined)
+  const legacy = githubSettings.fields.filter((key) => input[key] !== undefined)
   if (legacy.length > 0) {
-    if (isBlock(input.forges) && input.forges[github.id] !== undefined) {
-      throw new BadRequest(`send GitHub's settings either top-level or under forges.${github.id}`)
+    if (isBlock(input.forges) && input.forges.github !== undefined) {
+      throw new BadRequest("send GitHub's settings either top-level or under forges.github")
     }
-    Object.assign(patch, validated(github, Object.fromEntries(legacy.map((key) => [key, input[key]])), ''))
+    Object.assign(patch, validated(githubSettings, Object.fromEntries(legacy.map((key) => [key, input[key]])), ''))
   }
   if (input.forges !== undefined) patch.forges = sanitizeForges(input.forges, forgeSettings)
   for (const key of ['requireGreenChecks', 'includeBotReviews']) {
@@ -402,7 +397,7 @@ export function mergeSavedConfig(saved, patch, forgeSettings = FORGE_SETTINGS) {
       Object.assign(next, block)
       continue
     }
-    const old = isBlock(blocks[id]) ? blocks[id] : {}
+    const old = savedBlock(current, module)
     blocks[id] = { ...Object.fromEntries(Object.entries(old).filter(([key]) => !module.fields.includes(key))), ...block }
   }
   if (Object.keys(blocks).length > 0 || current.forges !== undefined) next.forges = blocks
