@@ -276,6 +276,10 @@
     ],
     "warnings": [
       {
+        "code": "graphql-viewer",
+        "message": "Organization memberships are hidden"
+      },
+      {
         "code": "search-unavailable",
         "message": "me: issue search failed: {\"data\":null,\"errors\":[{\"message\":\"Something went wrong while executing your query.\"}]}"
       },
@@ -286,6 +290,10 @@
       {
         "code": "graphql-search",
         "message": "org:globex: Resource not accessible by integration"
+      },
+      {
+        "code": "graphql-source",
+        "message": "org:initech: Could not resolve to a RepositoryOwner"
       },
       {
         "code": "source-empty",

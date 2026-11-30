@@ -39,6 +39,12 @@ afterEach(() => mock.timers.reset())
 
 const settings = (config = {}) => normalizeSettings({ cwd: '/work', ...config })
 
+/** Every listed warning code is in the snapshot. */
+function assertWarnings({ snapshot }, expected) {
+  const codes = snapshot.warnings.map((warning) => warning.code)
+  for (const code of expected) assert.ok(codes.includes(code), `${code} in ${codes.join(', ')}`)
+}
+
 async function build(answers, config = {}, profiles = new Map()) {
   const { ctx } = fakeCtx(answers)
   const snapshot = await buildSnapshot(ctx, settings(config), { profiles })
@@ -171,8 +177,7 @@ test('limit warnings: organizations, pull searches, repositories and history', a
       return ok(data)
     },
   })
-  const codes = result.snapshot.warnings.map((warning) => warning.code)
-  for (const code of ['orgs-truncated', 'prs-truncated', 'repos-truncated', 'truncated-history']) assert.ok(codes.includes(code), code)
+  assertWarnings(result, ['orgs-truncated', 'prs-truncated', 'repos-truncated', 'truncated-history'])
   assertPinned('limits', result)
 })
 
@@ -203,8 +208,7 @@ test('a large source: lighter pull searches, hidden new issues and a narrowed br
       rateLimit,
     }),
   })
-  const codes = result.snapshot.warnings.map((warning) => warning.code)
-  for (const code of ['source-degraded', 'new-issues-skipped', 'branch-scan-narrowed']) assert.ok(codes.includes(code), code)
+  assertWarnings(result, ['source-degraded', 'new-issues-skipped', 'branch-scan-narrowed'])
   assert.deepEqual(result.sourceKeys['org:llvm'], { level: 2, large: true })
   assertPinned('large-source', result)
 })
@@ -215,7 +219,7 @@ test('degradation warnings: failed searches, partial GraphQL errors and empty so
   const partial = (data, message) => handle(0, JSON.stringify({ data, errors: [{ type: 'FORBIDDEN', message }] }))
   const assigned = (login) => issueNode(`${login}/app`, 230, { assignees: { nodes: [{ login: ME }] } })
   const result = await build({
-    viewer: { ...viewerData, viewer: { ...viewerData.viewer, organizations: { nodes: [{ login: 'acme' }, { login: 'globex' }, { login: 'initech' }] } } },
+    viewer: () => partial({ ...viewerData, viewer: { ...viewerData.viewer, organizations: { nodes: [{ login: 'acme' }, { login: 'globex' }, { login: 'initech' }] } } }, 'Organization memberships are hidden'),
     search: (login) => {
       if (login === 'acme') return handle(1, '', 'gh: Could not resolve to an Organization')
       if (login === 'globex') return partial(searchData({ owner: 'Organization', prs: [pull({ number: 81, headOid: 'p81', headAt: '2026-01-06T09:00:00Z', repo: 'globex/app', requested: true })] }), 'Resource not accessible by integration')
@@ -223,10 +227,9 @@ test('degradation warnings: failed searches, partial GraphQL errors and empty so
       return ok(searchData({ prs: [pull({ number: 7, headOid: 'h7', headAt: '2026-01-06T09:00:00Z', requested: true })] }))
     },
     issues: (login) => (login === ME ? failingData : ok(issueData({ assignedIssues: { pageInfo: { hasNextPage: false }, nodes: [assigned(login)] } }))),
-    branches: (login) => (login === 'initech' ? ok({ repositoryOwner: null, rateLimit }) : ok(repoPage(login))),
+    branches: (login) => (login === 'initech' ? partial({ repositoryOwner: null, rateLimit }, 'Could not resolve to a RepositoryOwner') : ok(repoPage(login))),
   })
-  const codes = result.snapshot.warnings.map((warning) => warning.code)
-  for (const code of ['source-unavailable', 'search-unavailable', 'graphql-search', 'source-empty']) assert.ok(codes.includes(code), code)
+  assertWarnings(result, ['graphql-viewer', 'source-unavailable', 'search-unavailable', 'graphql-search', 'graphql-source', 'source-empty'])
   assert.equal(result.snapshot.status, 'partial')
   assertPinned('degraded', result)
 })

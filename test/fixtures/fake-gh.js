@@ -148,6 +148,8 @@ function validateQuery(query, vars) {
  * (ContributedRepos) and `answers.repo` (BranchScanRepo) with (vars, spec);
  * all return handles; defaults answer with
  * empty results. `answers.prs(login)` is a shortcut for routed search PRs.
+ * `answers.viewer` is the ViewerSources data, or a function returning the
+ * handle (for partial errors).
  */
 export function fakeCtx(answers = {}) {
   const calls = []
@@ -167,6 +169,7 @@ export function fakeCtx(answers = {}) {
     const login = vars.login || (scoped ? scoped[1] : '')
     if (operation === 'ViewerSources') {
       calls.push('viewer')
+      if (typeof answers.viewer === 'function') return answers.viewer()
       return ok(answers.viewer || viewer(answers.orgs || []))
     }
     if (operation === 'PullSearch') {
