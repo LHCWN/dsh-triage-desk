@@ -32,6 +32,8 @@ import { createFakeForge, fakeForgeLaunch } from './fixtures/fake-forge.js'
 import { launchFor as launchWith } from './helpers/launch.js'
 
 const BOTH = [githubLaunch, fakeForgeLaunch]
+// An absolute folder in this platform's spelling, as normalization saves it.
+const dir = (name) => path.join(os.tmpdir(), name)
 
 test('the fake forge parses its merge requests, issues, nested owners and trailing path segments', () => {
   const parse = createFakeForge().adapter.parseUrl
@@ -210,15 +212,15 @@ test('the same owner/repo on both forges matches each forge\'s own checkout; a m
 })
 
 test('manual repository paths: a bare key is GitHub\'s, a prefixed key its forge\'s', () => {
-  const saved = { 'acme/app': '/gh', 'fake:acme/app': '/fake', 'Fake:acme/x': '/x', 'github:acme/y': '/y', 'other:acme/z': '/bad' }
+  const saved = { 'acme/app': dir('gh'), 'fake:acme/app': dir('fake'), 'Fake:acme/x': dir('x'), 'github:acme/y': dir('y'), 'other:acme/z': dir('bad') }
   const paths = normalizeLauncherConfig({ repoPaths: saved }, BOTH).repoPaths
-  assert.deepEqual(paths, { 'acme/app': '/gh', 'fake:acme/app': '/fake', 'fake:acme/x': '/x', 'acme/y': '/y' },
+  assert.deepEqual(paths, { 'acme/app': dir('gh'), 'fake:acme/app': dir('fake'), 'fake:acme/x': dir('x'), 'acme/y': dir('y') },
     'keys are read in their one spelling: a lower-case forge ID, none for GitHub')
-  assert.equal(lookupRepoPath(paths, 'acme/app'), '/gh')
-  assert.equal(lookupRepoPath(paths, 'fake:ACME/APP'), '/fake')
-  assert.deepEqual(normalizeLauncherConfig({ repoPaths: saved }).repoPaths, { 'acme/app': '/gh', 'acme/y': '/y' }, 'an unregistered forge\'s key is dropped')
+  assert.equal(lookupRepoPath(paths, 'acme/app'), dir('gh'))
+  assert.equal(lookupRepoPath(paths, 'fake:ACME/APP'), dir('fake'))
+  assert.deepEqual(normalizeLauncherConfig({ repoPaths: saved }).repoPaths, { 'acme/app': dir('gh'), 'acme/y': dir('y') }, 'an unregistered forge\'s key is dropped')
   const long = 'fake:' + 'group/'.repeat(60) + 'app'
-  assert.deepEqual(normalizeLauncherConfig({ repoPaths: { [long]: '/long' } }, BOTH).repoPaths, {}, 'an over-long key is dropped, never cut short')
+  assert.deepEqual(normalizeLauncherConfig({ repoPaths: { [long]: dir('long') } }, BOTH).repoPaths, {}, 'an over-long key is dropped, never cut short')
 })
 
 test('a row, a plain terminal and a manual override each open their own forge\'s checkout', async () => {
@@ -249,8 +251,8 @@ test('a row, a plain terminal and a manual override each open their own forge\'s
 test('a save accepts a prefixed repository key only for a registered forge, and the host advertises it', () => {
   const launcher = normalizeLauncherConfig({}, BOTH)
   const patch = (repoPaths, forges = BOTH) => sanitizePatch({ repoPaths }, launcher, FORGE_SETTINGS, forges).repoPaths
-  assert.deepEqual(patch({ 'acme/app': '/a', 'fake:group/sub/app': '/b' }), { 'acme/app': '/a', 'fake:group/sub/app': '/b' })
-  assert.deepEqual(patch({ 'Fake:group/app': '/a', 'GitHub:acme/app': '/b' }), { 'fake:group/app': '/a', 'acme/app': '/b' },
+  assert.deepEqual(patch({ 'acme/app': dir('a'), 'fake:group/sub/app': dir('b') }), { 'acme/app': dir('a'), 'fake:group/sub/app': dir('b') })
+  assert.deepEqual(patch({ 'Fake:group/app': dir('a'), 'GitHub:acme/app': dir('b') }), { 'fake:group/app': dir('a'), 'acme/app': dir('b') },
     'a forge ID is saved in its one spelling, and GitHub\'s without a prefix')
   for (const key of ['other:acme/app', 'fake:app', 'acme/sub/app', ':acme/app', 'fake:' + 'group/'.repeat(60) + 'app']) {
     assert.throws(() => patch({ [key]: '/a' }), (error) => error instanceof BadRequest && /invalid repository key/.test(error.message), key)
