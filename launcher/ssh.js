@@ -4,7 +4,7 @@ import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { AGENT_PRESETS } from './agents.js'
 import { agentExecutable, shellQuote } from './agent-command.js'
-import { FORGE_LAUNCH } from './forges.js'
+import { FORGE_LAUNCH, repoKey } from './forges.js'
 import { PASTE_WRAPPER_PY, sanitizePastePrompt } from './paste-wrapper.js'
 
 // Remote presets run the installed program by name, independent of any local
@@ -67,22 +67,19 @@ export function sshAgentProbe(alias) {
   return ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', alias, 'sh -c ' + shellQuote(probe)]
 }
 
-const HOST_NAME = /^[a-z0-9.-]+$/
-const FORGE_NAME = /^[a-z0-9][a-z0-9-]*$/
-
 /**
- * `forge_hosts=…` for ssh-repositories.sh: one `H <forge> <any|ssh> <host>`
- * line per remote host of each forge, in matching order. IDs and hosts are
- * plain words, so awk splits each line into four fields.
+ * `forge_hosts=…` for ssh-repositories.sh: one `H <forge> <any|ssh> <host>
+ * [<key prefix>]` line per remote host of each forge, in matching order. The
+ * prefix is what `repoKey` puts before a slug (none for GitHub). Forge IDs
+ * and hosts are plain words (`FORGE_ID`, lower-case host names), so awk
+ * splits each line into its fields.
  */
 function forgeHostsAssignment(forges) {
   const lines = []
   for (const forge of forges) {
+    const prefix = repoKey(forge.id, '')
     for (const scope of ['any', 'ssh']) {
-      for (const host of forge.remoteHosts[scope]) {
-        if (!FORGE_NAME.test(forge.id) || !HOST_NAME.test(host)) throw new Error(`invalid remote host "${host}" of forge "${forge.id}"`)
-        lines.push(`H ${forge.id} ${scope} ${host}`)
-      }
+      for (const host of forge.remoteHosts[scope]) lines.push(`H ${forge.id} ${scope} ${host}${prefix === '' ? '' : ' ' + prefix}`)
     }
   }
   return 'forge_hosts=' + shellQuote(lines.join('\n'))

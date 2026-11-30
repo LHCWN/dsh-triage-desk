@@ -13,10 +13,10 @@ import { githubLaunch } from '../forges/github/launch.js'
 import { createClones } from '../host/clones.js'
 import { mergeSavedConfig, publicConfig, sanitizePatch } from '../host/config.js'
 import { BadRequest } from '../host/errors.js'
-import { createLaunch } from '../host/launch.js'
 import {
   BUILTIN_SCENARIOS,
   FORGE_LAUNCH,
+  FORGE_ID,
   chooseCloneRepo,
   lookupRepoPath,
   matchClone,
@@ -28,6 +28,7 @@ import {
 } from '../launcher.js'
 import { FORGE_SETTINGS, normalizeSettings } from '../settings.js'
 import { createFakeForge, fakeForgeLaunch } from './fixtures/fake-forge.js'
+import { launchFor as launchWith } from './helpers/launch.js'
 
 const BOTH = [githubLaunch, fakeForgeLaunch]
 
@@ -73,6 +74,13 @@ test('a bare URL is parsed by the forge whose hosts it names; a row\'s forge par
   assert.deepEqual(FORGE_LAUNCH, [githubLaunch])
 })
 
+test('every launch module names its forge and remote hosts as plain words the remote scan can split', () => {
+  for (const forge of BOTH) {
+    assert.match(forge.id, FORGE_ID, forge.id)
+    for (const host of [...forge.remoteHosts.any, ...forge.remoteHosts.ssh]) assert.match(host, /^[a-z0-9.-]+$/, `${forge.id}: ${host}`)
+  }
+})
+
 beforeEach(() => mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-08T12:00:00.000Z') }))
 afterEach(() => mock.timers.reset())
 
@@ -86,21 +94,10 @@ const ROWS = [
   { section: 'review', item: { id: 'acme/widgets#288', kind: 'pull', repo: 'acme/widgets', number: 288, title: 'Add feature', url: GITHUB_PR, author: { login: 'octocat' }, reason: 'review-requested' } },
 ]
 
-function launchFor({ rows = ROWS, config = {}, platform = 'linux', ...rest } = {}) {
-  return createLaunch({
-    launcherSettings: normalizeLauncherConfig(config, BOTH),
-    platform,
-    log: () => {},
-    forges: BOTH,
-    findSnapshotEntry: (url, section) => {
-      const row = rows.find((entry) => entry.item.url === url && (!section || entry.section === section))
-      return row === undefined ? null : { section: row.section, item: row.item }
-    },
-    ...rest,
-  })
-}
+/** The launch glue over `ROWS`, with both forges registered. */
+const launchFor = ({ rows = ROWS, ...options } = {}) => launchWith({ rows, forges: BOTH, ...options })
 
-const NOTE = (shell) => `Fake items: use the fake CLI in ${shell}, not gh.`
+const NOTE = (shell) => fakeForgeLaunch.toolingNote({ shell })
 
 test('a fake row and bare merge request and issue URLs (as the triage_desk tool sends them) each pick their scenario', () => {
   const { renderScenarioPrompt } = launchFor()
@@ -205,12 +202,12 @@ test('the same owner/repo on both forges matches each forge\'s own checkout; a m
 })
 
 test('manual repository paths: a bare key is GitHub\'s, a prefixed key its forge\'s', () => {
-  const paths = { 'acme/app': '/gh', 'fake:acme/app': '/fake', 'Fake:acme/x': '/bad' }
+  const saved = { 'acme/app': '/gh', 'fake:acme/app': '/fake', 'Fake:acme/x': '/bad', 'github:acme/y': '/bad' }
+  const paths = normalizeLauncherConfig({ repoPaths: saved }, BOTH).repoPaths
+  assert.deepEqual(paths, { 'acme/app': '/gh', 'fake:acme/app': '/fake' }, 'forge IDs are lower case and GitHub has no prefix')
   assert.equal(lookupRepoPath(paths, 'acme/app'), '/gh')
   assert.equal(lookupRepoPath(paths, 'fake:ACME/APP'), '/fake')
-  assert.equal(lookupRepoPath(paths, 'fake:acme/x'), '', 'a forge ID is matched exactly')
-  assert.deepEqual(normalizeLauncherConfig({ repoPaths: paths }, BOTH).repoPaths, { 'acme/app': '/gh', 'fake:acme/app': '/fake' })
-  assert.deepEqual(normalizeLauncherConfig({ repoPaths: paths }).repoPaths, { 'acme/app': '/gh' }, 'an unregistered forge\'s key is dropped')
+  assert.deepEqual(normalizeLauncherConfig({ repoPaths: saved }).repoPaths, { 'acme/app': '/gh' }, 'an unregistered forge\'s key is dropped')
 })
 
 test('a row, a plain terminal and a manual override each open their own forge\'s checkout', async () => {

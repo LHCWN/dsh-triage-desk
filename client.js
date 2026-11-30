@@ -4888,11 +4888,11 @@ window.__ModuleLoader__.load({
         const repoPaths = {}
         const repoPathsEdited = JSON.stringify(form.repoPaths) !== JSON.stringify(baseline.current?.repoPaths)
         // A bare owner/repo is GitHub's. A host that advertises
-        // supportsForgeRepoKeys also takes `<forge>:<owner…>/<repo>` for
-        // another forge (it checks the forge and the slug); an older host's
-        // key check rejects `:`, so such a key is never sent to it.
+        // supportsForgeRepoKeys also takes `<forge>:<owner…>/<repo>` and
+        // checks the forge and the slug itself; an older host's key check
+        // rejects `:`, so only a bare owner/repo is sent to it.
         const repoKeyPattern = config.supportsForgeRepoKeys === true
-          ? /^(?:(?!github:)[a-z0-9][a-z0-9-]*:[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/
+          ? /^[^\s/]+(?:\/[^\s/]+)+$/
           : /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
         if (repoPathsEdited) {
           const seen = new Set()

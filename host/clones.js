@@ -100,7 +100,7 @@ export function createClones({ ctx, settings, launcherSettings, forges = FORGE_L
       return cloneCache.value
     }
     const dirs = await effectiveCloneDirs()
-    const result = await scanCloneDirs(dirs, { sshHosts: await readSshHostAliases(undefined, forges), forges })
+    const result = await scanCloneDirs(dirs, { sshHosts: await readSshHostAliases({ forges }), forges })
     result.roots = dirs
     cloneCache.at = Date.now()
     cloneCache.value = result

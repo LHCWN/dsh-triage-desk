@@ -38,6 +38,7 @@ import {
   GITHUB,
   parseForgeUrl,
   repoKey,
+  sameRepoKey,
   sanitizePastePrompt,
   scenarioTitle,
   withAgentExecutable,
@@ -239,8 +240,7 @@ export function createLaunch({
       if (items.length === 0) throw new LaunchError('bad-url', 'no pull request or issue URLs of a known forge were provided')
       const built = renderPrompt(scenario, { items, section, shell })
       const included = items.slice(0, built.trimmed?.shown ?? items.length)
-      const slug = items[0].repo.toLowerCase()
-      const repo = included.every((item) => item.repo.toLowerCase() === slug) ? items[0].repo : ''
+      const repo = included.every((item) => sameRepoKey(item.repo, items[0].repo)) ? items[0].repo : ''
       return { scenario, scope: 'section', items, repo, prompt: built.prompt, trimmed: built.trimmed, count: items.length }
     }
     if (context === null) throw new LaunchError('bad-url', 'the row has no URL of a known forge')
@@ -297,7 +297,7 @@ export function createLaunch({
     const links = urls.map((url) => (typeof url === 'string' ? lookupLink(url.trim()).link : null))
     if (!links.length || links.includes(null)) throw new LaunchError('bad-url', 'choose a pull request or issue of a known forge')
     const keys = links.map((link) => repoKey(link.forge, link.slug))
-    const repo = keys.every((key) => key.toLowerCase() === keys[0].toLowerCase()) ? keys[0] : ''
+    const repo = keys.every((key) => sameRepoKey(key, keys[0])) ? keys[0] : ''
     const title = 'Triage Desk: ' + (repo || 'Terminal')
     if (body.sshAlias !== undefined) {
       const server = await resolveSshServer(body.sshAlias)

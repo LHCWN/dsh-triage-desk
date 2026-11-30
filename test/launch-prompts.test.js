@@ -6,8 +6,8 @@
  * `test/pinned/`; a GitHub launch must keep producing exactly this text.
  */
 import { afterEach, beforeEach, mock, test } from 'node:test'
-import { createLaunch } from '../host/launch.js'
-import { BUILTIN_SCENARIOS, normalizeLauncherConfig } from '../launcher.js'
+import { BUILTIN_SCENARIOS } from '../launcher.js'
+import { launchFor } from './helpers/launch.js'
 import { assertPinned } from './helpers/pinned.js'
 
 const NOW = '2026-01-08T12:00:00.000Z'
@@ -42,20 +42,8 @@ const ROWS = [
   },
 ]
 
-function launchFor(rows, config = {}) {
-  return createLaunch({
-    launcherSettings: normalizeLauncherConfig(config),
-    platform: 'linux',
-    log: () => {},
-    findSnapshotEntry: (url, section) => {
-      const row = rows.find((entry) => entry.item.url === url && (!section || entry.section === section))
-      return row === undefined ? null : { section: row.section, item: row.item }
-    },
-  })
-}
-
 test('a GitHub row renders today\'s text for every built-in row scenario and for the picked one', () => {
-  const { renderScenarioPrompt } = launchFor(ROWS)
+  const { renderScenarioPrompt } = launchFor({ rows: ROWS })
   const rendered = {}
   for (const { item } of ROWS) {
     const picked = renderScenarioPrompt({ url: item.url })
@@ -68,15 +56,15 @@ test('a GitHub row renders today\'s text for every built-in row scenario and for
   const bare = renderScenarioPrompt({ url: 'https://github.com/acme/other/pull/5/files' })
   rendered.bare = { picked: bare.scenario.id, prompt: bare.prompt }
   // An edited prompt gets no tooling note on a GitHub row.
-  const edited = launchFor(ROWS, {
+  const edited = launchFor({ rows: ROWS, config: {
     scenarios: [{ id: 'mine', label: 'Mine', scope: 'item', sections: ['review'], prompt: 'Look at {repo}#{number}: {url}' }],
-  }).renderScenarioPrompt({ url: ROWS[0].item.url, scenario: 'mine' })
+  } }).renderScenarioPrompt({ url: ROWS[0].item.url, scenario: 'mine' })
   rendered.edited = edited.prompt
   assertPinned('github-row-prompts', rendered)
 })
 
 test('a GitHub group renders today\'s text for every built-in group scenario', () => {
-  const { renderScenarioPrompt } = launchFor(ROWS)
+  const { renderScenarioPrompt } = launchFor({ rows: ROWS })
   const urls = ROWS.map(({ item }) => item.url)
   const rendered = {}
   for (const scenario of BUILTIN_SCENARIOS.filter((entry) => entry.scope === 'section')) {

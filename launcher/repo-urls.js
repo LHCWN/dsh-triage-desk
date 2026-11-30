@@ -68,7 +68,7 @@ export function parseSshConfigHosts(text, forges = FORGE_LAUNCH) {
 }
 
 /** Reads `~/.ssh/config` aliases of `forges`; a missing or unreadable file yields none. */
-export async function readSshHostAliases(file = path.join(os.homedir(), '.ssh', 'config'), forges = FORGE_LAUNCH) {
+export async function readSshHostAliases({ file = path.join(os.homedir(), '.ssh', 'config'), forges = FORGE_LAUNCH } = {}) {
   try {
     return parseSshConfigHosts(await fs.readFile(file, 'utf8'), forges)
   } catch {

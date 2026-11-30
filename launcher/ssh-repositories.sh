@@ -1,7 +1,8 @@
 # POSIX sh, shared by Settings discovery and the interactive launcher.
 # `forge_hosts` (set by ssh.js) lists each registered forge's remote hosts,
-# one `H <forge> <any|ssh> <host>` line per host, in matching order: `any`
-# hosts match remotes of every transport, `ssh` hosts only SSH remotes.
+# one `H <forge> <any|ssh> <host> [<key prefix>]` line per host, in matching
+# order: `any` hosts match remotes of every transport, `ssh` hosts only SSH
+# remotes. The prefix goes before the slug in a repository key.
 #
 # Read literal Host aliases without executing SSH configuration, printing
 # `A <alias> <forge>` for each alias whose HostName is a forge's host.
@@ -77,10 +78,10 @@ list_forge_ssh_aliases() {
 
 # git remote get-url reads the fetch URL (including insteadOf expansion) from
 # the checkout, including a linked worktree's common config. It does no fetch.
-# Prints `<repository key>\t<folder>` once per key: a bare lower-case
-# owner/repo for GitHub, `<forge>:<owner…>/<repo>` for other forges. The
-# slug is only shaped here (segments of [a-z0-9_.-], at least two); the host
-# validates each key against the forge that owns it.
+# Prints `<repository key>\t<folder>` once per key: the forge's key prefix
+# and the lower-case slug. The slug is only shaped here (segments of
+# [a-z0-9_.-], at least two); the host validates each key against the forge
+# that owns it.
 list_remotes() {
   # Git can walk upwards past an invalid .git directory. Only a worktree
   # root can supply an identity for this exact path.
@@ -117,6 +118,7 @@ list_remotes() {
         valid = 1
         next
       }
+      $1 == "H" { prefixOf[$2] = $5 }
       $1 == "H" && ($3 == "any" || viaSsh) && !($4 in hostForge) { hostForge[$4] = $2 }
       # OpenSSH matches Host before lowercasing the resolved destination.
       # OpenSSH 10.5p1, with Host github-work and HostName github.com:
@@ -128,7 +130,7 @@ list_remotes() {
         if (hostname in hostForge) forge = hostForge[hostname]
         else if (host in aliasForge) forge = aliasForge[host]
         else exit
-        print (forge == "github" ? "" : forge ":") slug
+        print prefixOf[forge] slug
       }
     '
   done | sort -u | while IFS= read -r slug; do

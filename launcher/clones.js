@@ -8,7 +8,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { asObject, expandHome } from './common.js'
-import { FORGE_LAUNCH, repoKey } from './forges.js'
+import { FORGE_LAUNCH, repoKey, sameRepoKey } from './forges.js'
 import { remoteToRepo } from './repo-urls.js'
 
 /**
@@ -174,7 +174,7 @@ function parseGitConfigRemote(text, sshHosts, forges) {
     const repo = remoteToRepo(remote.url, sshHosts, forges)
     if (repo === null) continue
     const key = repoKey(repo.forge, repo.slug)
-    if (!keys.some((known) => known.toLowerCase() === key.toLowerCase())) keys.push(key)
+    if (!keys.some((known) => sameRepoKey(known, key))) keys.push(key)
   }
   return keys
 }
@@ -289,29 +289,25 @@ export async function scanCloneDirs(dirs, options = {}) {
 /** First clone of repository key `key`, preferring the order of the scan. */
 export function matchClone(clones, key) {
   if (!Array.isArray(clones) || typeof key !== 'string') return null
-  const wanted = key.toLowerCase()
   for (const clone of clones) {
-    if (typeof clone.repo === 'string' && clone.repo.toLowerCase() === wanted) return clone
+    if (typeof clone.repo === 'string' && sameRepoKey(clone.repo, key)) return clone
   }
   return null
 }
 
 /**
  * Manual clone path for repository key `key` (`repoKey`: a bare `owner/repo`
- * is GitHub's, `<forge>:owner/repo` another forge's). Owner and repository
- * names are case-insensitive, so `acme/App` in settings matches an item from
- * `ACME/app`; an exact-case key wins over another key that differs only by
- * case. The forge ID is matched exactly.
+ * is GitHub's, `<forge>:owner/repo` another forge's) in normalized
+ * `repoPaths`. Owner and repository names are case-insensitive, so `acme/App`
+ * in settings matches an item from `ACME/app`; an exact-case key wins over
+ * another key that differs only by case.
  */
 export function lookupRepoPath(repoPaths, key) {
   const input = asObject(repoPaths)
   if (typeof key !== 'string' || key === '') return ''
   if (typeof input[key] === 'string' && input[key] !== '') return input[key]
-  const forgeOf = (value) => (value.includes(':') ? value.slice(0, value.indexOf(':')) : '')
-  const wanted = key.toLowerCase()
   for (const saved of Object.keys(input)) {
-    if (saved.toLowerCase() !== wanted || forgeOf(saved) !== forgeOf(key)) continue
-    if (typeof input[saved] === 'string' && input[saved] !== '') return input[saved]
+    if (sameRepoKey(saved, key) && typeof input[saved] === 'string' && input[saved] !== '') return input[saved]
   }
   return ''
 }

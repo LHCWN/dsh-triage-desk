@@ -2741,7 +2741,8 @@ for (const supportsForgeRepoKeys of [false, true]) {
   const inputs = (placeholder) => harness.nodes().filter((node) => node.type === 'input' && node.props.placeholder === placeholder)
   harness.change(inputs('~/Projects/repo')[0], '/clones/app')
   const save = () => harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.children.includes('settings.save')))
-  for (const invalid of ['github:acme/app', 'Fake:acme/app', 'fake:app', ':acme/app']) {
+  // The host checks a prefixed key's forge and slug; the form only its shape.
+  for (const invalid of ['fake:app', 'fake:group/ app', 'acme/']) {
     harness.change(inputs('owner/repo')[0], invalid)
     save()
     assert.equal(harness.pending.length, 0, 'reject ' + invalid)
@@ -2753,8 +2754,12 @@ for (const supportsForgeRepoKeys of [false, true]) {
     assert.ok(harness.text().includes('settings.invalidRepoPaths:1'))
   } else {
     assert.deepEqual(harness.pending[0].body.repoPaths, { 'fake:group/sub/app': '/clones/app' })
-    harness.reply(200, { ok: true })
+    // A forge the host does not know: its answer is shown, and the form stays dirty.
+    const message = 'invalid repository key "fake:group/sub/app"'
+    harness.reply(400, { ok: false, error: { code: 'invalid-config', message } })
     await harness.flush()
+    assert.ok(harness.text().includes('settings.error: ' + message))
+    assert.equal(inputs('owner/repo')[0].props.value, 'fake:group/sub/app', 'the typed key is kept for correction')
   }
   harness.dispose()
 }
@@ -2808,6 +2813,17 @@ for (const supportsForgeRepoKeys of [false, true]) {
     'the limits notice keeps the same login on two forges apart')
   harness.host.snapshot = twoForges()
   await harness.store.load(false)
+  await harness.flush()
+
+  // A group spanning forges is one request: the host renders one prompt with a
+  // heading per forge. A row sends its own URL; the host knows its forge.
+  harness.click(harness.nodes().find((node) => node.type === 'button' && node.props['aria-label'] === 'launch.sectionTitle'))
+  harness.click(menuAction(harness, 'launch.prepare'))
+  await harness.flush()
+  assert.deepEqual(harness.launches.at(-1).body.urls,
+    ['https://github.com/acme/app/pull/1', 'https://forge.example/group/sub/app/pulls/3'], 'a mixed group sends both forges\' rows')
+  assert.equal(harness.launches.at(-1).body.section, 'review')
+  harness.store.set({ openMenu: null })
   await harness.flush()
 
   let view = inboxView(harness)

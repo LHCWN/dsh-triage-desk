@@ -17,7 +17,8 @@ export const GITHUB = 'github'
  */
 export const FORGE_LAUNCH = Object.freeze([githubLaunch])
 
-const FORGE_ID = /^[a-z0-9][a-z0-9-]*$/
+/** A forge ID as keys and the remote scan spell it: lower case, so keys compare case-insensitively. */
+export const FORGE_ID = /^[a-z0-9][a-z0-9-]*$/
 
 /** The registered launch module of forge `id`, or null. */
 export function forgeLaunch(id, forges = FORGE_LAUNCH) {
@@ -32,8 +33,8 @@ export function forgeLaunch(id, forges = FORGE_LAUNCH) {
  * @returns {import('../forges/contract.js').ForgeLink | null}
  */
 export function parseForgeUrl(url, forges = FORGE_LAUNCH, forge = undefined) {
-  const candidates = forge === undefined ? forges : [forgeLaunch(forge, forges)].filter(Boolean)
-  for (const candidate of candidates) {
+  if (forge !== undefined) return forgeLaunch(forge, forges)?.parseUrl(url) ?? null
+  for (const candidate of forges) {
     const link = candidate.parseUrl(url)
     if (link !== null) return link
   }
@@ -43,6 +44,15 @@ export function parseForgeUrl(url, forges = FORGE_LAUNCH, forge = undefined) {
 /** The repository key of `slug` on `forge`: a bare slug for GitHub, else `<forge>:<slug>`. */
 export function repoKey(forge, slug) {
   return forge === GITHUB ? slug : forge + ':' + slug
+}
+
+/**
+ * Whether two repository keys name the same repository: owner and name are
+ * case-insensitive, and forge IDs are lower case (`FORGE_ID`), so the whole
+ * key compares case-insensitively.
+ */
+export function sameRepoKey(a, b) {
+  return a.toLowerCase() === b.toLowerCase()
 }
 
 /**

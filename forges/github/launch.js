@@ -7,7 +7,8 @@
 
 import { parseSlug } from './slug.js'
 
-const WEB_HOSTS = new Set(['github.com', 'www.github.com'])
+// GitHub's web hosts, which its HTTPS clone remotes name too.
+const HOSTS = Object.freeze(['github.com', 'www.github.com'])
 const ROUTE_KINDS = { pull: 'pull', issues: 'issue' }
 
 /**
@@ -24,7 +25,7 @@ export function parseGithubUrl(value) {
     return null
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
-  if (!WEB_HOSTS.has(url.hostname)) return null
+  if (!HOSTS.includes(url.hostname)) return null
   const segments = url.pathname.split('/').filter((segment) => segment.length > 0)
   if (segments.length < 2) return null
   let repo
@@ -47,7 +48,7 @@ export const githubLaunch = Object.freeze({
   parseUrl: parseGithubUrl,
   parseSlug,
   remoteHosts: Object.freeze({
-    any: Object.freeze(['github.com', 'www.github.com']),
+    any: HOSTS,
     // GitHub's SSH over port 443: https://docs.github.com/en/authentication/troubleshooting-ssh/using-ssh-over-the-https-port
     ssh: Object.freeze(['ssh.github.com']),
   }),

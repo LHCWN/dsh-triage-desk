@@ -30,9 +30,13 @@ function itemLink(item, forges) {
 }
 
 export function promptVars(item, forges = FORGE_LAUNCH) {
+  const parsed = itemLink(item, forges)
+  return parsed === null ? null : linkVars(item, parsed)
+}
+
+/** The item tokens of `item`, whose link its forge parsed as `parsed`. */
+function linkVars(item, parsed) {
   const input = asObject(item)
-  const parsed = itemLink(input, forges)
-  if (parsed === null) return null
   let canonical = input.url.trim()
   try {
     canonical = new URL(canonical).href
@@ -63,8 +67,17 @@ function canonicalUrl(value) {
   }
 }
 
-function isPromptItem(item, forges) {
-  return itemLink(item, forges) !== null
+/**
+ * `{ item, link, bullet }` for each item with a link of a known forge, in
+ * order: each URL is parsed once per render, whatever the trimming tries.
+ */
+function linkedItems(items, forges) {
+  const entries = []
+  for (const item of items) {
+    const link = itemLink(item, forges)
+    if (link !== null) entries.push({ item, link, bullet: itemBullet(item, link) })
+  }
+  return entries
 }
 
 function todayStamp() {
@@ -85,13 +98,11 @@ function sectionLabels(items) {
   return labels
 }
 
-/** One markdown bullet for an item, or null when it has no link of a known forge. */
-function itemBullet(item, forges) {
+/** One markdown bullet for an item whose link its forge parsed as `parsed`, or null without a usable URL. */
+function itemBullet(item, parsed) {
   const input = asObject(item)
   const url = canonicalUrl(input.url)
   if (url === null) return null
-  const parsed = itemLink({ ...input, url }, forges)
-  if (parsed === null) return null
   const repo = parsed.slug
   const title = sanitizePromptValue(input.title) || repo
   const number = sanitizePromptValue(input.number === undefined || input.number === null ? '' : input.number)
@@ -118,27 +129,22 @@ function itemsHeader(items, shown, total) {
   return `Items: ${count} · sections: ${sections} · date: ${todayStamp()}`
 }
 
-/** The forges of `items` in the order they first appear. */
-function itemForges(items, forges) {
-  return [...new Set(items.map((item) => itemLink(item, forges).forge))]
-}
-
 /**
- * The header and the bullets of the first `limit` items. `groups`, for items
- * spanning forges, lists each forge with its tooling note: its shown bullets
- * then follow a heading with its label, and its note.
+ * The header and the bullets of the first `limit` entries (`linkedItems`).
+ * `groups`, for entries spanning forges, lists each forge with its tooling
+ * note: its shown bullets then follow a heading with its label, and its note.
  */
-function itemsBlock(items, limit, forges, groups = null) {
-  const total = items.length
+function itemsBlock(entries, limit, groups = null) {
+  const total = entries.length
   const shown = Math.max(0, Math.min(Number.isInteger(limit) ? limit : total, total))
-  const lines = [itemsHeader(items, shown, total)]
-  const bullets = (list) => list.map((item) => itemBullet(item, forges)).filter((bullet) => bullet !== null)
-  const included = items.slice(0, shown)
+  const lines = [itemsHeader(entries.map((entry) => entry.item), shown, total)]
+  const bullets = (list) => list.map((entry) => entry.bullet).filter((bullet) => bullet !== null)
+  const included = entries.slice(0, shown)
   if (groups === null) {
     if (shown > 0) lines.push('', ...bullets(included))
   } else {
     for (const { forge, note } of groups) {
-      const own = included.filter((item) => itemLink(item, forges).forge === forge.id)
+      const own = included.filter((entry) => entry.link.forge === forge.id)
       if (own.length === 0) continue
       lines.push('', '### ' + forge.label, '')
       if (note !== '') lines.push(note, '')
@@ -154,9 +160,7 @@ function itemsBlock(items, limit, forges, groups = null) {
  * known forge are skipped.
  */
 export function buildItemsBlock(items, forges = FORGE_LAUNCH) {
-  const source = Array.isArray(items) ? items : []
-  const usable = source.filter((item) => isPromptItem(item, forges))
-  const block = itemsBlock(usable, usable.length, forges)
+  const block = itemsBlock(linkedItems(Array.isArray(items) ? items : [], forges))
   return { text: block.text, shown: block.shown, total: block.total }
 }
 
@@ -224,11 +228,14 @@ export function buildScenarioPrompt(scenario, context) {
   if (scenario.scope === 'item') {
     const item = input.item
     if (item === null || item === undefined) throw new Error('an item scenario needs an item')
-    const vars = promptVars(item, forges)
+    const entries = linkedItems([item], forges)
+    if (entries.length === 0) throw new Error('the item has no link of a known forge')
+    const { link } = entries[0]
+    const vars = linkVars(item, link)
     if (vars === null) throw new Error('the item has no link of a known forge')
-    const forge = forgeLaunch(itemLink(item, forges).forge, forges)
+    const forge = forgeLaunch(link.forge, forges)
     const { text: template, owner } = scenarioTemplate(scenario, forge, target)
-    const block = buildItemsBlock([item], forges).text
+    const block = itemsBlock(entries, 1).text
     const rendered = renderScenarioTemplate(template, { ...vars, links: block, count: '1', date: todayStamp() })
     let text = rendered.trim()
     if (text === '') text = block
@@ -237,9 +244,10 @@ export function buildScenarioPrompt(scenario, context) {
   }
 
   if (!Array.isArray(input.items)) throw new Error('a section scenario needs an item list')
-  const items = input.items.filter((item) => isPromptItem(item, forges))
-  const total = items.length
-  const spanned = itemForges(items, forges).map((id) => forgeLaunch(id, forges))
+  const entries = linkedItems(input.items, forges)
+  const items = entries.map((entry) => entry.item)
+  const total = entries.length
+  const spanned = [...new Set(entries.map((entry) => entry.link.forge))].map((id) => forgeLaunch(id, forges))
   const single = spanned.length === 1 ? spanned[0] : null
   const { text: template, owner } = scenarioTemplate(scenario, single, target)
   const note = single === null ? '' : toolingNote(single, owner, target)
@@ -250,7 +258,7 @@ export function buildScenarioPrompt(scenario, context) {
     date: todayStamp(),
   }
   const render = (shown) => {
-    const block = itemsBlock(items, shown, forges, groups)
+    const block = itemsBlock(entries, shown, groups)
     let text = renderScenarioTemplate(template, { ...vars, count: String(shown), links: block.text }).trim()
     if (!hasLinks) text = text === '' ? block.text : text + '\n\n' + block.text
     text = withNote(text, note)
