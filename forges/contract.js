@@ -89,16 +89,20 @@ export class ForgeError extends Error {
  * Time, passed in like the transport. An adapter reads the time only through
  * `now` (milliseconds since the epoch) and waits only through `sleep`. It may
  * bound a request with `AbortSignal.timeout`, which neither reads the time nor
- * changes a result unless the forge is too slow.
+ * changes a result unless the forge is too slow. `timeout(ms)` is a signal
+ * that aborts `ms` from now; the host bounds each forge read with it, so a
+ * test clock can fire a deadline without waiting.
  * @typedef {object} Clock
  * @property {() => number} now
  * @property {(ms: number) => Promise<void>} sleep
+ * @property {(ms: number) => AbortSignal} timeout
  */
 
 /** The machine's clock, for the host. */
 export const systemClock = Object.freeze({
   now: () => Date.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  timeout: (ms) => AbortSignal.timeout(ms),
 })
 
 /**
@@ -147,6 +151,10 @@ export const systemClock = Object.freeze({
  * @typedef {object} ForgeAdapter
  * @property {ForgeId} id
  * @property {string} kind  the adapter type, such as `github`
+ * @property {string} [label]  the forge's name in messages and source chips; the `id` when absent
+ * @property {() => string | null} credential  a fingerprint of the credential the next read
+ *   uses, or null when the forge is not connected (it is skipped). Never the secret itself:
+ *   it only tells the host whether cached rows belong to the current account.
  * @property {string} [errorPrefix]  put before `ForgeError.reason` in a failed snapshot's
  *   `error.code`; the `id` when absent (GitHub's is `gh`)
  * @property {Capabilities} capabilities

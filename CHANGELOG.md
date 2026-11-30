@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Saving the PR rules (green checks, bot reviews) sorts the last GitHub read again instead of reading GitHub, so it spends no quota. Saving sources, `gh` settings, or a refresh interval that changes the cache time (the interval, at least 10 minutes) still reads GitHub again.
+- When GitHub reports a rate limit, the panel and the `triage_desk` tool keep showing the previous inbox and don't ask GitHub again until the limit resets. **Refresh** still tries at once.
+
 ### Fixed
 
 - Review prompts check the head commit again right before posting, review newer commits first, and post against the head they reviewed. A force-push during a review no longer leaves the review on an outdated commit, which made the PR come back as *new commits since your review*.

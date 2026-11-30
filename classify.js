@@ -214,7 +214,21 @@ const ROLE_REQUEST = {
  * @returns {Record<string, object[]>}
  */
 export function classify(facts, settings, now) {
-  const me = new Set([...settings.me].filter(Boolean))
+  return classifyForges([{ facts, me: settings.me }], settings, now)
+}
+
+/**
+ * The inbox sections for the facts of several forges, sorted together. Each
+ * entry is `{ forge, facts, me }`: the forge's ID, its facts and its viewer's
+ * logins, so the same login on two forges is two people. With `forge` set,
+ * its rows and their `source` carry `forge`. Item IDs come from the adapters
+ * and are unique across forges (`forges/contract.js`).
+ * @param {{ forge?: string, facts: Facts, me: Iterable<string> }[]} forges
+ * @param {{ includeBotReviews: boolean, requireGreenChecks: boolean }} settings
+ * @param {number} now  Milliseconds since the epoch.
+ * @returns {Record<string, object[]>}
+ */
+export function classifyForges(forges, settings, now) {
   const sections = Object.fromEntries(SECTION_IDS.map((id) => [id, []]))
   const reviewIds = new Set()
   const respondIds = new Set()
@@ -233,11 +247,24 @@ export function classify(facts, settings, now) {
     sections.issues.push(item)
   }
 
-  for (const { source, pulls, branches, mentions, assignedIssues, newIssues } of facts.sources) {
+  for (const { forge, facts, me } of forges) {
+    const logins = new Set([...me].filter(Boolean))
+    for (const sourceFacts of facts.sources) classifySource(sourceFacts, forge, logins)
+  }
+
+  sortSections(sections, approvedRows)
+  for (const rows of Object.values(sections)) {
+    for (const row of rows) if (row.source.forge !== undefined) row.forge = row.source.forge
+  }
+  return sections
+
+  /** One source's facts; `me` is its forge's viewer logins. */
+  function classifySource({ source, pulls, branches, mentions, assignedIssues, newIssues }, forge, me) {
     const sourceRef = { kind: source.kind, login: source.login, label: source.label }
-    for (const pull of pulls) classifyPull(pull, sourceRef)
-    for (const branch of branches) classifyBranch(branch, sourceRef)
-    for (const mention of mentions) classifyMention(mention, sourceRef)
+    if (forge !== undefined) sourceRef.forge = forge
+    for (const pull of pulls) classifyPull(pull, sourceRef, me)
+    for (const branch of branches) classifyBranch(branch, sourceRef, me)
+    for (const mention of mentions) classifyMention(mention, sourceRef, me)
     for (const issue of assignedIssues) {
       // An assigned issue needs the assignee's action, so it belongs with
       // "Needs your action"; the Issues section is only for unassigned work.
@@ -257,10 +284,7 @@ export function classify(facts, settings, now) {
     }
   }
 
-  sortSections(sections, approvedRows)
-  return sections
-
-  function classifyPull(pull, sourceRef) {
+  function classifyPull(pull, sourceRef, me) {
     const { author, reviews, comments } = pull
     const isBot = (person) => Boolean(person && person.isBot === true)
     const isMineAuthor = (reviewAuthor) =>
@@ -468,7 +492,7 @@ export function classify(facts, settings, now) {
     }
   }
 
-  function classifyBranch(branch, sourceRef) {
+  function classifyBranch(branch, sourceRef, me) {
     if (branch.checks.state !== 'failure') return
     const maintains = branch.viewerMaintains === true
     // A branch the viewer pushed recently counts on any repository; a default
@@ -499,7 +523,7 @@ export function classify(facts, settings, now) {
     })
   }
 
-  function classifyMention(mention, sourceRef) {
+  function classifyMention(mention, sourceRef, me) {
     const { author, comments } = mention
     const mine = comments.filter((comment) => comment.author && me.has(comment.author.login))
     const others = comments.filter((comment) => comment.author && !me.has(comment.author.login))

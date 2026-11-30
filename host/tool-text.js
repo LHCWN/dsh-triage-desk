@@ -29,7 +29,14 @@ export function formatToolText(snapshot, wanted, now = Date.now()) {
   const lines = []
   const counts = snapshot.counts || {}
   const sources = Array.isArray(snapshot.sources) ? snapshot.sources : []
-  const sourceLabel = (source) => (source.kind === 'user' ? 'personal' : source.login)
+  // Sources of two or more forges name their forge (`meta.forges[id].label`).
+  const forgeOf = (source) => source.forge || 'github'
+  const multiForge = new Set(sources.map(forgeOf)).size > 1
+  const forgeLabels = snapshot.meta?.forges || {}
+  const sourceLabel = (source) => {
+    const label = source.kind === 'user' ? 'personal' : source.login
+    return multiForge ? `${forgeLabels[forgeOf(source)]?.label || forgeOf(source)} ${label}` : label
+  }
   const header = sources.length > 0 ? sources.map(sourceLabel).join(' + ') : 'no sources'
   const age = snapshotAge(snapshot.generatedAt, now)
   lines.push(`Triage Desk — ${header} — ${counts.total || 0} item(s) at ${snapshot.generatedAt}${age ? ` (${age})` : ''}`)

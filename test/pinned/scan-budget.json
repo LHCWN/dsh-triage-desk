@@ -1,7 +1,6 @@
 {
   "snapshot": {
     "ok": true,
-    "status": "partial",
     "generatedAt": "2026-01-08T12:00:00.000Z",
     "sources": [
       {
@@ -9,7 +8,8 @@
         "login": "me",
         "label": "me",
         "repos": 0,
-        "large": false
+        "large": false,
+        "forge": "github"
       }
     ],
     "orgs": [
@@ -50,7 +50,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 211,
@@ -66,9 +67,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-211",
             "checks": {
               "state": "none",
@@ -87,7 +88,8 @@
             "optional": false,
             "waitingOn": [
               "you"
-            ]
+            ],
+            "forge": "github"
           }
         ]
       },
@@ -119,7 +121,8 @@
     "warnings": [
       {
         "code": "scan-budget",
-        "message": "Scan stopped to protect API quota (90 points remaining); some sources, searches or repositories were not scanned."
+        "message": "Scan stopped to protect API quota (90 points remaining); some sources, searches or repositories were not scanned.",
+        "forge": "github"
       }
     ],
     "meta": {
@@ -139,8 +142,28 @@
         "cost": 21,
         "remaining": 90,
         "resetAt": "2026-01-01T11:00:00Z"
+      },
+      "forges": {
+        "github": {
+          "label": "GitHub",
+          "outcome": "incomplete",
+          "user": {
+            "login": "me",
+            "name": "Me",
+            "avatarUrl": null
+          },
+          "readAt": "2026-01-08T12:00:00.000Z",
+          "ttlMs": 2400000,
+          "rateLimit": {
+            "cost": 21,
+            "remaining": 90,
+            "resetAt": "2026-01-01T11:00:00Z"
+          },
+          "error": null
+        }
       }
-    }
+    },
+    "status": "partial"
   },
   "sourceKeys": {
     "user:me": {

@@ -1,7 +1,6 @@
 {
   "snapshot": {
     "ok": true,
-    "status": "partial",
     "generatedAt": "2026-01-08T12:00:00.000Z",
     "sources": [
       {
@@ -9,28 +8,32 @@
         "login": "me",
         "label": "me",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "acme",
         "label": "acme",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "globex",
         "label": "globex",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "initech",
         "label": "initech",
         "repos": 0,
-        "large": false
+        "large": false,
+        "forge": "github"
       }
     ],
     "orgs": [
@@ -72,7 +75,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 7,
@@ -88,9 +92,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-7",
             "checks": {
               "state": "none",
@@ -109,7 +113,8 @@
             "optional": false,
             "waitingOn": [
               "you"
-            ]
+            ],
+            "forge": "github"
           },
           {
             "id": "globex/app#81",
@@ -117,7 +122,8 @@
             "source": {
               "kind": "org",
               "login": "globex",
-              "label": "globex"
+              "label": "globex",
+              "forge": "github"
             },
             "repo": "globex/app",
             "number": 81,
@@ -133,9 +139,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-81",
             "checks": {
               "state": "none",
@@ -154,7 +160,8 @@
             "optional": false,
             "waitingOn": [
               "you"
-            ]
+            ],
+            "forge": "github"
           }
         ]
       },
@@ -179,7 +186,8 @@
             "source": {
               "kind": "org",
               "login": "acme",
-              "label": "acme"
+              "label": "acme",
+              "forge": "github"
             },
             "section": "respond",
             "repo": "acme/app",
@@ -201,7 +209,8 @@
             ],
             "reason": "assigned-to-you",
             "reasonDetail": "assigned to you",
-            "lastActivity": null
+            "lastActivity": null,
+            "forge": "github"
           },
           {
             "id": "globex/app#230",
@@ -209,7 +218,8 @@
             "source": {
               "kind": "org",
               "login": "globex",
-              "label": "globex"
+              "label": "globex",
+              "forge": "github"
             },
             "section": "respond",
             "repo": "globex/app",
@@ -231,7 +241,8 @@
             ],
             "reason": "assigned-to-you",
             "reasonDetail": "assigned to you",
-            "lastActivity": null
+            "lastActivity": null,
+            "forge": "github"
           },
           {
             "id": "initech/app#230",
@@ -239,7 +250,8 @@
             "source": {
               "kind": "org",
               "login": "initech",
-              "label": "initech"
+              "label": "initech",
+              "forge": "github"
             },
             "section": "respond",
             "repo": "initech/app",
@@ -261,7 +273,8 @@
             ],
             "reason": "assigned-to-you",
             "reasonDetail": "assigned to you",
-            "lastActivity": null
+            "lastActivity": null,
+            "forge": "github"
           }
         ]
       },
@@ -277,27 +290,33 @@
     "warnings": [
       {
         "code": "graphql-viewer",
-        "message": "Organization memberships are hidden"
+        "message": "Organization memberships are hidden",
+        "forge": "github"
       },
       {
         "code": "search-unavailable",
-        "message": "me: issue search failed: {\"data\":null,\"errors\":[{\"message\":\"Something went wrong while executing your query.\"}]}"
+        "message": "me: issue search failed: {\"data\":null,\"errors\":[{\"message\":\"Something went wrong while executing your query.\"}]}",
+        "forge": "github"
       },
       {
         "code": "source-unavailable",
-        "message": "org:acme: pull request search failed: gh: Could not resolve to an Organization"
+        "message": "org:acme: pull request search failed: gh: Could not resolve to an Organization",
+        "forge": "github"
       },
       {
         "code": "graphql-search",
-        "message": "org:globex: Resource not accessible by integration"
+        "message": "org:globex: Resource not accessible by integration",
+        "forge": "github"
       },
       {
         "code": "graphql-source",
-        "message": "org:initech: Could not resolve to a RepositoryOwner"
+        "message": "org:initech: Could not resolve to a RepositoryOwner",
+        "forge": "github"
       },
       {
         "code": "source-empty",
-        "message": "org:initech: no repositories were returned"
+        "message": "org:initech: no repositories were returned",
+        "forge": "github"
       }
     ],
     "meta": {
@@ -362,8 +381,28 @@
         "cost": 11,
         "remaining": 4000,
         "resetAt": "2026-01-01T11:00:00Z"
+      },
+      "forges": {
+        "github": {
+          "label": "GitHub",
+          "outcome": "incomplete",
+          "user": {
+            "login": "me",
+            "name": "Me",
+            "avatarUrl": null
+          },
+          "readAt": "2026-01-08T12:00:00.000Z",
+          "ttlMs": 1200000,
+          "rateLimit": {
+            "cost": 11,
+            "remaining": 4000,
+            "resetAt": "2026-01-01T11:00:00Z"
+          },
+          "error": null
+        }
       }
-    }
+    },
+    "status": "partial"
   },
   "sourceKeys": {
     "user:me": {

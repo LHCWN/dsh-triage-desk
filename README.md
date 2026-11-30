@@ -243,7 +243,11 @@ Details: [terminal launcher reference](docs/REFERENCE.md#terminal-launcher).
 
 The gear in the panel header opens Settings. A save usually applies to the
 running plugin without restarting it, so the `triage_desk` tool stays
-available while you save. The most used fields:
+available while you save. Saving the PR rules (`requireGreenChecks`,
+`includeBotReviews`) sorts the last GitHub read again without a new request;
+saving sources, `gh` settings, or a refresh interval that changes the cache
+time (the interval, at least 10 minutes) reads GitHub again. The most used
+fields:
 
 | Field | Default | Meaning |
 |---|---|---|

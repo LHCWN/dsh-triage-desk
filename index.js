@@ -19,7 +19,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { SECTION_IDS } from './classify.js'
 import { systemClock } from './forges/contract.js'
-import { createGithubAdapter } from './forges/github/index.js'
+import { githubForge } from './forges/github/index.js'
 import { normalizeSettings, REFRESH_SECONDS } from './settings.js'
 import {
   DEFAULT_CLONE_DIRS,
@@ -88,8 +88,10 @@ export function apply(ctx, config = {}) {
   /* ------------------------------------------------------------------ wiring */
 
   /**
-   * The GitHub part over `settings`: processes, gh discovery, the GitHub
-   * adapter and the snapshot store. `previous` is the part it replaces, whose
+   * The part over `settings`: processes, gh discovery and the snapshot store
+   * over the forges. `previous` is the part it replaces: a forge whose inputs
+   * are unchanged keeps its adapter and cached read there (a save that only
+   * changes the shared rules re-classifies without a request), and its
    * snapshot stays the stale fallback until the new store has built one.
    */
   const wireGithub = (settings, previous) => {
@@ -98,8 +100,8 @@ export function apply(ctx, config = {}) {
     // The service is looked up per call, so a call from a disposed context
     // fails like one (a transient snapshot) instead of using a stale service.
     const transport = { spawn: (spec) => ctx.subprocess.spawn(spec) }
-    const adapter = createGithubAdapter({ settings, transport, clock: systemClock, prepare: gh.resolveGh })
-    const snapshots = createSnapshotStore({ adapter, settings, log: safeLog, previous })
+    const github = githubForge({ settings, transport, clock: systemClock, prepare: gh.resolveGh })
+    const snapshots = createSnapshotStore({ forges: [github], settings, log: safeLog, previous })
     return { settings, ...processes, ...gh, ...snapshots }
   }
 

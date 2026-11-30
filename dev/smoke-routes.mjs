@@ -1115,7 +1115,7 @@ await recordAsync('a settings save keeps triage_desk registered and applies the 
   assert.equal(host.stats.restarts, 0)
 })
 
-await recordAsync('a launcher-only save keeps the cached snapshot; a GitHub settings change rebuilds it', async () => {
+await recordAsync('a launcher-only or rules-only save keeps GitHub\'s cached read; a GitHub settings change reads GitHub again', async () => {
   const host = startFiber({ agents: [claude, codex], defaultAgent: 'claude' })
   const report = () => host.tools.get('triage_desk').execute({})
   assert.equal((await report()).status, 'partial', 'the fake GitHub answers with a cacheable snapshot')
@@ -1127,10 +1127,16 @@ await recordAsync('a launcher-only save keeps the cached snapshot; a GitHub sett
   await report()
   assert.equal(host.stats.githubCalls, built, 'no GitHub call after a save that keeps the GitHub settings')
 
-  const github = await host.call('POST', { includeBotReviews: true })
+  const rules = await host.call('POST', { includeBotReviews: true, requireGreenChecks: false })
+  assert.equal(rules.status, 200, JSON.stringify(rules.body))
+  assert.equal((await host.call('GET')).body.config.includeBotReviews, true)
+  await report()
+  assert.equal(host.stats.githubCalls, built, 'the shared rules re-classify the cached read without a GitHub call')
+
+  const github = await host.call('POST', { orgs: ['acme'] })
   assert.equal(github.status, 200, JSON.stringify(github.body))
   await report()
-  assert.ok(host.stats.githubCalls > built, 'a GitHub settings change builds a new snapshot')
+  assert.ok(host.stats.githubCalls > built, 'a GitHub settings change reads GitHub again')
   assert.equal(host.stats.restarts, 0)
 })
 

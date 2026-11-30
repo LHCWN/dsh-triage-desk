@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict'
 import { systemClock } from '../../forges/contract.js'
 import { createGithubAdapter } from '../../forges/github/index.js'
-import { buildSnapshot } from '../../snapshot.js'
+import { composeSnapshot, readOutcome } from '../../snapshot.js'
 
 export const ME = 'me'
 export const rateLimit = { cost: 1, remaining: 4000, resetAt: '2026-01-01T11:00:00Z' }
@@ -226,12 +226,17 @@ export function fakeCtx(answers = {}) {
 }
 
 /**
- * A snapshot of the GitHub adapter reading `ctx`'s fake `gh`, on the system
- * clock (which a test may pin). `profiles` is the adapter's per-source memory.
+ * The snapshot of one read of the GitHub adapter reading `ctx`'s fake `gh`,
+ * on the system clock (which a test may pin), composed by the shared layer.
+ * A `ForgeError` from the read propagates. `profiles` is the adapter's
+ * per-source memory.
  */
-export function githubSnapshot(ctx, settings, { profiles, signal } = {}) {
+export async function githubSnapshot(ctx, settings, { profiles, signal } = {}) {
   const adapter = createGithubAdapter({ settings, transport: ctx.subprocess, clock: systemClock, profiles })
-  return buildSnapshot(adapter, settings, { signal, clock: systemClock })
+  const startedAt = systemClock.now()
+  const result = await adapter.fetch({ signal })
+  const now = systemClock.now()
+  return composeSnapshot([{ adapter, outcome: readOutcome(result), result, at: now, error: null }], settings, { now, startedAt })
 }
 
 // GitHub ends a GraphQL request after about 10 s of server time and answers

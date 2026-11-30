@@ -257,6 +257,7 @@ window.__ModuleLoader__.load({
       'settings.personal': 'Personal repositories',
       'settings.personalHint': 'Show your personal repositories as a separate source.',
       'source.personal': 'personal',
+      'source.onForge': '{forge} · {source}',
       'filter.allSources': 'All sources',
       'settings.loading': 'Reading settings…',
       'launch.title': 'Open task',
@@ -635,6 +636,7 @@ window.__ModuleLoader__.load({
       'settings.personal': '个人仓库',
       'settings.personalHint': '将个人仓库作为单独来源显示。',
       'source.personal': '个人',
+      'source.onForge': '{forge} · {source}',
       'filter.allSources': '所有来源',
       'settings.loading': '正在读取设置…',
       'launch.title': '打开任务',
@@ -1675,10 +1677,13 @@ window.__ModuleLoader__.load({
       return activeSnooze(snoozed, item, now) !== null
     }
 
+    /** A stored entry, or null; `forge` is kept when present (entries without one are GitHub's). */
     function snoozeEntry(value) {
       if (value === null || typeof value !== 'object' || typeof value.fingerprint !== 'string' || value.fingerprint === '') return null
       const until = typeof value.until === 'string' && Number.isFinite(Date.parse(value.until)) ? value.until : null
-      return { fingerprint: value.fingerprint, until, at: typeof value.at === 'string' ? value.at : '' }
+      const entry = { fingerprint: value.fingerprint, until, at: typeof value.at === 'string' ? value.at : '' }
+      if (typeof value.forge === 'string' && value.forge !== '') entry.forge = value.forge
+      return entry
     }
 
     /**
@@ -1712,9 +1717,12 @@ window.__ModuleLoader__.load({
 
     /**
      * Drops snoozes that ended: expired ones at any time, changed items in any
-     * snapshot, and items missing from a complete (`ok`) snapshot only, since a
-     * partial or stale one can miss items that still exist. `payload` may be
-     * null (expiry only). Returns `snoozed` itself when nothing changed.
+     * snapshot, and missing items only when their forge's scan is complete
+     * (`meta.forges[forge].outcome`; an entry without `forge` is GitHub's),
+     * since a skipped, incomplete or failed forge can miss items that still
+     * exist. An older host without `meta.forges` prunes missing items only
+     * after an `ok` snapshot. `payload` may be null (expiry only). Returns
+     * `snoozed` itself when nothing changed.
      */
     function pruneSnoozed(snoozed, payload, now) {
       const current = new Map()
@@ -1724,14 +1732,19 @@ window.__ModuleLoader__.load({
           if (item !== null && item !== undefined) current.set(String(item.id), snoozeFingerprint(item))
         }
       }
-      const complete = payload !== null && payload !== undefined && payload.status === 'ok'
+      const forges = payload?.meta?.forges
+      // An older host without per-forge outcomes: only an `ok` snapshot is complete.
+      const allComplete = payload?.status === 'ok'
+      const complete = forges !== null && typeof forges === 'object'
+        ? (entry) => forges[forgeOf(entry)]?.outcome === 'complete'
+        : () => allComplete
       const next = {}
       let changed = false
       for (const id of Object.keys(snoozed)) {
         const entry = snoozed[id]
         const fingerprint = current.get(id)
         const ended =
-          snoozeExpired(entry, now) || (fingerprint !== undefined && fingerprint !== entry.fingerprint) || (complete && fingerprint === undefined)
+          snoozeExpired(entry, now) || (fingerprint !== undefined && fingerprint !== entry.fingerprint) || (fingerprint === undefined && complete(entry))
         if (ended) changed = true
         else next[id] = entry
       }
@@ -1802,9 +1815,36 @@ window.__ModuleLoader__.load({
       return t('snooze.on', { day, time })
     }
 
-    function itemMatchesSource(item, sourceKey) {
-      if (sourceKey === 'all') return true
-      return Boolean(item.source) && item.source.kind + ':' + item.source.login === sourceKey
+    /** The forge of a row, source or snooze entry; one without `forge` (older data) is GitHub's. */
+    function forgeOf(value) {
+      return value.forge || 'github'
+    }
+
+    /** `<forge>:<kind>:<login>`: the same login on two forges is two sources. */
+    function sourceKey(source) {
+      return forgeOf(source) + ':' + source.kind + ':' + source.login
+    }
+
+    /**
+     * `name` (a source's login or label) as chips, row tags and notices show
+     * it: prefixed with its forge's label (`meta.forges[id].label`) when the
+     * snapshot's `sources` span two or more forges.
+     */
+    function sourceName(t, sources, forges, forge, name) {
+      if (new Set((sources || []).map(forgeOf)).size < 2) return name
+      const known = forges && forges[forge]
+      return t('source.onForge', { forge: (known && known.label) || forge, source: name })
+    }
+
+    /** A source summary's name: `personal` for the viewer's own account. */
+    function sourceLabelOf(t, data, source) {
+      const name = source.kind === 'user' ? t('source.personal') : source.login
+      return sourceName(t, data && data.sources, data && data.meta && data.meta.forges, forgeOf(source), name)
+    }
+
+    function itemMatchesSource(item, key) {
+      if (key === 'all') return true
+      return Boolean(item.source) && sourceKey(item.source) === key
     }
 
     function itemMatchesQuery(item, query) {
@@ -2758,7 +2798,7 @@ window.__ModuleLoader__.load({
         const changes = {}
         for (const item of items) {
           const fingerprint = snoozeFingerprint(item)
-          if (fingerprint !== '') changes[String(item.id)] = { fingerprint, until: end, at }
+          if (fingerprint !== '') changes[String(item.id)] = { fingerprint, until: end, at, forge: forgeOf(item) }
         }
         return setSnoozes(changes)
       }
@@ -3409,7 +3449,7 @@ window.__ModuleLoader__.load({
     }
 
     function Row({
-      item, tone, t, store, section, showSource, config, copied, menuOpen, snoozeMenuOpen, now, snoozed,
+      item, tone, t, store, section, sourceNames, config, copied, menuOpen, snoozeMenuOpen, now, snoozed,
       selected, selectMode, onSelect,
     }) {
       const stateKey = rowStateKey(section, item)
@@ -3422,8 +3462,8 @@ window.__ModuleLoader__.load({
       const rowTitle = item.kind === 'branch' ? t('branch.title', { ref: item.ref }) : item.title
       const glyph = item.kind === 'issue' ? 'issue' : item.kind === 'branch' ? 'branch' : 'pull'
       const meta = []
-      if (showSource && item.source) {
-        const sourceLabel = item.source.kind === 'user' ? t('source.personal') : item.source.login
+      if (sourceNames !== null && item.source) {
+        const sourceLabel = sourceNames[sourceKey(item.source)] || (item.source.kind === 'user' ? t('source.personal') : item.source.login)
         meta.push(h('span', { key: 'source', className: 'adx-meta-source' }, sourceLabel))
       }
       meta.push(h('span', { key: 'repo', className: 'adx-meta-repo' }, repo))
@@ -3775,7 +3815,7 @@ window.__ModuleLoader__.load({
     Row = React.memo(Row)
 
     function Section({
-      section, tone, t, store, collapsed, copiedId, openMenu, showSource, config, now, snoozed,
+      section, tone, t, store, collapsed, copiedId, openMenu, sourceNames, config, now, snoozed,
       snoozedView, selected, selectionAnchor, selectMode,
     }) {
       const id = section.id
@@ -4075,7 +4115,7 @@ window.__ModuleLoader__.load({
                     section: id,
                     t,
                     store,
-                    showSource,
+                    sourceNames,
                     config,
                     copied: copiedId === rowStateKey(id, item),
                     menuOpen: openMenu === rowStateKey(id, item),
@@ -4176,28 +4216,35 @@ window.__ModuleLoader__.load({
     }
 
     /** The limits notice, or null when there is none worth showing. */
-    function LimitsNotice({ t, warnings, sources: sourceRows }) {
+    function LimitsNotice({ t, warnings, sources: sourceRows, forges }) {
       const limits = warnings.filter((entry) => entry && entry.kind === 'limit')
       // Old history on long pull requests is routine: listed only beside
       // other limits, never a notice of its own.
       if (!limits.some((entry) => entry.code !== 'truncated-history')) return null
-      const sources = [...new Set(limits.map((entry) => entry.source).filter(Boolean))]
+      // A limit's `source` is a login; with its forge it names one source.
+      const keyOf = (forge, login) => forge + ':' + login
+      const nameOf = new Map()
+      for (const entry of limits) {
+        if (entry.source) nameOf.set(keyOf(forgeOf(entry), entry.source), sourceName(t, sourceRows, forges, forgeOf(entry), entry.source))
+      }
+      const sources = [...nameOf.keys()]
+      const sourceOf = (entry) => keyOf(forgeOf(entry), entry.source)
       // The panel keeps one line per list: a source's per-list truncation says
       // more than its generic bound (the agent tool keeps both).
-      const truncatedLists = new Set(limits.filter((entry) => entry.code === 'prs-truncated').map((entry) => entry.source))
+      const truncatedLists = new Set(limits.filter((entry) => entry.code === 'prs-truncated').map(sourceOf))
       // Grouped by source in first-seen order; limits of the whole refresh last.
-      const rank = (entry) => (entry.source ? sources.indexOf(entry.source) : sources.length)
+      const rank = (entry) => (entry.source ? sources.indexOf(sourceOf(entry)) : sources.length)
       const shown = limits
-        .filter((entry) => !(entry.code === 'source-degraded' && truncatedLists.has(entry.source)))
+        .filter((entry) => !(entry.code === 'source-degraded' && truncatedLists.has(sourceOf(entry))))
         .sort((a, b) => rank(a) - rank(b))
       // Only sources the notice lists: a source can stay large with no limit
       // in this refresh (quota stopped before its branch scan).
       const large = (sourceRows || [])
-        .filter((source) => source && source.large && sources.includes(source.login))
-        .map((source) => source.login)
+        .filter((source) => source && source.large && nameOf.has(keyOf(forgeOf(source), source.login)))
+        .map((source) => nameOf.get(keyOf(forgeOf(source), source.login)))
       const locale = uiLocale(t)
       const names = (list) => list.join(', ')
-      const title = sources.length > 0 ? t('limits.title', { sources: names(sources) }) : t('limits.titleGeneral')
+      const title = sources.length > 0 ? t('limits.title', { sources: names([...nameOf.values()]) }) : t('limits.titleGeneral')
       // The lead gives the reason: a large source, or lists cut to their most
       // recent part. Other limits (the organization cap) explain themselves.
       const recent = limits.some((entry) => entry.code === 'prs-truncated' || entry.code === 'repos-truncated')
@@ -4221,7 +4268,7 @@ window.__ModuleLoader__.load({
           ),
           noticeList(shown.map((entry) => [
             prefix && entry.source
-              ? h(Pill, { key: 'source', tone: 'outline', title: entry.source }, h('span', { className: 'adx-pill-text' }, entry.source))
+              ? h(Pill, { key: 'source', tone: 'outline', title: nameOf.get(sourceOf(entry)) }, h('span', { className: 'adx-pill-text' }, nameOf.get(sourceOf(entry))))
               : null,
             prefix && entry.source ? ' ' : null,
             limitText(t, entry, locale),
@@ -5999,11 +6046,17 @@ window.__ModuleLoader__.load({
       const snoozed = state.snoozed
       const sections = (data && data.sections) || []
       const sources = (data && data.sources) || []
-      const sourceLabels = sources.map((source) => (source.kind === 'user' ? t('source.personal') : source.login))
+      const sourceLabel = (source) => sourceLabelOf(t, data, source)
+      const sourceLabels = sources.map(sourceLabel)
       const user = data && data.user ? data.user : null
       const settings = (data && data.settings) || {}
       const sourcesAuto = settings.sourcesAuto === true
       const showSources = sources.length > 1
+      // Row source tags by source key; null hides them (a single source).
+      const sourceNames = useMemo(
+        () => (sources.length > 1 ? Object.fromEntries(sources.map((source) => [sourceKey(source), sourceLabelOf(t, data, source)])) : null),
+        [data, t],
+      )
       const updated = clock(data && data.generatedAt)
       const status = state.status
       const view = state.view || 'list'
@@ -6012,7 +6065,7 @@ window.__ModuleLoader__.load({
 
       const query = search.trim().toLowerCase()
       const activeFilter = state.filter || 'all'
-      const sourceKeys = new Set(sources.map((source) => source.kind + ':' + source.login))
+      const sourceKeys = new Set(sources.map(sourceKey))
       const requestedSource = state.sourceFilter || 'all'
       const activeSource = requestedSource === 'all' || sourceKeys.has(requestedSource) ? requestedSource : 'all'
 
@@ -6366,7 +6419,7 @@ window.__ModuleLoader__.load({
                           t('filter.allSources'),
                         ),
                         sources.map((source) => {
-                          const key = source.kind + ':' + source.login
+                          const key = sourceKey(source)
                           return h(
                             'button',
                             {
@@ -6376,7 +6429,7 @@ window.__ModuleLoader__.load({
                               'aria-pressed': activeSource === key ? 'true' : 'false',
                               onClick: () => store.set({ sourceFilter: activeSource === key ? 'all' : key }),
                             },
-                            source.kind === 'user' ? t('source.personal') : source.login,
+                            sourceLabel(source),
                           )
                         }),
                       )
@@ -6483,7 +6536,7 @@ window.__ModuleLoader__.load({
                     : null,
                   data && data.status === 'partial' ? h(ProblemsNotice, { t, warnings: data.warnings || [] }) : null,
                   data && (data.status === 'ok' || data.status === 'partial')
-                    ? h(LimitsNotice, { t, warnings: data.warnings || [], sources: data.sources })
+                    ? h(LimitsNotice, { t, warnings: data.warnings || [], sources: data.sources, forges: data.meta && data.meta.forges })
                     : null,
                   loading ? h(Skeleton, { t }) : null,
                   showEmpty
@@ -6519,7 +6572,7 @@ window.__ModuleLoader__.load({
                       collapsed: state.collapsed[section.id] === true,
                       copiedId: state.copied,
                       openMenu: state.openMenu,
-                      showSource: showSources,
+                      sourceNames,
                       config: state.config,
                       now,
                       snoozed,

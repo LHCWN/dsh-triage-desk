@@ -1,7 +1,6 @@
 {
   "snapshot": {
     "ok": true,
-    "status": "ok",
     "generatedAt": "2026-01-08T12:00:00.000Z",
     "sources": [
       {
@@ -9,77 +8,88 @@
         "login": "me",
         "label": "me",
         "repos": 3,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "org-0",
         "label": "org-0",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "org-1",
         "label": "org-1",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "org-2",
         "label": "org-2",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "org-3",
         "label": "org-3",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "org-4",
         "label": "org-4",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "org-5",
         "label": "org-5",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "org-6",
         "label": "org-6",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "org-7",
         "label": "org-7",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "org-8",
         "label": "org-8",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "org-9",
         "label": "org-9",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       }
     ],
     "orgs": [
@@ -128,7 +138,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 51,
@@ -144,9 +155,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-51",
             "checks": {
               "state": "none",
@@ -165,7 +176,8 @@
             "optional": false,
             "waitingOn": [
               "you"
-            ]
+            ],
+            "forge": "github"
           },
           {
             "id": "acme/app#52",
@@ -173,7 +185,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 52,
@@ -189,9 +202,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-52",
             "checks": {
               "state": "none",
@@ -210,7 +223,8 @@
             "optional": false,
             "waitingOn": [
               "you"
-            ]
+            ],
+            "forge": "github"
           },
           {
             "id": "acme/app#53",
@@ -218,7 +232,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 53,
@@ -234,9 +249,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-53",
             "checks": {
               "state": "none",
@@ -255,7 +270,8 @@
             "optional": false,
             "waitingOn": [
               "you"
-            ]
+            ],
+            "forge": "github"
           },
           {
             "id": "acme/app#54",
@@ -263,7 +279,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 54,
@@ -279,9 +296,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-54",
             "checks": {
               "state": "none",
@@ -300,7 +317,8 @@
             "optional": false,
             "waitingOn": [
               "you"
-            ]
+            ],
+            "forge": "github"
           }
         ]
       },
@@ -321,7 +339,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "me/app",
             "number": 60,
@@ -337,9 +356,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-60",
             "checks": {
               "state": "none",
@@ -354,7 +373,8 @@
             "lastActivity": null,
             "section": "merge",
             "reason": "ready-to-merge",
-            "reasonDetail": "review decision none required; checks none"
+            "reasonDetail": "review decision none required; checks none",
+            "forge": "github"
           }
         ]
       },
@@ -379,7 +399,8 @@
         "params": {
           "max": 10
         },
-        "message": "Only the first 10 organizations are scanned; choose which ones in Settings."
+        "message": "Only the first 10 organizations are scanned; choose which ones in Settings.",
+        "forge": "github"
       },
       {
         "code": "prs-truncated",
@@ -390,7 +411,8 @@
           "read": 4,
           "total": 140
         },
-        "message": "me: review requests, showing the 4 most recently updated of 140 open pull requests"
+        "message": "me: review requests, showing the 4 most recently updated of 140 open pull requests",
+        "forge": "github"
       },
       {
         "code": "repos-truncated",
@@ -400,14 +422,16 @@
           "scanned": 3,
           "total": 1000
         },
-        "message": "me: branch CI checks the 3 most recently pushed of 1000 repositories"
+        "message": "me: branch CI checks the 3 most recently pushed of 1000 repositories",
+        "forge": "github"
       },
       {
         "code": "truncated-history",
         "kind": "limit",
         "source": null,
         "params": {},
-        "message": "Not read: older review threads on 1 pull request. Your own latest review is always read."
+        "message": "Not read: older review threads on 1 pull request. Your own latest review is always read.",
+        "forge": "github"
       }
     ],
     "meta": {
@@ -612,8 +636,28 @@
         "cost": 39,
         "remaining": 4000,
         "resetAt": "2026-01-01T11:00:00Z"
+      },
+      "forges": {
+        "github": {
+          "label": "GitHub",
+          "outcome": "complete",
+          "user": {
+            "login": "me",
+            "name": "Me",
+            "avatarUrl": null
+          },
+          "readAt": "2026-01-08T12:00:00.000Z",
+          "ttlMs": 1200000,
+          "rateLimit": {
+            "cost": 39,
+            "remaining": 4000,
+            "resetAt": "2026-01-01T11:00:00Z"
+          },
+          "error": null
+        }
       }
-    }
+    },
+    "status": "ok"
   },
   "sourceKeys": {
     "user:me": {

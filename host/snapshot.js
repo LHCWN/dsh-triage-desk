@@ -1,56 +1,234 @@
 /**
- * Triage Desk — snapshot build wired to the cache: the forge adapter's cache
- * time, a failed build served as the previous snapshot marked `stale` (with
- * `meta.lastError`), and lookups of cached rows by URL.
+ * Triage Desk — snapshot builds over the configured forges, wired to the
+ * cache: each forge's read is cached on that forge's own cache time, the due
+ * forges are read at the same time under their own deadline, and the shared
+ * layer composes one snapshot (`composeSnapshot`), stale or partial when
+ * forges fail. Also looks up cached rows by URL.
  */
 
+import { isDeepStrictEqual } from 'node:util'
 import { ForgeError, systemClock } from '../forges/contract.js'
-import { buildSnapshot, failedSnapshot, snapshotSettings } from '../snapshot.js'
-import { createSnapshotCache, shouldCacheSnapshot } from './snapshot-cache.js'
+import { composeSnapshot, forgeLabel, readOutcome } from '../snapshot.js'
+import { createSnapshotCache, hasTransientWarnings, raceAbort, shouldCacheSnapshot } from './snapshot-cache.js'
 
 /**
- * `previous` is the store a settings save replaced. Until this store caches
- * its first build, its snapshot is the fallback: a failed build serves it
- * marked `stale` (reporting the saved settings), and row lookups read it.
+ * A forge read's deadline. At `softMs` its signal aborts and what it returns
+ * is incomplete; at `softMs + graceMs` the build stops waiting and the forge
+ * has failed. Both stay below the agent tool's 60-second timeout.
  */
-export function createSnapshotStore({ adapter, settings, log: safeLog, previous }) {
+export const READ_DEADLINE = Object.freeze({ softMs: 45_000, graceMs: 5_000 })
+
+/** What a failed read reports: the `ForgeError` reason (else `internal`), its message and retry time. */
+function readError(error) {
+  return {
+    code: error instanceof ForgeError ? error.reason : 'internal',
+    message: error instanceof Error ? error.message : String(error),
+    retryAt: error instanceof ForgeError ? error.retryAt : null,
+  }
+}
+
+/**
+ * One read of `adapter` under `deadline`: `{ result, outcome }` or
+ * `{ error }`, plus `lingering` (the read, still running) when the hard
+ * cutoff stopped the wait. The clock's `timeout` makes both deadline signals.
+ */
+async function readWithDeadline(adapter, clock, { softMs, graceMs }) {
+  const label = forgeLabel(adapter)
+  const soft = clock.timeout(softMs)
+  const read = Promise.resolve()
+    .then(() => adapter.fetch({ signal: soft }))
+    .then((result) => ({ result }), (error) => ({ error: readError(error) }))
+  // `read` never rejects, so a rejection is the hard cutoff.
+  const settled = await raceAbort(read, clock.timeout(softMs + graceMs)).catch(() => ({
+    error: { code: 'timeout', message: `${label} did not answer within ${(softMs + graceMs) / 1000} s`, retryAt: null },
+    lingering: read,
+  }))
+  const deadline = `${label}: the read stopped at its ${softMs / 1000} s deadline`
+  if (settled.error !== undefined) {
+    // A read that fails once its signal aborted failed because of the
+    // deadline (GitHub: the gh call it killed), whatever the error says.
+    if (soft.aborted && settled.lingering === undefined) return { error: { code: 'timeout', message: deadline, retryAt: null } }
+    return settled
+  }
+  if (!soft.aborted) return { result: settled.result, outcome: readOutcome(settled.result) }
+  const warning = { code: 'forge-deadline', message: `${deadline}; some data was not read` }
+  return { result: { ...settled.result, warnings: [...settled.result.warnings, warning] }, outcome: 'incomplete' }
+}
+
+/**
+ * Each forge's state for a new store: the replaced store's entry when the
+ * forge's inputs are unchanged, else a new one with a new adapter that keeps
+ * the last good read as `handover`. Outside the store so that its closures
+ * never hold the replaced store.
+ */
+function carryEntries(forges, previous) {
+  return forges.map((spec) => {
+    const kept = previous === undefined ? undefined : previous.forgeEntry(spec.id)
+    if (kept !== undefined && isDeepStrictEqual(kept.inputs, spec.inputs)) return kept
+    // `good`: the last read that returned ({ result, outcome, at, credential, retry });
+    // `failure`: the last read's error while it keeps failing; `handover`: the
+    // last good read before a save changed the inputs; `reading`: the read in
+    // flight ({ credential, promise }); `lingering`: a read the hard cutoff
+    // stopped waiting for, still running.
+    return {
+      id: spec.id,
+      inputs: spec.inputs,
+      adapter: spec.create(),
+      good: null,
+      failure: null,
+      handover: kept === undefined ? null : kept.good || kept.handover,
+      reading: null,
+      lingering: null,
+    }
+  })
+}
+
+/**
+ * The snapshot store over `forges`, `[{ id, inputs, create }]` in order (the
+ * first is the primary forge, GitHub): `create()` makes the forge's adapter,
+ * and `inputs` are the saved values its read depends on.
+ *
+ * `previous` is the store a settings save replaced. A forge whose `inputs`
+ * equal its entry there keeps that entry: its adapter, its cached read and its
+ * failure, so the save reads it no sooner than its cache time says. A forge
+ * whose inputs changed gets a new adapter; its last good read is kept only
+ * for a full outage. Until this store caches its first build, the replaced
+ * store's snapshot is what row lookups read.
+ *
+ * `clock` gives the time and the deadline signals (`timeout`); `deadline` is
+ * `READ_DEADLINE` unless a test passes another.
+ */
+export function createSnapshotStore({ forges, settings, log: safeLog, previous, clock = systemClock, deadline = READ_DEADLINE }) {
   let lastSnapshot = null
   let inherited = previous === undefined ? null : previous.fallbackSnapshot()
+  const entries = carryEntries(forges, previous)
 
-  let cache = null
-
-  const build = async () => {
-    try {
-      const snapshot = await buildSnapshot(adapter, settings, { clock: systemClock })
-      lastSnapshot = snapshot
-      return snapshot
-    } catch (error) {
-      const code = error instanceof ForgeError ? error.reason : 'internal'
-      const message = error instanceof Error ? error.message : String(error)
-      const previous = fallbackSnapshot()
-      if (previous !== null) {
-        return {
-          ...previous,
-          // An inherited snapshot was built for the replaced settings.
-          settings: snapshotSettings(adapter, settings),
-          status: 'stale',
-          warnings: [
-            ...(Array.isArray(previous.warnings) ? previous.warnings : []),
-            { code, message: `refresh failed, showing the previous snapshot: ${message}` },
-          ],
-          meta: { ...(previous.meta || {}), lastError: { code, message } },
+  /**
+   * Reads `entry` once at a time: a build that finds a read for the same
+   * credential in flight waits for it; one for another credential waits for
+   * it and then reads again.
+   */
+  const readEntry = (entry, credential) => {
+    if (entry.reading !== null) {
+      if (entry.reading.credential === credential) return entry.reading.promise
+      return entry.reading.promise.then(() => readEntry(entry, credential))
+    }
+    const promise = readWithDeadline(entry.adapter, clock, deadline)
+      .then((read) => {
+        if (read.lingering !== undefined) {
+          entry.lingering = read.lingering
+          void read.lingering.then(() => {
+            if (entry.lingering === read.lingering) entry.lingering = null
+          })
         }
-      }
-      safeLog('warn', 'snapshot failed: %s', message)
-      return failedSnapshot(adapter, settings, { code, message }, systemClock)
+        if (read.error !== undefined) {
+          entry.failure = { ...read.error, credential }
+          return
+        }
+        // A read that lost data to a plugin reload is shown, but read again next time.
+        const retry = hasTransientWarnings(read.result)
+        entry.good = { result: read.result, outcome: read.outcome, at: clock.now(), credential, retry }
+        entry.failure = null
+        entry.handover = null
+      })
+      .finally(() => {
+        entry.reading = null
+      })
+    entry.reading = { credential, promise }
+    return promise
+  }
+
+  /** Rows and failures of another credential belong to another account: forgets them. */
+  const forgetOtherAccount = (entry, credential) => {
+    for (const key of ['good', 'handover', 'failure']) {
+      if (entry[key] !== null && entry[key].credential !== credential) entry[key] = null
     }
   }
 
-  cache = createSnapshotCache(build, () => adapter.cacheTtlMs(), shouldCacheSnapshot)
+  /** The failure's retry time, while it is in the future; else null. */
+  const waitUntil = (failure) => {
+    const at = failure === null || failure.retryAt === null ? NaN : Date.parse(failure.retryAt)
+    return at > clock.now() ? at : null
+  }
+
+  /**
+   * This build's part of `entry`; a forge without a credential is skipped and
+   * forgets its rows. A forge is due when its read is missing, expired, lost
+   * data to a reload, or failed (a rate limit only once its retry time has
+   * passed); `force` reads every forge. A forge whose last read is still
+   * running after its cutoff is not read again until that read ends.
+   */
+  const plan = (entry, force) => {
+    const credential = entry.adapter.credential()
+    if (credential === null) {
+      Object.assign(entry, { good: null, failure: null, handover: null })
+      return { entry, credential, due: false }
+    }
+    forgetOtherAccount(entry, credential)
+    const { good, failure } = entry
+    let due
+    if (entry.lingering !== null) due = false
+    else if (force) due = true
+    else if (failure !== null) due = waitUntil(failure) === null
+    else due = good === null || good.retry || clock.now() - good.at >= entry.adapter.cacheTtlMs()
+    return { entry, credential, due }
+  }
+
+  /**
+   * Until when the composed snapshot stays fresh: the soonest end of a forge's
+   * cache time, counted from its own read; now when a forge needs reading
+   * again at once (a failure without a retry time, data lost to a reload).
+   */
+  const freshUntil = (plans, now) => {
+    const ends = plans.filter((part) => part.credential !== null).map(({ entry }) => {
+      // No read for this account yet (one cut off for another still runs): due at once.
+      if (entry.failure !== null || entry.good === null) return waitUntil(entry.failure) || now
+      if (entry.good.retry) return now
+      return entry.good.at + entry.adapter.cacheTtlMs()
+    })
+    return ends.length === 0 ? now : Math.min(...ends)
+  }
+
+  const forgeRead = ({ entry, credential }) => {
+    const { adapter, good, failure, handover } = entry
+    if (credential === null) return { adapter, outcome: 'skipped', result: null, at: null, error: null }
+    if (failure !== null || good === null) {
+      // No read for this account yet: its old read is still running after its cutoff.
+      const { code, message, retryAt } = failure || { code: 'timeout', message: `${forgeLabel(adapter)} is still answering an earlier read`, retryAt: null }
+      return {
+        adapter,
+        outcome: 'failed',
+        result: good && good.result,
+        at: good ? good.at : handover && handover.at,
+        handover: handover && handover.result,
+        error: { code, message, retryAt },
+      }
+    }
+    return { adapter, outcome: good.outcome, result: good.result, at: good.at, error: null }
+  }
+
+  // How long each composed snapshot stays fresh, from when it was built.
+  const freshFor = new WeakMap()
+
+  const build = async ({ force = false } = {}) => {
+    const startedAt = clock.now()
+    const plans = entries.map((entry) => plan(entry, force))
+    await Promise.all(plans.filter((part) => part.due).map((part) => readEntry(part.entry, part.credential)))
+    // A read joined across a credential switch may have stored the old account's rows.
+    for (const part of plans) if (part.credential !== null) forgetOtherAccount(part.entry, part.credential)
+    const now = clock.now()
+    const snapshot = composeSnapshot(plans.map(forgeRead), settings, { now, startedAt })
+    freshFor.set(snapshot, freshUntil(plans, now) - now)
+    if (snapshot.status === 'error') safeLog('warn', 'snapshot failed: %s', snapshot.error.message)
+    if (snapshot.status === 'ok' || snapshot.status === 'partial') lastSnapshot = snapshot
+    return snapshot
+  }
+
+  const cache = createSnapshotCache(build, (snapshot) => freshFor.get(snapshot) || 0, shouldCacheSnapshot, clock.now)
 
   /** The cached snapshot, else the one inherited from `previous`, else null. */
   const fallbackSnapshot = () => {
-    const own = cache === null ? null : cache.peek()
+    const own = cache.peek()
     if (own === null || own === undefined) return inherited
     inherited = null
     return own
@@ -69,5 +247,8 @@ export function createSnapshotStore({ adapter, settings, log: safeLog, previous 
     return null
   }
 
-  return { cache, lastSnapshot: () => lastSnapshot, fallbackSnapshot, findSnapshotEntry }
+  /** The state of forge `id`, for the store that replaces this one. */
+  const forgeEntry = (id) => entries.find((entry) => entry.id === id)
+
+  return { cache, lastSnapshot: () => lastSnapshot, fallbackSnapshot, findSnapshotEntry, forgeEntry }
 }

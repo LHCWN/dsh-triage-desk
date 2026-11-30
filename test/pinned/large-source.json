@@ -1,7 +1,6 @@
 {
   "snapshot": {
     "ok": true,
-    "status": "ok",
     "generatedAt": "2026-01-08T12:00:00.000Z",
     "sources": [
       {
@@ -9,14 +8,16 @@
         "login": "me",
         "label": "me",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "llvm",
         "label": "llvm",
         "repos": 2,
-        "large": true
+        "large": true,
+        "forge": "github"
       }
     ],
     "orgs": [
@@ -56,7 +57,8 @@
             "source": {
               "kind": "org",
               "login": "llvm",
-              "label": "llvm"
+              "label": "llvm",
+              "forge": "github"
             },
             "repo": "llvm/llvm-project",
             "number": 310,
@@ -72,9 +74,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-310",
             "checks": {
               "state": "none",
@@ -93,7 +95,8 @@
             "optional": false,
             "waitingOn": [
               "you"
-            ]
+            ],
+            "forge": "github"
           }
         ]
       },
@@ -122,7 +125,8 @@
             "source": {
               "kind": "org",
               "login": "llvm",
-              "label": "llvm"
+              "label": "llvm",
+              "forge": "github"
             },
             "repo": "llvm/llvm-project",
             "number": 311,
@@ -138,9 +142,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-311",
             "checks": {
               "state": "failure",
@@ -155,7 +159,8 @@
             "lastActivity": null,
             "section": "ci",
             "reason": "checks-failing",
-            "reasonDetail": "0 failing check(s) on the pull request head"
+            "reasonDetail": "0 failing check(s) on the pull request head",
+            "forge": "github"
           },
           {
             "id": "llvm@llvm/llvm-project@users/me/fix-crash",
@@ -163,7 +168,8 @@
             "source": {
               "kind": "org",
               "login": "llvm",
-              "label": "llvm"
+              "label": "llvm",
+              "forge": "github"
             },
             "section": "ci",
             "repo": "llvm/llvm-project",
@@ -190,7 +196,8 @@
               "truncated": false
             },
             "labels": [],
-            "assignees": []
+            "assignees": [],
+            "forge": "github"
           }
         ]
       },
@@ -203,7 +210,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "section": "issues",
             "repo": "me/app",
@@ -223,7 +231,8 @@
             "assignees": [],
             "reason": "new-unassigned",
             "reasonDetail": "opened in the last 30 days and unassigned",
-            "lastActivity": null
+            "lastActivity": null,
+            "forge": "github"
           }
         ]
       }
@@ -236,7 +245,8 @@
         "params": {
           "max": 25
         },
-        "message": "llvm: too large for GitHub to search in full; each pull request list shows the 25 most recently updated"
+        "message": "llvm: too large for GitHub to search in full; each pull request list shows the 25 most recently updated",
+        "forge": "github"
       },
       {
         "code": "branch-scan-narrowed",
@@ -247,7 +257,8 @@
           "scanned": 2,
           "total": 2
         },
-        "message": "llvm: branch CI checks only branches with \"me\" in their name, in the 2 repositories you work in"
+        "message": "llvm: branch CI checks only branches with \"me\" in their name, in the 2 repositories you work in",
+        "forge": "github"
       },
       {
         "code": "new-issues-skipped",
@@ -257,7 +268,8 @@
           "count": 3,
           "days": 30
         },
-        "message": "llvm: 3 new unassigned issues in the last 30 days are not listed, too many to triage here"
+        "message": "llvm: 3 new unassigned issues in the last 30 days are not listed, too many to triage here",
+        "forge": "github"
       }
     ],
     "meta": {
@@ -322,8 +334,28 @@
         "cost": 11,
         "remaining": 4000,
         "resetAt": "2026-01-01T11:00:00Z"
+      },
+      "forges": {
+        "github": {
+          "label": "GitHub",
+          "outcome": "complete",
+          "user": {
+            "login": "me",
+            "name": "Me",
+            "avatarUrl": null
+          },
+          "readAt": "2026-01-08T12:00:00.000Z",
+          "ttlMs": 1200000,
+          "rateLimit": {
+            "cost": 11,
+            "remaining": 4000,
+            "resetAt": "2026-01-01T11:00:00Z"
+          },
+          "error": null
+        }
       }
-    }
+    },
+    "status": "ok"
   },
   "sourceKeys": {
     "user:me": {

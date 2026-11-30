@@ -29,7 +29,10 @@ const REVIEW_STATES = ['approved', 'changes-requested', 'commented', 'dismissed'
 const CHECK_STATES = ['success', 'failure', 'pending', 'none', 'unknown']
 const GATES = ['conflict', 'checks', 'approvals', 'changes-requested', 'discussions', 'draft', 'behind', 'missing-branch', 'dependencies', 'policy']
 
-/** A fixed clock: `now` never moves and `sleep` returns at once, counting its calls. */
+/**
+ * A fixed clock: `now` never moves, `sleep` returns at once, counting its
+ * calls, and a `timeout` signal never aborts.
+ */
 export function fixedClock(now) {
   const clock = {
     sleeps: [],
@@ -37,6 +40,7 @@ export function fixedClock(now) {
     sleep: async (ms) => {
       clock.sleeps.push(ms)
     },
+    timeout: () => new AbortController().signal,
   }
   return clock
 }
@@ -189,6 +193,9 @@ export function adapterContract({ name, now, create, scenarios, failures, slugs 
     assert.ok(typeof adapter.id === 'string' && adapter.id !== '', 'id')
     assert.ok(typeof adapter.kind === 'string' && adapter.kind !== '', 'kind')
     assert.ok(adapter.errorPrefix === undefined || typeof adapter.errorPrefix === 'string', 'errorPrefix')
+    assert.ok(adapter.label === undefined || (typeof adapter.label === 'string' && adapter.label !== ''), 'label')
+    const credential = adapter.credential()
+    assert.ok(credential === null || (typeof credential === 'string' && credential !== ''), 'credential() is a fingerprint or null')
     assert.ok(adapter.capabilities.sections.length > 0, 'it supplies sections')
     for (const id of adapter.capabilities.sections) assert.ok(SECTION_IDS.includes(id), `capability ${id} is a section`)
     const summary = adapter.settingsSummary()

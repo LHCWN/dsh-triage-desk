@@ -1,0 +1,390 @@
+/**
+ * One inbox from several forges: the host snapshot store reading the GitHub
+ * adapter (on the fake `gh`) and a fake second forge, with the clock moved by
+ * hand so cache times and deadlines are deterministic.
+ */
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { githubForge } from '../forges/github/index.js'
+import { createSnapshotStore, READ_DEADLINE } from '../host/snapshot.js'
+import { normalizeSettings } from '../settings.js'
+import { createFakeForge, fakeBranch, fakeIssue, fakePull, fakeSource, manualClock } from './fixtures/fake-forge.js'
+import { fakeCtx, handle, ok, pr, searchData, viewer } from './fixtures/fake-gh.js'
+
+const NOW = Date.parse('2026-01-08T12:00:00.000Z')
+
+/** GitHub with one review request (`acme/app#7`) and the fake forge with `fake` as its initial state. */
+function harness({ fake = {}, config = {}, answers } = {}) {
+  const clock = manualClock(NOW)
+  const github = fakeCtx(answers || { prs: () => [pr({ number: 7, headOid: 'h7', requested: true })] })
+  const forge = createFakeForge(fake)
+  const forgeInputs = { token: 'a' }
+  const store = (settingsConfig = config, previous, inputs = forgeInputs) => {
+    const settings = normalizeSettings({ cwd: '/work', ...settingsConfig })
+    return createSnapshotStore({
+      forges: [
+        githubForge({ settings, transport: github.ctx.subprocess, clock }),
+        { id: 'fake', inputs, create: () => forge.adapter },
+      ],
+      settings,
+      log: () => {},
+      previous,
+      clock,
+    })
+  }
+  return { clock, github, forge, store }
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+const teamPull = (number) => fakeSource('org', 'team', { pulls: [fakePull('fake', 'team/app', number)] })
+const items = (snapshot) => snapshot.sections.flatMap((section) => section.items.map((item) => ({ section: section.id, ...item })))
+const idsIn = (snapshot, section) => snapshot.sections.find((entry) => entry.id === section).items.map((item) => item.id)
+
+test('a second forge contributes rows to the same sections as GitHub, each row naming its forge', async () => {
+  const { store } = harness({
+    fake: { sources: [fakeSource('org', 'team', { pulls: [fakePull('fake', 'team/app', 1)], branches: [fakeBranch('fake', 'team', 'team/app', 'main')] })] },
+  })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.status, 'ok')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
+  assert.deepEqual(idsIn(snapshot, 'ci'), ['fake:branch:team@team/app@main'])
+  for (const item of items(snapshot)) {
+    const forge = item.id.startsWith('fake:') ? 'fake' : 'github'
+    assert.equal(item.forge, forge, `${item.id} names its forge`)
+    assert.equal(item.source.forge, forge, `${item.id}'s source names its forge`)
+  }
+  assert.deepEqual(snapshot.sources.map((source) => `${source.forge}:${source.kind}:${source.login}`), ['github:user:me', 'fake:org:team'])
+  assert.equal(snapshot.meta.forges.github.outcome, 'complete')
+  assert.equal(snapshot.meta.forges.fake.outcome, 'complete')
+  assert.equal(snapshot.meta.forges.fake.user.login, 'me')
+  assert.equal(snapshot.user.login, 'me', 'the top-level user is GitHub\'s')
+})
+
+test('a pull request and an issue with the same number in one fake-forge repository stay two rows', async () => {
+  const { store } = harness({
+    fake: { sources: [fakeSource('org', 'team', { pulls: [fakePull('fake', 'team/app', 3)], assignedIssues: [fakeIssue('fake', 'team/app', 3)] })] },
+  })
+  const snapshot = await store().cache.read(false)
+  const rows = items(snapshot).filter((item) => item.forge === 'fake')
+  assert.deepEqual(rows.map((item) => [item.section, item.id, item.kind, item.number]), [
+    ['review', 'fake:pr:team/app#3', 'pull', 3],
+    ['respond', 'fake:issue:team/app#3', 'issue', 3],
+  ])
+})
+
+test('a nested owner keeps its full slug in IDs, rows and sources', async () => {
+  const repo = 'group/sub/app'
+  const { store } = harness({
+    fake: { sources: [fakeSource('org', 'group/sub', { pulls: [fakePull('fake', repo, 4)], branches: [fakeBranch('fake', 'group/sub', repo, 'main')] })] },
+  })
+  const snapshot = await store().cache.read(false)
+  const rows = items(snapshot).filter((item) => item.forge === 'fake')
+  assert.deepEqual(rows.map((item) => [item.id, item.repo, item.source.login]), [
+    ['fake:pr:group/sub/app#4', repo, 'group/sub'],
+    ['fake:branch:group/sub@group/sub/app@main', repo, 'group/sub'],
+  ])
+  assert.ok(snapshot.sources.some((source) => source.forge === 'fake' && source.login === 'group/sub'))
+})
+
+test('the same login on both forges is two sources, and each forge classifies with its own viewer', async () => {
+  // On the fake forge the viewer is `bob`; GitHub's `me` asking there is someone else.
+  const { store } = harness({
+    fake: {
+      viewer: 'bob',
+      sources: [fakeSource('user', 'me', { pulls: [fakePull('fake', 'me/tool', 5)] })],
+    },
+  })
+  const snapshot = await store().cache.read(false)
+  assert.deepEqual(snapshot.sources.filter((source) => source.login === 'me').map((source) => source.forge), ['github', 'fake'])
+  assert.ok(!idsIn(snapshot, 'review').includes('fake:pr:me/tool#5'), 'a request to GitHub\'s `me` is not a request to the fake forge\'s viewer')
+  assert.equal(snapshot.meta.forges.fake.user.login, 'bob')
+})
+
+for (const mode of ['fail', 'rate-limit']) {
+  test(`a fake forge that ${mode === 'fail' ? 'fails' : 'is rate limited'} leaves GitHub live and the snapshot partial`, async () => {
+    const { store } = harness({ fake: { mode, sources: [teamPull(1)] } })
+    const snapshot = await store().cache.read(false)
+    assert.equal(snapshot.status, 'partial')
+    assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'], 'GitHub\'s rows, none of the fake forge\'s')
+    assert.equal(snapshot.meta.forges.github.outcome, 'complete')
+    const fake = snapshot.meta.forges.fake
+    assert.equal(fake.outcome, 'failed')
+    assert.equal(fake.error.code, mode === 'fail' ? 'http-500' : 'rate-limit')
+    if (mode === 'rate-limit') assert.equal(fake.error.retryAt, '2026-01-08T13:00:00Z')
+    assert.ok(snapshot.warnings.some((warning) => warning.forge === 'fake' && /^Fake: refresh failed: /.test(warning.message)))
+    assert.equal(snapshot.error, undefined, 'the top-level error stays GitHub\'s')
+  })
+}
+
+test('a failed fake forge keeps its last good rows for the same account', async () => {
+  const { store, forge, clock } = harness({ fake: { sources: [teamPull(1)] } })
+  const current = store()
+  assert.equal((await current.cache.read(false)).status, 'ok')
+  forge.state.mode = 'fail'
+  clock.advance(forge.state.ttlMs)
+  const snapshot = await current.cache.read(true)
+  assert.equal(snapshot.status, 'partial')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
+  assert.ok(snapshot.warnings.some((warning) => warning.forge === 'fake' && /showing its previous rows/.test(warning.message)))
+})
+
+test('a fake forge that never answers is cut off at its deadline: GitHub\'s rows arrive inside the tool timeout', async () => {
+  const { store, forge, github, clock } = harness({ fake: { mode: 'hang', sources: [teamPull(1)] } })
+  const startedAt = clock.now()
+  const pending = store().cache.read(false)
+  await settle()
+  assert.ok(github.calls.length > 0 && forge.reads === 1, 'both forges are read at the same time')
+  clock.advance(READ_DEADLINE.softMs)
+  assert.equal(forge.signals[0].aborted, true, 'the soft deadline aborts the read')
+  clock.advance(READ_DEADLINE.graceMs)
+  const snapshot = await pending
+  assert.ok(clock.now() - startedAt < 60_000, 'inside the agent tool timeout')
+  assert.equal(snapshot.status, 'partial')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'])
+  assert.equal(snapshot.meta.forges.fake.outcome, 'failed')
+  assert.equal(snapshot.meta.forges.fake.error.code, 'timeout')
+})
+
+test('a forge that answers only after its soft deadline is incomplete', async () => {
+  const { store, clock } = harness({ fake: { mode: 'slow', sources: [teamPull(1)] } })
+  const pending = store().cache.read(false)
+  await settle()
+  clock.advance(READ_DEADLINE.softMs)
+  const snapshot = await pending
+  assert.equal(snapshot.status, 'partial')
+  assert.equal(snapshot.meta.forges.fake.outcome, 'incomplete')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
+  assert.ok(snapshot.warnings.some((warning) => warning.code === 'forge-deadline' && warning.forge === 'fake' && warning.kind === undefined))
+})
+
+test('a build reads only the forges whose cache time has passed, and Refresh reads all', async () => {
+  const { store, forge, github, clock } = harness({ fake: { sources: [teamPull(1)], ttlMs: 600_000 } })
+  const current = store()
+  await current.cache.read(false)
+  const githubCalls = github.calls.length
+  clock.advance(600_000)
+  const snapshot = await current.cache.read(false)
+  assert.equal(forge.reads, 2, 'the fake forge\'s 10 minutes have passed')
+  assert.equal(github.calls.length, githubCalls, 'GitHub\'s 20 minutes have not')
+  assert.equal(snapshot.status, 'ok')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7', 'fake:pr:team/app#1'], 'GitHub\'s cached rows stay')
+  assert.equal(snapshot.meta.forges.github.ttlMs, 1_200_000)
+  assert.equal(snapshot.meta.forges.fake.ttlMs, 600_000)
+  await current.cache.read(true)
+  assert.equal(forge.reads, 3)
+  assert.ok(github.calls.length > githubCalls, 'Refresh reads GitHub too')
+})
+
+test('a save reads only the forge whose settings changed', async () => {
+  const { store, forge, github } = harness({ fake: { sources: [teamPull(1)] } })
+  const first = store({}, undefined, { token: 'a' })
+  await first.cache.read(false)
+  const githubCalls = github.calls.length
+
+  const fakeSave = store({}, first, { token: 'b' })
+  await fakeSave.cache.read(false)
+  assert.equal(forge.reads, 2, 'the fake forge\'s settings changed')
+  assert.equal(github.calls.length, githubCalls, 'a fake-forge save makes no GitHub request')
+
+  const rules = store({ includeBotReviews: true }, fakeSave, { token: 'b' })
+  assert.equal((await rules.cache.read(false)).settings.includeBotReviews, true)
+  assert.equal(forge.reads, 2, 'a shared-rule save reads no forge')
+  assert.equal(github.calls.length, githubCalls)
+
+  const githubSave = store({ includeBotReviews: true, meLogins: ['me-alt'] }, rules, { token: 'b' })
+  await githubSave.cache.read(false)
+  assert.ok(github.calls.length > githubCalls, 'a GitHub save reads GitHub')
+  assert.equal(forge.reads, 2, 'a GitHub save makes no request to the fake forge')
+})
+
+/** GitHub answers until `github.failing` is set, then its viewer query fails. */
+function failingGithub() {
+  const state = { failing: false }
+  const answers = {
+    viewer: () => (state.failing ? handle(1, '', 'gh: HTTP 500') : ok(viewer())),
+    search: () => ok(searchData({ prs: [pr({ number: 7, headOid: 'h7', requested: true })] })),
+  }
+  return { state, answers }
+}
+
+test('when every connected forge fails, the snapshot is stale with the last good rows, as today', async () => {
+  const { state, answers } = failingGithub()
+  const { store, forge, clock } = harness({ answers, fake: { sources: [teamPull(1)] } })
+  const current = store()
+  assert.equal((await current.cache.read(false)).status, 'ok')
+  state.failing = true
+  forge.state.mode = 'fail'
+  clock.advance(60_000)
+  const snapshot = await current.cache.read(true)
+  assert.equal(snapshot.status, 'stale')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
+  assert.equal(snapshot.generatedAt, new Date(NOW).toISOString(), 'the time of the reads shown')
+  assert.deepEqual(snapshot.meta.lastError, { code: 'failed', message: 'gh: HTTP 500' })
+  assert.ok(snapshot.warnings.some((warning) => warning.code === 'failed' && /^refresh failed, showing the previous snapshot: /.test(warning.message)))
+})
+
+test('when every connected forge fails with nothing cached, the snapshot is GitHub\'s error, as today', async () => {
+  const { state, answers } = failingGithub()
+  state.failing = true
+  const { store } = harness({ answers, fake: { mode: 'fail', sources: [teamPull(1)] } })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.ok, false)
+  assert.equal(snapshot.status, 'error')
+  assert.equal(snapshot.error.code, 'gh-failed')
+  assert.equal(snapshot.meta.forges.fake.outcome, 'failed')
+})
+
+test('a save that changes GitHub\'s settings and fails at once falls back to the previous rows only on a full outage', async () => {
+  const { state, answers } = failingGithub()
+  const { store, forge } = harness({ answers, fake: { sources: [teamPull(1)] } })
+  const first = store()
+  await first.cache.read(false)
+  state.failing = true
+  const saved = store({ meLogins: ['me-alt'] }, first)
+  const partial = await saved.cache.read(false)
+  assert.equal(partial.status, 'partial', 'the fake forge is still live')
+  assert.deepEqual(idsIn(partial, 'review'), ['fake:pr:team/app#1'], 'GitHub\'s rows were read for other settings')
+  forge.state.mode = 'fail'
+  const stale = await saved.cache.read(true)
+  assert.equal(stale.status, 'stale')
+  assert.deepEqual(idsIn(stale, 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
+})
+
+test('a fake forge without a credential is skipped: GitHub complete is ok', async () => {
+  const { store, forge } = harness({ fake: { credential: null, sources: [teamPull(1)] } })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.status, 'ok')
+  assert.equal(forge.reads, 0)
+  assert.equal(snapshot.meta.forges.fake.outcome, 'skipped')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'])
+})
+
+test('a forge that lost a page is incomplete and makes the snapshot partial', async () => {
+  const { store } = harness({
+    fake: { sources: [teamPull(1)], warnings: [{ code: 'page-lost', message: 'team: the second page failed' }, { code: 'capped', kind: 'limit', message: 'capped' }] },
+  })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.status, 'partial')
+  assert.equal(snapshot.meta.forges.fake.outcome, 'incomplete')
+  assert.equal(snapshot.meta.forges.github.outcome, 'complete')
+})
+
+test('a forge with only limit warnings is complete', async () => {
+  const { store } = harness({ fake: { sources: [teamPull(1)], warnings: [{ code: 'capped', kind: 'limit', message: 'capped' }] } })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.status, 'ok')
+  assert.equal(snapshot.meta.forges.fake.outcome, 'complete')
+})
+
+test('a switched or removed credential drops the previous account\'s rows while GitHub stays live', async () => {
+  const { store, forge, clock } = harness({ fake: { sources: [teamPull(1)] } })
+  const current = store()
+  await current.cache.read(false)
+  forge.state.credential = 'token-b'
+  forge.state.mode = 'fail'
+  clock.advance(1_000)
+  const switched = await current.cache.read(true)
+  assert.equal(switched.status, 'partial')
+  assert.deepEqual(idsIn(switched, 'review'), ['acme/app#7'], 'no rows of the previous account')
+  forge.state.credential = 'token-a'
+  const back = await current.cache.read(true)
+  assert.deepEqual(idsIn(back, 'review'), ['acme/app#7'], 'the dropped rows do not come back with the old credential')
+
+  forge.state.mode = 'ok'
+  await current.cache.read(true)
+  forge.state.credential = null
+  const removed = await current.cache.read(true)
+  assert.equal(removed.status, 'ok')
+  assert.deepEqual(idsIn(removed, 'review'), ['acme/app#7'])
+  assert.equal(removed.meta.forges.fake.outcome, 'skipped')
+})
+
+test('a forge whose read fails after its soft deadline reports the deadline', async () => {
+  const { store, clock } = harness({ fake: { mode: 'abort-fail', sources: [teamPull(1)] } })
+  const pending = store().cache.read(false)
+  await settle()
+  clock.advance(READ_DEADLINE.softMs)
+  const snapshot = await pending
+  assert.equal(snapshot.meta.forges.fake.outcome, 'failed')
+  assert.equal(snapshot.meta.forges.fake.error.code, 'timeout')
+})
+
+test('a read cut off at the hard deadline is not started again while it is still running', async () => {
+  const { store, forge, clock } = harness({ fake: { mode: 'hang', sources: [teamPull(1)] } })
+  const current = store()
+  const pending = current.cache.read(false)
+  await settle()
+  clock.advance(READ_DEADLINE.softMs + READ_DEADLINE.graceMs)
+  await pending
+  const again = await current.cache.read(true)
+  assert.equal(forge.reads, 1, 'no second read piles up behind the hung one')
+  assert.equal(again.meta.forges.fake.outcome, 'failed')
+})
+
+test('a failed forge is read again on the next build, not after the cache time', async () => {
+  const { store, forge } = harness({ fake: { mode: 'fail', sources: [teamPull(1)] } })
+  const current = store()
+  assert.equal((await current.cache.read(false)).status, 'partial')
+  forge.state.mode = 'ok'
+  const next = await current.cache.read(false)
+  assert.equal(forge.reads, 2)
+  assert.equal(next.status, 'ok')
+})
+
+test('a rate-limited forge is not read again before its retry time', async () => {
+  const { store, forge, clock } = harness({ fake: { mode: 'rate-limit', sources: [teamPull(1)] } })
+  const current = store()
+  await current.cache.read(false)
+  await current.cache.read(false)
+  assert.equal(forge.reads, 1, 'retryAt is an hour away')
+  clock.advance(3_600_000)
+  forge.state.mode = 'ok'
+  assert.equal((await current.cache.read(false)).status, 'ok')
+  assert.equal(forge.reads, 2)
+})
+
+test('a carried-over read expires on its own cache time, not the save\'s', async () => {
+  const { store, github, clock } = harness({ fake: { sources: [teamPull(1)], ttlMs: 1_800_000 } })
+  const first = store()
+  await first.cache.read(false)
+  const githubCalls = github.calls.length
+  clock.advance(19 * 60_000)
+  const rules = store({ includeBotReviews: true }, first)
+  await rules.cache.read(false)
+  assert.equal(github.calls.length, githubCalls, 'GitHub\'s read is 19 minutes old')
+  clock.advance(2 * 60_000)
+  await rules.cache.read(false)
+  assert.ok(github.calls.length > githubCalls, 'at 21 minutes GitHub\'s 20-minute cache time has passed')
+})
+
+test('a read joined across a credential switch never shows the previous account\'s rows', async () => {
+  const { store, forge } = harness({ fake: { mode: 'gated', sources: [teamPull(1)] } })
+  const before = store()
+  const first = before.cache.read(false)
+  await settle()
+  // The account switches and a save replaces the store while the read is in flight.
+  forge.state.credential = 'token-b'
+  const second = store({ includeBotReviews: true }, before).cache.read(false)
+  await settle()
+  forge.state.mode = 'fail'
+  forge.release()
+  await first
+  const snapshot = await second
+  assert.equal(forge.reads, 2, 'the new account is read after the old read')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'], 'no rows of token-a under token-b')
+})
+
+test('a switched credential while a cut-off read still runs fails that forge, not the build', async () => {
+  const { store, forge, clock } = harness({ fake: { mode: 'hang', sources: [teamPull(1)] } })
+  const current = store()
+  const pending = current.cache.read(false)
+  await settle()
+  clock.advance(READ_DEADLINE.softMs + READ_DEADLINE.graceMs)
+  await pending
+  forge.state.credential = 'token-b'
+  const snapshot = await current.cache.read(true)
+  assert.equal(snapshot.status, 'partial')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'])
+  assert.equal(snapshot.meta.forges.fake.outcome, 'failed')
+  assert.equal(forge.reads, 1, 'not read again while the old read runs')
+})

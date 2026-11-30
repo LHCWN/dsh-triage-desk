@@ -1,7 +1,6 @@
 {
   "snapshot": {
     "ok": true,
-    "status": "ok",
     "generatedAt": "2026-01-08T12:00:00.000Z",
     "sources": [
       {
@@ -9,14 +8,16 @@
         "login": "me",
         "label": "me",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       },
       {
         "kind": "org",
         "login": "acme",
         "label": "acme",
         "repos": 1,
-        "large": false
+        "large": false,
+        "forge": "github"
       }
     ],
     "orgs": [
@@ -56,7 +57,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 1,
@@ -72,9 +74,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-1",
             "checks": {
               "state": "none",
@@ -93,7 +95,8 @@
             "optional": false,
             "waitingOn": [
               "you"
-            ]
+            ],
+            "forge": "github"
           },
           {
             "id": "acme/app#21",
@@ -101,7 +104,8 @@
             "source": {
               "kind": "org",
               "login": "acme",
-              "label": "acme"
+              "label": "acme",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 21,
@@ -117,9 +121,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-21",
             "checks": {
               "state": "none",
@@ -138,7 +142,8 @@
             "optional": false,
             "waitingOn": [
               "team:platform"
-            ]
+            ],
+            "forge": "github"
           }
         ]
       },
@@ -151,7 +156,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 2,
@@ -167,6 +173,8 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": "APPROVED",
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
             "approvedBy": [
               {
                 "login": "review-app",
@@ -177,8 +185,6 @@
                 "bot": false
               }
             ],
-            "mergeable": "MERGEABLE",
-            "mergeStateStatus": null,
             "headRefName": "feature-2",
             "checks": {
               "state": "none",
@@ -203,7 +209,8 @@
             "optional": false,
             "rereviewCause": "new-head",
             "reason": "changes-after-my-review",
-            "reasonDetail": "new head b2 committed 2026-01-06T11:00:00Z; your last action was 2026-01-06T10:30:00Z"
+            "reasonDetail": "new head b2 committed 2026-01-06T11:00:00Z; your last action was 2026-01-06T10:30:00Z",
+            "forge": "github"
           },
           {
             "id": "acme/app#3",
@@ -211,7 +218,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 3,
@@ -227,9 +235,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-3",
             "checks": {
               "state": "none",
@@ -254,7 +262,8 @@
             "optional": false,
             "rereviewCause": "re-requested",
             "reason": "re-review-requested",
-            "reasonDetail": "the author re-requested your review; your last action was 2026-01-06T10:30:00Z"
+            "reasonDetail": "the author re-requested your review; your last action was 2026-01-06T10:30:00Z",
+            "forge": "github"
           },
           {
             "id": "acme/app#4",
@@ -262,7 +271,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "acme/app",
             "number": 4,
@@ -278,9 +288,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": null,
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approvedBy": [],
             "headRefName": "feature-4",
             "checks": {
               "state": "none",
@@ -305,7 +315,8 @@
             "optional": false,
             "rereviewCause": "author-reply",
             "reason": "author-replied",
-            "reasonDetail": "author replied to you at 2026-01-06T11:00:00Z; your last action was 2026-01-06T10:00:00Z"
+            "reasonDetail": "author replied to you at 2026-01-06T11:00:00Z; your last action was 2026-01-06T10:00:00Z",
+            "forge": "github"
           }
         ]
       },
@@ -318,7 +329,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "me/app",
             "number": 5,
@@ -334,14 +346,14 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": "APPROVED",
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
             "approvedBy": [
               {
                 "login": "reviewer",
                 "bot": false
               }
             ],
-            "mergeable": "MERGEABLE",
-            "mergeStateStatus": "CLEAN",
             "headRefName": "feature-5",
             "checks": {
               "state": "success",
@@ -361,7 +373,8 @@
             },
             "section": "feedback",
             "reason": "review-feedback",
-            "reasonDetail": "review-feedback"
+            "reasonDetail": "review-feedback",
+            "forge": "github"
           }
         ]
       },
@@ -374,7 +387,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "me/app",
             "number": 5,
@@ -390,14 +404,14 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": "APPROVED",
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
             "approvedBy": [
               {
                 "login": "reviewer",
                 "bot": false
               }
             ],
-            "mergeable": "MERGEABLE",
-            "mergeStateStatus": "CLEAN",
             "headRefName": "feature-5",
             "checks": {
               "state": "success",
@@ -417,7 +431,8 @@
             },
             "section": "merge",
             "reason": "ready-to-merge",
-            "reasonDetail": "review decision approved; checks success"
+            "reasonDetail": "review decision approved; checks success",
+            "forge": "github"
           },
           {
             "id": "me/app#6",
@@ -425,7 +440,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "me/app",
             "number": 6,
@@ -441,9 +457,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": "APPROVED",
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": "CLEAN",
+            "approvedBy": [],
             "headRefName": "feature-6",
             "checks": {
               "state": "success",
@@ -458,7 +474,8 @@
             "lastActivity": null,
             "section": "merge",
             "reason": "ready-to-merge",
-            "reasonDetail": "review decision approved; checks success"
+            "reasonDetail": "review decision approved; checks success",
+            "forge": "github"
           }
         ]
       },
@@ -471,7 +488,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "me/app",
             "number": 7,
@@ -487,9 +505,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": "APPROVED",
-            "approvedBy": [],
             "mergeable": "CONFLICTING",
             "mergeStateStatus": "CLEAN",
+            "approvedBy": [],
             "headRefName": "feature-7",
             "checks": {
               "state": "success",
@@ -504,7 +522,8 @@
             "lastActivity": null,
             "section": "respond",
             "reason": "conflict",
-            "reasonDetail": "conflict"
+            "reasonDetail": "conflict",
+            "forge": "github"
           },
           {
             "id": "me/app#31",
@@ -512,7 +531,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "section": "respond",
             "repo": "me/app",
@@ -539,7 +559,8 @@
               "author": null,
               "at": "2026-01-07T11:00:00Z",
               "mine": false
-            }
+            },
+            "forge": "github"
           },
           {
             "id": "me/app#30",
@@ -547,7 +568,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "section": "respond",
             "repo": "me/app",
@@ -569,7 +591,8 @@
             ],
             "reason": "assigned-to-you",
             "reasonDetail": "assigned to you",
-            "lastActivity": null
+            "lastActivity": null,
+            "forge": "github"
           }
         ]
       },
@@ -582,7 +605,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "repo": "me/app",
             "number": 8,
@@ -598,9 +622,9 @@
             "updatedAt": "2026-01-01T12:00:00Z",
             "draft": false,
             "reviewDecision": "APPROVED",
-            "approvedBy": [],
             "mergeable": "MERGEABLE",
             "mergeStateStatus": "UNSTABLE",
+            "approvedBy": [],
             "headRefName": "feature-8",
             "checks": {
               "state": "failure",
@@ -615,7 +639,8 @@
             "lastActivity": null,
             "section": "ci",
             "reason": "checks-failing",
-            "reasonDetail": "0 failing check(s) on the pull request head"
+            "reasonDetail": "0 failing check(s) on the pull request head",
+            "forge": "github"
           },
           {
             "id": "me@me/app@main",
@@ -623,7 +648,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "section": "ci",
             "repo": "me/app",
@@ -650,7 +676,8 @@
               "truncated": false
             },
             "labels": [],
-            "assignees": []
+            "assignees": [],
+            "forge": "github"
           },
           {
             "id": "me@me/app@six-days",
@@ -658,7 +685,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "section": "ci",
             "repo": "me/app",
@@ -685,7 +713,8 @@
               "truncated": false
             },
             "labels": [],
-            "assignees": []
+            "assignees": [],
+            "forge": "github"
           }
         ]
       },
@@ -698,7 +727,8 @@
             "source": {
               "kind": "user",
               "login": "me",
-              "label": "me"
+              "label": "me",
+              "forge": "github"
             },
             "section": "issues",
             "repo": "me/app",
@@ -718,7 +748,8 @@
             "assignees": [],
             "reason": "new-unassigned",
             "reasonDetail": "opened in the last 30 days and unassigned",
-            "lastActivity": null
+            "lastActivity": null,
+            "forge": "github"
           }
         ]
       }
@@ -766,8 +797,28 @@
         "cost": 7,
         "remaining": 4000,
         "resetAt": "2026-01-01T11:00:00Z"
+      },
+      "forges": {
+        "github": {
+          "label": "GitHub",
+          "outcome": "complete",
+          "user": {
+            "login": "me",
+            "name": "Me",
+            "avatarUrl": null
+          },
+          "readAt": "2026-01-08T12:00:00.000Z",
+          "ttlMs": 1200000,
+          "rateLimit": {
+            "cost": 7,
+            "remaining": 4000,
+            "resetAt": "2026-01-01T11:00:00Z"
+          },
+          "error": null
+        }
       }
-    }
+    },
+    "status": "ok"
   },
   "sourceKeys": {
     "user:me": {

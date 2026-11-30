@@ -40,6 +40,23 @@ await check('successful snapshots are cached and force rebuilds', async () => {
   assert.equal(builds, 2)
 })
 
+await check('the build is told whether the read was forced, and the TTL runs on the given clock', async () => {
+  const forced = []
+  let now = 0
+  const cache = createSnapshotCache(async ({ force }) => {
+    forced.push(force)
+    return okSnapshot
+  }, 60_000, () => true, () => now)
+  await cache.read(false)
+  await cache.read(true)
+  now = 59_999
+  await cache.read(false)
+  assert.deepEqual(forced, [false, true], 'fresh until the TTL passes on the injected clock')
+  now = 120_000
+  await cache.read(false)
+  assert.deepEqual(forced, [false, true, false])
+})
+
 await check('failures are not cached for the success TTL', async () => {
   let builds = 0
   const cache = createSnapshotCache(
