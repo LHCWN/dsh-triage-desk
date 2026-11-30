@@ -27,7 +27,7 @@ export async function buildSnapshot(adapter, settings, { signal, clock }) {
   const result = await adapter.fetch({ signal })
   const now = clock.now()
   const classified = classify(result.facts, {
-    me: new Set(result.me),
+    me: result.me,
     includeBotReviews: settings.includeBotReviews,
     requireGreenChecks: settings.requireGreenChecks,
   }, now)
