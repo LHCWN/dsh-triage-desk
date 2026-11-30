@@ -189,6 +189,9 @@ window.__ModuleLoader__.load({
       'meta.branch': 'branch',
       'branch.title': 'Checks on branch {ref}',
       'meta.approvedByOthers': 'already approved by others',
+      'meta.approvedBy': 'approved by {names}',
+      'meta.approverBot': '{login} (bot)',
+      'meta.approversMore': '{names} +{n}',
       'time.now': 'just now',
       'time.minutes': '{n}m',
       'time.hours': '{n}h',
@@ -564,6 +567,9 @@ window.__ModuleLoader__.load({
       'meta.branch': '分支',
       'branch.title': '分支 {ref} 的检查',
       'meta.approvedByOthers': '已被他人批准',
+      'meta.approvedBy': '已由 {names} 批准',
+      'meta.approverBot': '{login}（机器人）',
+      'meta.approversMore': '{names} 及另外 {n} 位',
       'time.now': '刚刚',
       'time.minutes': '{n} 分钟',
       'time.hours': '{n} 小时',
@@ -1812,6 +1818,23 @@ window.__ModuleLoader__.load({
 
     function isReviewGroup(section) {
       return section === 'review' || section === 'rereview'
+    }
+
+    /**
+     * Who approved a PR in a review group: names (bots tagged) when the host
+     * sends `approvedBy`, the generic label for an older host or approvals
+     * outside the review window.
+     */
+    function approvedMeta(t, item) {
+      const approvers = Array.isArray(item.approvedBy)
+        ? item.approvedBy.filter((entry) => entry && typeof entry.login === 'string' && entry.login !== '')
+        : []
+      if (approvers.length === 0) return h('span', { key: 'approved' }, t('meta.approvedByOthers'))
+      const label = (entry) => (entry.bot === true ? t('meta.approverBot', { login: entry.login }) : entry.login)
+      const shown = approvers.slice(0, 2).map(label).join(', ')
+      const names = approvers.length > 2 ? t('meta.approversMore', { names: shown, n: approvers.length - 2 }) : shown
+      return h('span', { key: 'approved', title: t('meta.approvedBy', { names: approvers.map(label).join(', ') }) },
+        t('meta.approvedBy', { names }))
     }
 
     function optionalReview(section, item) {
@@ -3411,7 +3434,7 @@ window.__ModuleLoader__.load({
       }
       if (reason) meta.push(h('span', { key: 'reason', title: item.reasonDetail || reason }, reason))
       if (isReviewGroup(section) && item.reviewDecision === 'APPROVED') {
-        meta.push(h('span', { key: 'approved' }, t('meta.approvedByOthers')))
+        meta.push(approvedMeta(t, item))
       }
       if (optionalReview(section, item)) meta.push(h('span', { key: 'optional' }, t('meta.optionalReview')))
       if (when) meta.push(h('span', { key: 'when' }, when))

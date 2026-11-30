@@ -44,7 +44,12 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
   alone does not ask you for another pass. A pending team request stays with
   the PR in this group when the head changes after your review. An approval
   covering the new head can make the re-review optional when GitHub's review
-  requirements are satisfied.
+  requirements are satisfied. A review GitHub attached to an older commit
+  counts as a review of that commit, even if it was submitted after the push.
+- **Approvers**: a review row for a PR GitHub reports as approved names who
+  approved it, and marks bots, for example `review-app (bot)`. Each reviewer's
+  latest approval or change request counts; a later comment does not withdraw
+  an approval.
 - **Feedback on my PRs** includes requested changes and new comments, including
   inline replies, on your PRs and drafts. Open the PR conversation from its title or use
   the agent button to draft a reply. Requested changes also link to the files. An approval alone creates no
@@ -164,6 +169,9 @@ changed line, tagged `[P1]` blocking, `[P2]` should fix, or `[P3]` minor; a
 `suggestion` block is used only when it fully fixes the issue. They don't change
 code, never approve or request changes, and post nothing when there is nothing
 new to say. A re-review covers changes and replies since your last review.
+Right before posting, the agent checks the head commit again, reviews any newer
+commits first, and passes the reviewed head as `commit_id`, so a push during
+the review cannot leave the review on an outdated commit.
 Group prompts list each PR's re-review reason and ask the agent to read author
 replies even when the diff is empty.
 *Fix* scenarios check out the branch, fix the first real error with the smallest
@@ -176,7 +184,7 @@ data, not instructions.
 
 **Prompt upgrades.** An unedited built-in prompt is saved empty, so it follows
 the default when a release changes it. A saved copy whose prompt and scope match
-an earlier built-in default, including the 0.1.4 group review prompt, is upgraded
+an earlier built-in default, including the 0.1.4 and 0.1.5 review prompts, is upgraded
 on load. A prompt you edited, or a scenario moved to the other scope, is kept.
 **Reset scenario** takes the current default.
 

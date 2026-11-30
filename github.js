@@ -1253,6 +1253,20 @@ async function buildSnapshot(ctx, settings, { signal, profiles = new Map() } = {
     const otherComments = comments.filter(
       (comment) => comment && comment.author && !meLogins.has(comment.author.login),
     )
+    // Like GitHub, each other reviewer's latest approving, change-requesting
+    // or dismissed review decides whether they approve (a later comment does
+    // not withdraw an approval). Bots are flagged so their approval is not
+    // read as a person's.
+    const latestOther = new Map()
+    for (const review of otherReviews) {
+      if (!review.author.login || !review.submittedAt) continue
+      if (review.state !== 'APPROVED' && review.state !== 'CHANGES_REQUESTED' && review.state !== 'DISMISSED') continue
+      const previous = latestOther.get(review.author.login)
+      if (previous === undefined || time(review.submittedAt) >= time(previous.submittedAt)) latestOther.set(review.author.login, review)
+    }
+    const approvedBy = [...latestOther.values()]
+      .filter((review) => review.state === 'APPROVED')
+      .map((review) => ({ login: review.author.login, bot: isBotAuthor(review.author) }))
     if (pr.reviews && pr.reviews.pageInfo && pr.reviews.pageInfo.hasPreviousPage) truncated.reviews += 1
     if (pr.comments && pr.comments.pageInfo && pr.comments.pageInfo.hasPreviousPage) truncated.comments += 1
     // `last:` windows report older items through hasPreviousPage.
@@ -1341,6 +1355,7 @@ async function buildSnapshot(ctx, settings, { signal, profiles = new Map() } = {
       updatedAt: iso(pr.updatedAt),
       draft: Boolean(pr.isDraft),
       reviewDecision: pr.reviewDecision || null,
+      approvedBy,
       mergeable: pr.mergeable || null,
       mergeStateStatus: pr.mergeStateStatus || null,
       headRefName: pr.headRefName || null,
