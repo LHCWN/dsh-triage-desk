@@ -59,8 +59,9 @@ function assertWarnings({ snapshot }, expected) {
 
 /** The snapshot and the profile source keys of one build; `meta.durationMs` varies per run and is dropped. */
 async function build(answers, config = {}, profiles = new Map()) {
-  const { ctx } = fakeCtx(answers)
+  const { ctx, errors } = fakeCtx(answers)
   const snapshot = await buildSnapshot(ctx, settings(config), { profiles })
+  assert.deepEqual(errors, [], 'the fake gh accepted every query and answer')
   delete snapshot.meta.durationMs
   return { snapshot, sourceKeys: Object.fromEntries(profiles) }
 }

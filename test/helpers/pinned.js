@@ -10,6 +10,8 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const UPDATE = process.env.UPDATE_PINNED === '1'
+// CI must compare, never rewrite, even when the variable leaks into its environment.
+assert.ok(!(UPDATE && process.env.CI), 'UPDATE_PINNED=1 is set on CI; pinned files are only rewritten locally')
 
 export function assertPinned(name, value) {
   const shown = `test/pinned/${name}.json`
@@ -18,6 +20,8 @@ export function assertPinned(name, value) {
   const actual = JSON.parse(JSON.stringify(value))
   if (UPDATE) {
     fs.writeFileSync(file, JSON.stringify(actual, null, 2) + '\n')
+    if (process.env.UPDATE_PINNED_LOG) fs.appendFileSync(process.env.UPDATE_PINNED_LOG, name + '\n')
+    console.log(`rewrote ${shown}`)
     return
   }
   assert.ok(fs.existsSync(file), `${name}: no pinned file ${shown}; run npm run test:update and review it`)

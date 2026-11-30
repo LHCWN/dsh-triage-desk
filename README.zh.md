@@ -148,7 +148,7 @@ Toast 提示会写明智能体和终端，例如*已在 Ghostty 中打开 Codex�
 
 ```sh
 npm install     # 安装开发依赖并启用 pre-commit 钩子
-npm run check   # lint、文档链接以及所有离线 smoke
+npm run check   # lint、文档链接、node:test 测试套件以及所有离线 smoke
 ```
 
 `npm run smoke:host` 是针对 GitHub 的线上检查，会消耗配额，因此不属于 `npm run check`。smoke 说明、目录结构和发布流程见[参考文档](docs/REFERENCE.md#development)；模块地图见[架构](docs/ARCHITECTURE.md)。

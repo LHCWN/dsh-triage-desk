@@ -803,17 +803,18 @@ locale/      Plugin Manager display metadata (en, zh)
 icon.svg     plugin icon
 docs/        this reference, the architecture map and shared contracts, the local dev workflow
 dev/         smoke scripts and fixtures used while developing (not shipped in npm)
+test/        node:test suite, shared fake gh and pinned snapshot output (not shipped in npm)
 ```
 
 Setup and the default gate:
 
 ```sh
 npm install           # installs ESLint + React for the render smoke and sets .githooks
-npm run check         # lint + docs links + all offline smokes
+npm run check         # lint + docs links + node:test suite + all offline smokes
 npm test              # alias for npm run check
 ```
 
-The pre-commit hook runs `npm run check`; it is enabled by the `prepare` script
+Development needs Node 22 (the CI version) or later. The pre-commit hook runs `npm run check`; it is enabled by the `prepare` script
 (`git config core.hooksPath .githooks`). CI (`.github/workflows/check.yml`) runs
 the same command with `npm ci` on ubuntu and Windows (`check` and
 `check (windows-latest)`, which include `smoke:paste` and `smoke:windows`), and
@@ -826,6 +827,12 @@ The local install and reload rules are in [DEV_LOCAL.md](DEV_LOCAL.md).
 
 Checks:
 
+- `npm run test:unit`: runs the `node:test` suite (`test/**/*.test.js`). Its
+  characterization tests build snapshots from a fake `gh` with the clock pinned
+  and compare them with the files in `test/pinned/`; after an intended change
+  to the inbox output, `npm run test:update` rewrites those files (and removes
+  ones no test pins) for review. Details:
+  [architecture](ARCHITECTURE.md#verification).
 - `npm run check:docs`: verifies that relative links, images and `[ref]:`
   definitions in every shipped Markdown file (both READMEs, the changelog, and
   `docs/`) resolve from the linking file's directory with exact case, and that

@@ -353,12 +353,15 @@ binding persist.
   - `test/snapshot.test.js` — characterization tests: `buildSnapshot` with the
     clock pinned (`mock.timers`, `Date` only) and fixed fixture dates, covering
     every section, the limit and degradation warnings, item and branch IDs,
-    and the source keys of `profiles`. Each case compares the whole snapshot
-    (minus `meta.durationMs`) and the source keys with a file in
-    `test/pinned/` by `assert.deepStrictEqual`.
-  - `npm run test:update` rewrites the pinned files (`UPDATE_PINNED=1`; extra
-    arguments name test files). Review their diff like code: a changed file
-    means changed inbox output.
+    and the source keys of `profiles`. Each case but the ID-rule check compares
+    the whole snapshot (minus `meta.durationMs`) and the source keys with a
+    file in `test/pinned/` by `assert.deepStrictEqual`; the ID-rule check
+    asserts the rules directly. A query the fake `gh` rejects, or an answer
+    that throws, fails the case instead of showing up as a degraded source.
+  - `npm run test:update` rewrites the pinned files (`UPDATE_PINNED=1`, refused
+    on CI; extra arguments go to `node --test`, and without a test file among
+    them the whole suite runs and pinned files no test wrote are removed).
+    Review their diff like code: a changed file means changed inbox output.
 - `dev/smoke-snapshot.mjs` runs `buildSnapshot` and the host cache against the
   shared fake `gh`; add a case there when changing section classification,
   pagination, quota limits or snapshot failure handling, and rewrite the

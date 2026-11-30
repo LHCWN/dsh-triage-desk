@@ -264,7 +264,7 @@ All fields, including agents, scenarios, and clone search, are in the
 
 ```sh
 npm install     # dev dependencies and the pre-commit hook
-npm run check   # lint, docs links, and all offline smokes
+npm run check   # lint, docs links, the node:test suite, and all offline smokes
 ```
 
 `npm run smoke:host` is a live check against GitHub that spends quota, so it is

@@ -149,10 +149,24 @@ function validateQuery(query, vars) {
  * (vars, spec). A function answer returns a handle; any other value is the
  * response data. A missing answer returns empty results. Shortcuts: `orgs`
  * for the viewer's memberships, `prs(login)` for routed search PRs.
+ *
+ * `runGh` turns a throwing spawn into an "unavailable" GhError, which the
+ * snapshot reports as a degraded source. So every error thrown here (a
+ * rejected query or a throwing answer) is also kept in `errors`; a test that
+ * expects none asserts the list is empty.
  */
 export function fakeCtx(answers = {}) {
   const calls = []
+  const errors = []
   const spawn = (spec) => {
+    try {
+      return answer(spec)
+    } catch (error) {
+      errors.push(error)
+      throw error
+    }
+  }
+  const answer = (spec) => {
     const vars = {}
     let query = ''
     for (let index = 0; index < spec.argv.length - 1; index += 1) {
@@ -201,6 +215,7 @@ export function fakeCtx(answers = {}) {
   }
   return {
     calls,
+    errors,
     ctx: { subprocess: { spawn, resolveExecutable: async (command) => command } },
   }
 }
