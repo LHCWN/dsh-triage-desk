@@ -5,6 +5,7 @@
  * low-quota adaptive TTL).
  * Run with `npm run smoke:cache`. Not shipped in the npm package.
  */
+import './fixtures/no-gitcode-env.mjs'
 import assert from 'node:assert/strict'
 import { createSnapshotCache, shouldCacheSnapshot } from '../index.js'
 

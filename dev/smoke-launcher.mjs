@@ -5,6 +5,7 @@
  * plans. Runs entirely in a temp directory; never opens a terminal.
  * Run with `npm run smoke:launcher`.
  */
+import './fixtures/no-gitcode-env.mjs'
 import assert from 'node:assert/strict'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
@@ -76,6 +77,9 @@ import {
   DSH_TARGET,
   DISCOVERABLE_AGENTS,
 } from '../launcher.js'
+
+/** A Windows agent probe; the GitCode credential lookup also runs PowerShell, marked `__td_gc__`. */
+const isAgentProbe = (spec) => spec.argv[0] === 'powershell.exe' && !String(spec.argv.at(-1)).includes('__td_gc__')
 
 const checks = []
 function check(name, callback) {
@@ -1579,7 +1583,7 @@ await checkAsync('a launch detects again once when the cached agent path is gone
         let probes = 0
         await withPlatformHost(platform, (spec, handle) => {
           // Linux also probes for python3 and terminals: count the agent probes.
-          if (windows ? spec.argv[0] === 'powershell.exe' : spec.argv[3] === 'triage-desk' && spec.argv.includes('codex')) {
+          if (windows ? isAgentProbe(spec) : spec.argv[3] === 'triage-desk' && spec.argv.includes('codex')) {
             probes += 1
             const found = probes === 1 ? oldPath : fresh
             return found === null ? handle(1, '') : handle(0, probeOutput(['codex'], () => found))
@@ -1625,7 +1629,7 @@ await checkAsync('a Windows re-detection decides the draft with the fresh shim v
   let probes = 0
   try {
     await withPlatformHost('win32', (spec, handle) => {
-      if (spec.argv[0] === 'powershell.exe') {
+      if (isAgentProbe(spec)) {
         probes += 1
         return handle(0, probeOutput(['claude'], () => (probes === 1 ? oldPath : newPath)))
       }

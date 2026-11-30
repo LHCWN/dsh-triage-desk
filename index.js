@@ -16,10 +16,16 @@
  * everything goes through Cordis context services and Node builtins.
  */
 
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
 import { isDeepStrictEqual } from 'node:util'
 import { SECTION_IDS } from './classify.js'
 import { systemClock } from './forges/contract.js'
 import { githubForge } from './forges/github/index.js'
+import { checkGitcodeConnection, noteGitcodeRead } from './forges/gitcode/connection.js'
+import { lookupGitcodeCredential } from './forges/gitcode/credential.js'
+import { createFetchTransport } from './forges/gitcode/http.js'
+import { createGitcodeAccount, gitcodeForge } from './forges/gitcode/index.js'
 import { normalizeSettings, REFRESH_SECONDS } from './settings.js'
 import {
   DEFAULT_CLONE_DIRS,
@@ -46,7 +52,7 @@ import { BadRequest, LaunchError, errorMessage, launchErrorStatus } from './host
 import { createGh } from './host/gh.js'
 import { CONFIG_BODY_LIMIT, readJsonBody, readLaunchBody, readFindCommands, sendJson, jsonResponse } from './host/http.js'
 import { createLaunch } from './host/launch.js'
-import { createProcesses } from './host/processes.js'
+import { createProcesses, loginShellFor } from './host/processes.js'
 import { createSnapshotStore } from './host/snapshot.js'
 import { formatToolText } from './host/tool-text.js'
 
@@ -58,6 +64,7 @@ const LAUNCH_PATH = '/triage-desk/launch'
 const PROMPT_PATH = '/triage-desk/prompt'
 const AGENTS_FIND_PATH = '/triage-desk/agents/find'
 const CLONES_PATH = '/triage-desk/clones'
+const GITCODE_CONNECTION_PATH = '/triage-desk/connections/gitcode'
 
 export const name = 'triage-desk'
 export const inject = ['webServer', 'connection', 'subprocess', 'tools', 'systemPrompt']
@@ -85,6 +92,26 @@ export function apply(ctx, config = {}) {
   }
   let lastSaveError = null
 
+  /*
+   * The GitCode account outlives settings saves: its credential (looked up
+   * at start and by Settings' "Check again", never saved), its request
+   * budget and its connection state. The lookup runs the login-shell or
+   * PowerShell probe through the current wiring's process runner.
+   */
+  const gitcodeTransport = createFetchTransport()
+  const gitcodeAccount = createGitcodeAccount({
+    clock: systemClock,
+    lookup: () => lookupGitcodeCredential({
+      env: process.env,
+      platform,
+      runProcess: (argv, options) => host.runProcess(argv, options),
+      readFile: (file) => fs.readFile(file, 'utf8'),
+      homedir: os.homedir(),
+      shell: loginShellFor(platform),
+    }),
+  })
+  const checkGitcode = (refresh) => checkGitcodeConnection({ account: gitcodeAccount, transport: gitcodeTransport, clock: systemClock, refresh })
+
   /* ------------------------------------------------------------------ wiring */
 
   /**
@@ -102,7 +129,16 @@ export function apply(ctx, config = {}) {
     // The service is looked up per call, so a call from a disposed context
     // fails like one (a transient snapshot) instead of using a stale service.
     const transport = { spawn: (spec) => ctx.subprocess.spawn(spec) }
-    const forges = [githubForge({ settings, transport, clock: systemClock, prepare: gh.resolveGh })]
+    const forges = [
+      githubForge({ settings, transport, clock: systemClock, prepare: gh.resolveGh }),
+      gitcodeForge({
+        settings,
+        transport: gitcodeTransport,
+        clock: systemClock,
+        account: gitcodeAccount,
+        onRead: (result, error) => noteGitcodeRead(gitcodeAccount, result, error),
+      }),
+    ]
     const snapshots = createSnapshotStore({ forges, settings, log: safeLog, previous })
     return { settings, ...processes, ...gh, ...snapshots }
   }
@@ -162,6 +198,8 @@ export function apply(ctx, config = {}) {
     return { inputs, parts: { github, agents, clones }, launcherSettings, ...github, ...agents, ...clones, ...launch }
   }
   let host = wire(config)
+  // A build waits for the first lookup, so GitCode is not skipped while it runs.
+  const gitcodeLookedUp = gitcodeAccount.refresh().catch(() => false)
 
   /**
    * Saved settings are applied to this running instance. Restarting it would
@@ -278,6 +316,7 @@ export function apply(ctx, config = {}) {
             force = false
           }
           try {
+            await gitcodeLookedUp
             return jsonResponse(200, await cache.read(force))
           } catch (error) {
             safeLog('warn', 'snapshot route failed: %s', errorMessage(error))
@@ -568,6 +607,22 @@ export function apply(ctx, config = {}) {
     }
   })
 
+  /*
+   * GitCode's connection card: GET answers the last known state (checking
+   * once when there is none), POST ("Check again") looks the token up again
+   * and checks it. Neither answer carries the token, only where it came from.
+   */
+  route(GITCODE_CONNECTION_PATH, ['GET', 'POST'], 'triage-desk: GET/POST /triage-desk/connections/gitcode', async (req, res) => {
+    try {
+      await gitcodeLookedUp
+      const known = req.method === 'GET' ? gitcodeAccount.status() : null
+      sendJson(res, 200, { ok: true, connection: known || await checkGitcode(req.method === 'POST') })
+    } catch (error) {
+      safeLog('warn', 'GitCode connection check failed: %s', errorMessage(error))
+      sendJson(res, 500, { ok: false, error: { code: 'check-failed', message: 'the GitCode connection could not be checked' } })
+    }
+  })
+
   route('/triage-desk/auth', ['GET'], 'triage-desk: GET /triage-desk/auth', async (req, res, { readGhAuth }) => {
     try {
       sendJson(res, 200, { ok: true, auth: await readGhAuth() })
@@ -705,6 +760,7 @@ export function apply(ctx, config = {}) {
       if (input.sections !== undefined && !Array.isArray(input.sections)) {
         throw new Error('sections must be an array of section ids')
       }
+      await gitcodeLookedUp
       const snapshot = await cache.read(input.refresh === true, exec && exec.signal)
       const wanted = Array.isArray(input.sections) ? new Set(input.sections) : null
       return {
