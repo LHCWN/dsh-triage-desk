@@ -148,8 +148,9 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
   // and records the `scan-budget` warning the first time it says no. It also
   // says no once `signal` aborted (the host's deadline, which reports it), so
   // the read returns what it has.
+  const aborted = () => signal !== undefined && signal !== null && signal.aborted
   const canStartQuery = () => {
-    if (signal !== undefined && signal !== null && signal.aborted) return false
+    if (aborted()) return false
     let reason = null
     if (quotaExhausted) {
       reason = 'GitHub reported a rate limit; remaining pages, sources and searches were skipped.'
@@ -187,7 +188,10 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
       throw error
     }
   }
+  // A query that fails once the read was aborted failed because of the abort
+  // (gh was killed): the host reports the deadline, so it is no source failure.
   const sourceUnavailable = (state, what, error) => {
+    if (aborted()) return
     warnings.push({ code: 'source-unavailable', message: `${sourceName(state.source)}: ${what} failed: ${errorText(error)}` })
   }
 
@@ -294,7 +298,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
   // needed a lighter level is large; false when the error is something else
   // or the source is already at the lightest level.
   const stepDown = (state, error) => {
-    if (!isOverload(error) || state.profile.level === PULL_LEVELS.length - 1) return false
+    if (aborted() || !isOverload(error) || state.profile.level === PULL_LEVELS.length - 1) return false
     state.profile.level += 1
     markLarge(state)
     return true
@@ -338,6 +342,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
     if (orgTeams.length > 0) state.teams = orgTeams
   }
   const pullSearchFailed = (state, what, error) => {
+    if (aborted()) return
     if (firstScanError === null) firstScanError = error
     sourceUnavailable(state, what, error)
   }
@@ -398,7 +403,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
       const newIssues = state.issueData && state.issueData.newIssues
       state.busy = Boolean(newIssues && typeof newIssues.issueCount === 'number' && newIssues.issueCount > LARGE_NEW_ISSUES)
     } catch (error) {
-      warnings.push({ code: 'search-unavailable', message: `${source.login}: issue search failed: ${errorText(error)}` })
+      if (!aborted()) warnings.push({ code: 'search-unavailable', message: `${source.login}: issue search failed: ${errorText(error)}` })
     }
   }
 
@@ -545,7 +550,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
           state.repoAfter = cursor
         }
       } catch (error) {
-        if (isOverload(error)) {
+        if (isOverload(error) && !aborted()) {
           markLarge(state)
           await narrowBranchScan(state)
         } else {

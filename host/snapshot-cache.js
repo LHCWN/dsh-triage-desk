@@ -36,8 +36,8 @@ export function raceAbort(promise, signal) {
 
 /**
  * `build({ force })` makes a snapshot; `force` is true for a forced read.
- * `ttlMs` is a time or a function returning one; `cacheable(snapshot)`
- * decides what is kept; `now` gives the time.
+ * `ttlMs` is a time, or a function of the cached snapshot returning one;
+ * `cacheable(snapshot)` decides what is kept; `now` gives the time.
  */
 export function createSnapshotCache(build, ttlMs, cacheable, now = Date.now) {
   let state = { at: 0, snapshot: null }
@@ -45,7 +45,7 @@ export function createSnapshotCache(build, ttlMs, cacheable, now = Date.now) {
   let queuedForce = false
   let retired = false
   const shouldCache = typeof cacheable === 'function' ? cacheable : () => true
-  const ttl = () => (typeof ttlMs === 'function' ? ttlMs() : ttlMs)
+  const ttl = () => (typeof ttlMs === 'function' ? ttlMs(state.snapshot) : ttlMs)
   // `signal` cancels only this caller's wait. It is never forwarded into the
   // shared build: one cancelled tool call must not fail every `gh` call of a
   // build that other readers are waiting on (and that then gets cached).

@@ -66,3 +66,19 @@ test('GitHub adapter: an aborted read starts no further query and returns what i
   assert.deepEqual(result.facts.sources.map((facts) => facts.pulls.map((pull) => pull.id)), [['acme/app#7']])
   assert.ok(!result.warnings.some((warning) => warning.code === 'scan-budget'))
 })
+
+test('GitHub adapter: a gh call killed by the abort is the deadline, not a failed source', async () => {
+  const controller = new AbortController()
+  const { ctx } = fakeCtx({
+    orgs: ['acme'],
+    search: (login) => {
+      if (login === 'me') return ok(searchData({ prs: [pr({ number: 7, headOid: 'h7', requested: true })] }))
+      controller.abort()
+      return handle(1, '', 'gh: signal: killed')
+    },
+  })
+  const adapter = createGithubAdapter({ settings: normalizeSettings({ cwd: '/work', orgs: ['acme'] }), transport: ctx.subprocess, clock: fixedClock(0) })
+  const result = await adapter.fetch({ signal: controller.signal })
+  assert.deepEqual(result.warnings.map((warning) => warning.code), [], 'no source-unavailable or scan-budget warning')
+  assert.deepEqual(result.facts.sources.map((facts) => facts.source.login), ['me'])
+})

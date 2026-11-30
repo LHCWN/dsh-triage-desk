@@ -2729,6 +2729,18 @@ for (const target of ['dsh', 'claude']) {
   assert.equal(harness.store.get().sourceFilter, 'github:org:acme')
   assert.deepEqual(inboxView(harness).rows, ['PR 5'], 'GitHub\'s acme only')
   harness.click(sourceChips()[0])
+  const tags = harness.nodes().filter((node) => node.props?.className === 'adx-meta-source').map((node) => flattenTree(node.props.children).join(''))
+  assert.ok(tags.includes('source.onForge:Fake,acme') && tags.includes('source.onForge:GitHub,acme') && !tags.includes('acme'),
+    'row source tags name their forge')
+  const acmeLimit = (forge) => ({ ...limit('repos-truncated', 'acme', { scanned: 1, total: 2 }), forge })
+  harness.host.snapshot = { ...twoForges(), warnings: [acmeLimit('github'), acmeLimit('fake')] }
+  await harness.store.load(false)
+  await harness.flush()
+  assert.ok(harness.text().includes('limits.title:source.onForge:GitHub,acme, source.onForge:Fake,acme'),
+    'the limits notice keeps the same login on two forges apart')
+  harness.host.snapshot = twoForges()
+  await harness.store.load(false)
+  await harness.flush()
 
   let view = inboxView(harness)
   assert.ok(view.rows.includes('Fake PR 3') && view.rows.includes('Fake issue 3'), 'a PR and an issue with one number are two rows')

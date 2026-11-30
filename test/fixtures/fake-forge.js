@@ -120,8 +120,9 @@ export function fakeSource(kind, login, lists = {}) {
  * The fake adapter. `state` is read on every call, so a test changes the
  * forge between builds: `sources` (facts per source), `credential`
  * (null: not connected), `mode` (`ok`, `fail`, `rate-limit`, `hang`, `slow`:
- * answers only once its signal aborted), `warnings` and `ttlMs`.
- * `reads` counts the reads.
+ * answers only once its signal aborted, `abort-fail`: fails once its signal
+ * aborted, `gated`: answers when the test calls `release()`), `warnings`
+ * and `ttlMs`. `reads` counts the reads.
  */
 export function createFakeForge({ id = 'fake', label = 'Fake', ...initial } = {}) {
   const state = {
@@ -134,10 +135,13 @@ export function createFakeForge({ id = 'fake', label = 'Fake', ...initial } = {}
     ...initial,
   }
   const orgs = () => state.sources.filter((source) => source.source.kind === 'org').map((source) => source.source.login)
+  const gates = []
   const forge = {
     state,
     reads: 0,
     signals: [],
+    /** Lets the oldest `gated` read answer. */
+    release: () => gates.shift()(),
     adapter: {
       id,
       kind: 'fake',
@@ -159,9 +163,11 @@ export function createFakeForge({ id = 'fake', label = 'Fake', ...initial } = {}
           throw new ForgeError('rate-limit', 'the fake forge quota is used up', { reason: 'rate-limit', retryAt: '2026-01-08T13:00:00Z' })
         }
         if (state.mode === 'hang') return new Promise(() => {})
-        if (state.mode === 'slow') {
+        if (state.mode === 'slow' || state.mode === 'abort-fail') {
           await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+          if (state.mode === 'abort-fail') throw new ForgeError('server', 'the request was killed', { reason: 'failed' })
         }
+        if (state.mode === 'gated') await new Promise((resolve) => gates.push(resolve))
         return {
           viewer: { login: state.viewer, name: null, avatarUrl: null },
           me: [state.viewer],

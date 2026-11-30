@@ -29,9 +29,10 @@ files `npm pack` ships and fails on a missing one.
   falls back to the restart when wiring throws.
 - `host/` — one responsibility per module, each a factory over `{ ctx,
   settings, platform, log, … }` where it needs plugin state:
-  - `snapshot-cache.js` — `createSnapshotCache` (single flight, queued forced
-    refresh, `retire` for a replaced cache, `raceAbort` so a cancelled caller
-    never cancels the shared build), `shouldCacheSnapshot`,
+  - `snapshot-cache.js` — `createSnapshotCache(build, ttlMs, cacheable, now)`
+    (single flight, `build({ force })`, a TTL that may depend on the cached
+    snapshot, queued forced refresh, `retire` for a replaced cache,
+    `raceAbort` so a cancelled caller never cancels the shared build), `shouldCacheSnapshot`,
     `hasTransientWarnings`;
   - `snapshot.js` — `createSnapshotStore({ forges, settings, log, previous,
     clock, deadline })`: keeps each forge's last read, reads the due forges
@@ -359,19 +360,27 @@ whose read gives the top-level `user`, `orgs`, `settings`, `error`,
   facts with that forge's own `me`, and sorts all rows together.
 - **Caching.** Each forge's read is cached on its own `cacheTtlMs()`; low
   quota on one forge stretches only its own. A build reads only the forges
-  whose read is missing, expired, failed or lost data to a plugin reload;
-  *Refresh* (a forced read, `build({ force: true })`) reads all of them. The
-  composed snapshot is cached until the soonest forge cache time ends. A
-  read already in flight is joined, not repeated.
+  whose read is missing, expired, failed (a rate limit only once its
+  `retryAt` has passed) or lost data to a plugin reload; *Refresh* (a forced
+  read, `build({ force: true })`) reads all of them. The composed snapshot
+  stays fresh until the soonest forge read expires, counted from that read
+  (a read carried over by a save keeps its age), and not at all while a
+  forge needs reading again at once. A read already in flight for the same
+  credential is joined; one for another credential is waited for, then the
+  forge is read again.
 - **Deadlines.** Due forges are read at the same time. At
   `READ_DEADLINE.softMs` (45 s) a forge's signal aborts: GitHub's scan starts
   no further query and returns what it read, which is `incomplete` with a
-  `forge-deadline` warning. At `softMs + graceMs` (50 s, inside the agent
-  tool's 60 s) the build stops waiting and that forge has `failed` (reason
-  `timeout`). Deadlines come from `clock.timeout`, never the global timers,
-  so tests fire them by moving a manual clock.
+  `forge-deadline` warning; a read that fails after the soft abort (GitHub: a
+  gh call it killed) has `failed` with reason `timeout`, and GitHub's scan
+  records no source warning or lighter level for such a call. At
+  `softMs + graceMs` (50 s, inside the agent tool's 60 s) the build stops
+  waiting and that forge has `failed` (reason `timeout`); it is not read
+  again until that read ends. Deadlines come from `clock.timeout`, never the
+  global timers, so tests fire them by moving a manual clock.
 - **Accounts.** A forge whose `credential()` is null is `skipped` and its
-  rows are dropped. Cached rows read with another credential are dropped.
+  rows are dropped. Cached rows and failures of another credential are
+  dropped, also after a read joined across the switch.
 - **Outcomes.** `meta.forges[id]` is `{ label, outcome, user, readAt, ttlMs,
   rateLimit, error }`, with `outcome` one of `skipped`, `complete` (limit
   warnings only), `incomplete` (a non-limit warning or the soft deadline)
@@ -387,6 +396,10 @@ whose read gives the top-level `user`, `orgs`, `settings`, `error`,
 - **Snoozes.** The client prunes a snooze of a missing item only when its
   forge's outcome is `complete` (entries store `forge`; none means GitHub);
   an older host without `meta.forges` keeps the `ok`-only rule.
+- **Names.** With sources of two or more forges, the client's source chips,
+  row tags and limits notice (`sourceName`) and the tool text prefix each
+  source with its forge's `meta.forges[id].label`; limits are grouped by
+  forge and login.
 
 ### Adding a forge
 

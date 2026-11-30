@@ -298,3 +298,78 @@ test('a switched or removed credential drops the previous account\'s rows while 
   assert.deepEqual(idsIn(removed, 'review'), ['acme/app#7'])
   assert.equal(removed.meta.forges.fake.outcome, 'skipped')
 })
+
+test('a forge whose read fails after its soft deadline reports the deadline', async () => {
+  const { store, clock } = harness({ fake: { mode: 'abort-fail', sources: [teamPull(1)] } })
+  const pending = store().cache.read(false)
+  await settle()
+  clock.advance(READ_DEADLINE.softMs)
+  const snapshot = await pending
+  assert.equal(snapshot.meta.forges.fake.outcome, 'failed')
+  assert.equal(snapshot.meta.forges.fake.error.code, 'timeout')
+})
+
+test('a read cut off at the hard deadline is not started again while it is still running', async () => {
+  const { store, forge, clock } = harness({ fake: { mode: 'hang', sources: [teamPull(1)] } })
+  const current = store()
+  const pending = current.cache.read(false)
+  await settle()
+  clock.advance(READ_DEADLINE.softMs + READ_DEADLINE.graceMs)
+  await pending
+  const again = await current.cache.read(true)
+  assert.equal(forge.reads, 1, 'no second read piles up behind the hung one')
+  assert.equal(again.meta.forges.fake.outcome, 'failed')
+})
+
+test('a failed forge is read again on the next build, not after the cache time', async () => {
+  const { store, forge } = harness({ fake: { mode: 'fail', sources: [teamPull(1)] } })
+  const current = store()
+  assert.equal((await current.cache.read(false)).status, 'partial')
+  forge.state.mode = 'ok'
+  const next = await current.cache.read(false)
+  assert.equal(forge.reads, 2)
+  assert.equal(next.status, 'ok')
+})
+
+test('a rate-limited forge is not read again before its retry time', async () => {
+  const { store, forge, clock } = harness({ fake: { mode: 'rate-limit', sources: [teamPull(1)] } })
+  const current = store()
+  await current.cache.read(false)
+  await current.cache.read(false)
+  assert.equal(forge.reads, 1, 'retryAt is an hour away')
+  clock.advance(3_600_000)
+  forge.state.mode = 'ok'
+  assert.equal((await current.cache.read(false)).status, 'ok')
+  assert.equal(forge.reads, 2)
+})
+
+test('a carried-over read expires on its own cache time, not the save\'s', async () => {
+  const { store, github, clock } = harness({ fake: { sources: [teamPull(1)], ttlMs: 1_800_000 } })
+  const first = store()
+  await first.cache.read(false)
+  const githubCalls = github.calls.length
+  clock.advance(19 * 60_000)
+  const rules = store({ includeBotReviews: true }, first)
+  await rules.cache.read(false)
+  assert.equal(github.calls.length, githubCalls, 'GitHub\'s read is 19 minutes old')
+  clock.advance(2 * 60_000)
+  await rules.cache.read(false)
+  assert.ok(github.calls.length > githubCalls, 'at 21 minutes GitHub\'s 20-minute cache time has passed')
+})
+
+test('a read joined across a credential switch never shows the previous account\'s rows', async () => {
+  const { store, forge } = harness({ fake: { mode: 'gated', sources: [teamPull(1)] } })
+  const before = store()
+  const first = before.cache.read(false)
+  await settle()
+  // The account switches and a save replaces the store while the read is in flight.
+  forge.state.credential = 'token-b'
+  const second = store({ includeBotReviews: true }, before).cache.read(false)
+  await settle()
+  forge.state.mode = 'fail'
+  forge.release()
+  await first
+  const snapshot = await second
+  assert.equal(forge.reads, 2, 'the new account is read after the old read')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'], 'no rows of token-a under token-b')
+})
