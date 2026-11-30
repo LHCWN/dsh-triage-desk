@@ -31,7 +31,7 @@ export function createGithubAdapter({ settings, transport, clock, profiles = new
   return {
     id: 'github',
     kind: 'github',
-    // A failed snapshot's `error.code` is `gh-<reason>`, as before adapters.
+    // A failed snapshot's `error.code` is `gh-<reason>`, such as `gh-unauthenticated`.
     errorPrefix: 'gh',
     capabilities: { sections: SECTION_IDS },
     async fetch({ signal } = {}) {

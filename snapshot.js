@@ -66,19 +66,20 @@ export async function buildSnapshot(adapter, settings, { signal, clock }) {
  * puts the adapter's `errorPrefix` (by default its ID) before it.
  */
 export function failedSnapshot(adapter, settings, { code, message }, clock) {
+  const reported = snapshotSettings(adapter, settings)
   return {
     ok: false,
     status: 'error',
     generatedAt: new Date(clock.now()).toISOString(),
     sources: [],
-    orgs: settings.orgs,
+    orgs: reported.orgs,
     org: '',
     user: null,
     counts: { ...Object.fromEntries(SECTION_IDS.map((id) => [id, 0])), total: 0 },
     sections: SECTION_IDS.map((id) => ({ id, items: [] })),
     warnings: [],
     error: { code: `${adapter.errorPrefix || adapter.id}-${code}`, message },
-    settings: snapshotSettings(adapter, settings),
+    settings: reported,
     meta: { durationMs: 0, rateLimit: null },
   }
 }

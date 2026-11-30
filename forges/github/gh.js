@@ -27,6 +27,17 @@ const HTTP_STATUS = /\bHTTP (\d{3})\b/
 // gh reports it (measured): `gh: HTTP 502` or `gh: HTTP 504` for the HTML
 // error page, `unexpected end of JSON input` for an empty body.
 const GATEWAY_TIMEOUT = /\bHTTP 50[24]\b|unexpected end of JSON input/i
+// GitHub was not reached. gh prints `error connecting to <host>` for a
+// network error it recognizes; the rest are Go's net/http wordings it passes
+// through (DNS, refused or reset connections, timeouts before an answer, TLS
+// and proxy failures). Checked with gh 2.103.3: the binary has the first
+// wording, and an unreachable proxy prints `Post "https://api.github.com/
+// graphql": proxyconnect tcp: dial tcp …: connect: connection refused`.
+const NETWORK = /error connecting to|dial tcp|no such host|connection refused|connection reset|network is unreachable|i\/o timeout|tls handshake|proxyconnect/i
+// GitHub answered that the token may not do this: an SSO (SAML) organization
+// the token is not authorized for, a missing OAuth scope, or GraphQL's
+// FORBIDDEN wording.
+const FORBIDDEN = /SAML|required scopes|not been granted|Resource not accessible/i
 
 /** A GraphQL `errors` entry that reports a rate limit. */
 export const isGraphqlRateLimit = (error) => Boolean(error &&
@@ -55,9 +66,10 @@ function classifyGhFailure(result) {
   // Retried once like 'failed'; a pull search that still times out retries
   // lighter instead (PULL_LEVELS in scan.js).
   if (GATEWAY_TIMEOUT.test(message)) return new ForgeError('server', message, { reason: 'gateway-timeout' })
-  // Everything else is transient or unknown; ghGraphql retries 'failed'. With
-  // an HTTP status GitHub answered; without one it was not reached.
-  const code = status === null ? 'network' : status[1] === '403' ? 'forbidden' : 'server'
+  // Everything else is transient or unknown; ghGraphql retries 'failed'.
+  const code = NETWORK.test(message) ? 'network'
+    : FORBIDDEN.test(message) || (status !== null && status[1] === '403') ? 'forbidden'
+    : 'server'
   return new ForgeError(code, message, { reason: 'failed' })
 }
 

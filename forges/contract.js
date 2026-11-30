@@ -58,8 +58,8 @@ export const ERROR_CODES = Object.freeze([
 /**
  * A failure an adapter reports. `code` is the shared code; `reason` is the
  * adapter's own finer code, which the snapshot shows (`meta.lastError.code`,
- * `error.code` after the adapter's prefix), so the codes users already see do
- * not change. `retryAt` is an ISO time or null.
+ * and `error.code` after the adapter's prefix). `retryAt` is an ISO time or
+ * null.
  */
 export class ForgeError extends Error {
   /**
@@ -87,7 +87,9 @@ export class ForgeError extends Error {
 
 /**
  * Time, passed in like the transport. An adapter reads the time only through
- * `now` (milliseconds since the epoch) and waits only through `sleep`.
+ * `now` (milliseconds since the epoch) and waits only through `sleep`. It may
+ * bound a request with `AbortSignal.timeout`, which neither reads the time nor
+ * changes a result unless the forge is too slow.
  * @typedef {object} Clock
  * @property {() => number} now
  * @property {(ms: number) => Promise<void>} sleep
@@ -146,11 +148,12 @@ export const systemClock = Object.freeze({
  * @property {ForgeId} id
  * @property {string} kind  the adapter type, such as `github`
  * @property {string} [errorPrefix]  put before `ForgeError.reason` in a failed snapshot's
- *   `error.code`; the `id` when absent (GitHub keeps its earlier `gh`)
+ *   `error.code`; the `id` when absent (GitHub's is `gh`)
  * @property {Capabilities} capabilities
  * @property {(options?: { signal?: AbortSignal }) => Promise<ForgeResult>} fetch
  *   reads the forge; throws a `ForgeError` when nothing could be read
  * @property {() => number} cacheTtlMs  how long the last result stays fresh
  * @property {(slug: string) => RepoIdentity | null} parseSlug  null for a slug this forge cannot have
- * @property {() => object} settingsSummary  the forge's part of a snapshot's `settings`
+ * @property {() => { orgs: string[] }} settingsSummary  the forge's part of a snapshot's
+ *   `settings`; `orgs` lists the organizations the settings name (empty for none)
  */

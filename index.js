@@ -95,8 +95,8 @@ export function apply(ctx, config = {}) {
   const wireGithub = (settings, previous) => {
     const processes = createProcesses({ ctx, settings, platform })
     const gh = createGh({ settings, platform, findExecutable: processes.findExecutable, runProcess: processes.runProcess })
-    // The service is looked up per call, as before, so a call from a disposed
-    // context fails like one (a transient snapshot) instead of using a stale service.
+    // The service is looked up per call, so a call from a disposed context
+    // fails like one (a transient snapshot) instead of using a stale service.
     const transport = { spawn: (spec) => ctx.subprocess.spawn(spec) }
     const adapter = createGithubAdapter({ settings, transport, clock: systemClock, prepare: gh.resolveGh })
     const snapshots = createSnapshotStore({ adapter, settings, log: safeLog, previous })

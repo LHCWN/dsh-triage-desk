@@ -8,8 +8,10 @@ loader cannot load local imports. The public behavior is documented in
 ## Host half
 
 Everything host-side uses `ctx.*`; no `@deepseek-ai/*` imports. Host modules
-import the launcher layer only through `launcher.js`, and a forge only through
-its adapter entry (`forges/<kind>/index.js`, see [Forge adapters](#forge-adapters)).
+import the launcher layer only through `launcher.js`. A forge is read only
+through its adapter entry (`forges/<kind>/index.js`, see [Forge
+adapters](#forge-adapters)); settings normalization and validation
+(`settings.js`, `host/config.js`) also import `forges/<kind>/settings.js`.
 A new host, launcher or forge module must be covered by `package.json` `files`
 (`host/*.js`, `launcher/*.js`, `forges/*.js`, `forges/*/*.js` globs) and by the
 ESLint `files` list; `npm run check:package` imports the host entry from the
@@ -281,7 +283,9 @@ TypeScript and no build step.
   `facts` in the shapes at the top of `classify.js`, `warnings` and
   `meta: { calls, rateLimit }`. `capabilities.sections` lists the sections the
   adapter's facts can fill; `buildSnapshot` leaves any other section empty.
-  `errorPrefix` is optional (the `id` when absent; GitHub keeps `gh`).
+  `errorPrefix` is optional (the `id` when absent; GitHub's is `gh`).
+  `settingsSummary()` is the forge's part of a snapshot's `settings`,
+  including `orgs`, the organizations the settings name.
 - **Who owns what.** The adapter owns everything about how its API is read:
   query phases and their order, degradation (GitHub's pull-level ladder and
   per-source `profiles`), the quota gate and the longer cache time on low
@@ -301,21 +305,25 @@ TypeScript and no build step.
   known), `network`, `server`, `unavailable` (the adapter's client cannot run
   here) and `no-sources`. `reason` is the adapter's finer code, shown as
   `meta.lastError.code` and, after `errorPrefix`, as a failed snapshot's
-  `error.code`; GitHub's reasons are the codes it reported before adapters
-  (`unauthenticated`, `rate-limit`, `gateway-timeout`, `failed`, `timeout`,
-  `too-large`, `unavailable`, `no-sources`, `source-unavailable`).
+  `error.code`. GitHub's reasons are `unauthenticated`, `rate-limit`,
+  `gateway-timeout`, `failed`, `timeout`, `too-large`, `unavailable`,
+  `no-sources` and `source-unavailable`; a `failed` is `network` only for
+  gh's and Go's connection wordings, `forbidden` for SAML, scope and 403
+  answers, and `server` otherwise. A rate limit carries the reset time the
+  read last saw as `retryAt`.
 - **Transport and clock are passed in.** GitHub's transport is a subprocess
   runner (`{ spawn }`); an HTTP forge's can be `fetch` or a `curl` runner,
   swappable without touching the adapter. `clock` is `{ now, sleep }`; the
   host passes `systemClock`. An adapter never reads `Date.now()`, `new
-  Date()`, timers or `fetch` itself.
+  Date()`, `performance.now()`, timers or `fetch` itself; it may bound a
+  request with `AbortSignal.timeout`.
 - **Contract suite.** `test/helpers/forge-contract.js` (`adapterContract`)
   registers the same cases for every adapter on its recorded fixtures, with a
   fake transport and a fixed clock: the descriptor, every fact's shape (UTC
   timestamps, yes/no/unknown flags, request roles, merge gates, slugs the
   adapter parses), rows only in declared sections, each failure fixture's
-  shared code, and slug parsing. Reads run with the system clock, timers and
-  `fetch` throwing (`withoutSystemClockOrNetwork`), so an adapter that reaches
+  shared code, and slug parsing. Reads run with the system clock,
+  `performance.now()`, timers and `fetch` throwing (`withoutSystemClockOrNetwork`), so an adapter that reaches
   them on its own fails. `test/github-contract.test.js` runs it for GitHub.
 
 ### Adding a forge

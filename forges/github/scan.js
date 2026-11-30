@@ -176,7 +176,11 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
       }
       return result.data
     } catch (error) {
-      if (error instanceof ForgeError && error.code === 'rate-limit') quotaExhausted = true
+      if (error instanceof ForgeError && error.code === 'rate-limit') {
+        quotaExhausted = true
+        // GitHub's error names no reset time; the last reported one is it.
+        if (error.retryAt === null && meta.rateLimit !== null) error.retryAt = meta.rateLimit.resetAt
+      }
       throw error
     }
   }

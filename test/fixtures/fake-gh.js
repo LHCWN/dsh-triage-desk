@@ -155,10 +155,10 @@ function validateQuery(query, vars) {
  * response data. A missing answer returns empty results. Shortcuts: `orgs`
  * for the viewer's memberships, `prs(login)` for routed search PRs.
  *
- * `runGh` turns a throwing spawn into an "unavailable" GhError, which the
- * snapshot reports as a degraded source. So every error thrown here (a
- * rejected query or a throwing answer) is also kept in `errors`; a test that
- * expects none asserts the list is empty.
+ * `runGh` turns a throwing spawn into a ForgeError with code `unavailable`,
+ * which the snapshot reports as a degraded source. So every error thrown here
+ * (a rejected query or a throwing answer) is also kept in `errors`; a test
+ * that expects none asserts the list is empty.
  */
 export function fakeCtx(answers = {}) {
   const calls = []

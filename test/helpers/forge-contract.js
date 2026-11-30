@@ -42,9 +42,11 @@ export function fixedClock(now) {
 }
 
 /**
- * Runs `run` with `Date.now()`, `new Date()` without arguments, `setTimeout`,
- * `setInterval` and `fetch` throwing. `new Date(value)` and `Date.parse` still
- * work: converting a forge's timestamp is not reading the clock.
+ * Runs `run` with `Date.now()`, `new Date()` without arguments,
+ * `performance.now()`, `setTimeout`, `setInterval` and `fetch` throwing.
+ * `new Date(value)` and `Date.parse` still work: converting a forge's
+ * timestamp is not reading the clock. `AbortSignal.timeout` is allowed: it
+ * bounds a request without reading the time.
  */
 export async function withoutSystemClockOrNetwork(run) {
   const saved = {
@@ -53,6 +55,7 @@ export async function withoutSystemClockOrNetwork(run) {
     setInterval: globalThis.setInterval,
     fetch: globalThis.fetch,
   }
+  const performanceNow = Object.getOwnPropertyDescriptor(globalThis.performance, 'now')
   const RealDate = saved.Date
   const refuse = (what) => () => {
     throw new Error(`the adapter used ${what}; take time and network from the injected clock and transport`)
@@ -68,10 +71,13 @@ export async function withoutSystemClockOrNetwork(run) {
   globalThis.setTimeout = refuse('setTimeout')
   globalThis.setInterval = refuse('setInterval')
   globalThis.fetch = refuse('fetch')
+  Object.defineProperty(globalThis.performance, 'now', { configurable: true, value: refuse('performance.now()') })
   try {
     return await run()
   } finally {
     Object.assign(globalThis, saved)
+    if (performanceNow === undefined) delete globalThis.performance.now
+    else Object.defineProperty(globalThis.performance, 'now', performanceNow)
   }
 }
 
@@ -185,7 +191,8 @@ export function adapterContract({ name, now, create, scenarios, failures, slugs 
     assert.ok(adapter.errorPrefix === undefined || typeof adapter.errorPrefix === 'string', 'errorPrefix')
     assert.ok(adapter.capabilities.sections.length > 0, 'it supplies sections')
     for (const id of adapter.capabilities.sections) assert.ok(SECTION_IDS.includes(id), `capability ${id} is a section`)
-    assert.equal(typeof adapter.settingsSummary(), 'object', 'settingsSummary')
+    const summary = adapter.settingsSummary()
+    assert.ok(Array.isArray(summary.orgs) && summary.orgs.every((login) => typeof login === 'string'), 'settingsSummary().orgs')
   })
 
   for (const scenario of scenarios) {
