@@ -246,8 +246,9 @@ running plugin without restarting it, so the `triage_desk` tool stays
 available while you save. Saving the PR rules (`requireGreenChecks`,
 `includeBotReviews`) sorts the last GitHub read again without a new request;
 saving sources, `gh` settings, or a refresh interval that changes the cache
-time (the interval, at least 10 minutes) reads GitHub again. The most used
-fields:
+time (the interval, at least 10 minutes) reads GitHub again. If that read
+fails, the panel shows the error rather than rows read for the old settings.
+The most used fields:
 
 | Field | Default | Meaning |
 |---|---|---|

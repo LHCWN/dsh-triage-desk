@@ -39,12 +39,57 @@ export function githubSettingsSummary(settings) {
   }
 }
 
+/** A GitHub organization login, as GitHub allows it. */
+const ORG_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
+
+/**
+ * The GitHub fields of a config save, as they are saved: `orgs` trimmed,
+ * blanks and duplicates dropped, at most MAX_ORGS logins GitHub allows;
+ * `includePersonal` a boolean. Only the fields present are returned.
+ * @returns {{ ok: true, value: object } | { ok: false, error: string }}
+ */
+export function validateGithubSettings(block) {
+  const value = {}
+  if (block.orgs !== undefined) {
+    if (!Array.isArray(block.orgs)) return { ok: false, error: 'orgs must be an array of organization logins' }
+    const logins = []
+    for (const entry of block.orgs) {
+      if (typeof entry !== 'string') return { ok: false, error: 'orgs must be an array of organization logins' }
+      const login = entry.trim()
+      if (login === '') continue
+      if (!ORG_LOGIN.test(login)) return { ok: false, error: `invalid organization login "${login}"` }
+      if (!logins.includes(login)) logins.push(login)
+    }
+    if (logins.length > MAX_ORGS) return { ok: false, error: `at most ${MAX_ORGS} organizations are supported` }
+    value.orgs = logins
+  }
+  if (block.includePersonal !== undefined) {
+    if (typeof block.includePersonal !== 'boolean') return { ok: false, error: 'includePersonal must be a boolean' }
+    value.includePersonal = block.includePersonal
+  }
+  return { ok: true, value }
+}
+
+/**
+ * GitHub's settings module. Its fields stay top-level in the saved config,
+ * where they were before forges had blocks; a save may set `orgs` and
+ * `includePersonal`, the other fields are edited in the profile.
+ * @type {import('../contract.js').ForgeSettings}
+ */
+export const githubSettings = {
+  id: 'github',
+  topLevel: true,
+  fields: ['orgs', 'includePersonal'],
+  normalize: normalizeGithubSettings,
+  validate: validateGithubSettings,
+  summary: githubSettingsSummary,
+}
+
 /**
  * The saved values a GitHub read depends on: its connection fields and the
  * cache time. The host keeps GitHub's cached read across a save that leaves
  * these equal; the shared rules only re-classify it.
  */
 export function githubInputs(settings) {
-  const fields = [...Object.keys(normalizeGithubSettings({})), 'ttlMs']
-  return structuredClone(Object.fromEntries(fields.map((key) => [key, settings[key]])))
+  return structuredClone({ ...settings.forges.github, ttlMs: settings.ttlMs })
 }

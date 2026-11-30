@@ -41,7 +41,7 @@ import {
 } from './launcher.js'
 import { createAgents, probeRemoteAgents } from './host/agents.js'
 import { createClones } from './host/clones.js'
-import { publicConfig, sanitizePatch } from './host/config.js'
+import { mergeSavedConfig, publicConfig, sanitizePatch } from './host/config.js'
 import { BadRequest, LaunchError, errorMessage, launchErrorStatus } from './host/errors.js'
 import { createGh } from './host/gh.js'
 import { CONFIG_BODY_LIMIT, readJsonBody, readLaunchBody, readFindCommands, sendJson, jsonResponse } from './host/http.js'
@@ -95,13 +95,15 @@ export function apply(ctx, config = {}) {
    * snapshot stays the stale fallback until the new store has built one.
    */
   const wireGithub = (settings, previous) => {
-    const processes = createProcesses({ ctx, settings, platform })
-    const gh = createGh({ settings, platform, findExecutable: processes.findExecutable, runProcess: processes.runProcess })
+    // gh's block: resolveGh rewrites its ghCommand, which the adapter reads.
+    const github = settings.forges.github
+    const processes = createProcesses({ ctx, settings: github, platform })
+    const gh = createGh({ settings: github, platform, findExecutable: processes.findExecutable, runProcess: processes.runProcess })
     // The service is looked up per call, so a call from a disposed context
     // fails like one (a transient snapshot) instead of using a stale service.
     const transport = { spawn: (spec) => ctx.subprocess.spawn(spec) }
-    const github = githubForge({ settings, transport, clock: systemClock, prepare: gh.resolveGh })
-    const snapshots = createSnapshotStore({ forges: [github], settings, log: safeLog, previous })
+    const forges = [githubForge({ settings, transport, clock: systemClock, prepare: gh.resolveGh })]
+    const snapshots = createSnapshotStore({ forges, settings, log: safeLog, previous })
     return { settings, ...processes, ...gh, ...snapshots }
   }
 
@@ -123,7 +125,7 @@ export function apply(ctx, config = {}) {
         launcherSettings.invalidAgents.map((agent) => agent.id).join(', '),
       )
     }
-    // Cloned before resolveGh rewrites settings.ghCommand, so the next save
+    // Cloned before resolveGh rewrites GitHub's ghCommand, so the next save
     // compares saved values with saved values.
     const inputs = { settings: structuredClone(settings), launcherSettings }
     const same = (pick) => previous !== undefined && isDeepStrictEqual(pick(previous.inputs), pick(inputs))
@@ -141,7 +143,7 @@ export function apply(ctx, config = {}) {
     const clones =
       keepGithub && same((input) => [input.launcherSettings.cloneDirs, input.launcherSettings.repoPaths])
         ? previous.parts.clones
-        : createClones({ ctx, settings: github.settings, launcherSettings })
+        : createClones({ ctx, settings: github.settings.forges.github, launcherSettings })
     const launch = createLaunch({
       launcherSettings,
       platform,
@@ -284,7 +286,7 @@ export function apply(ctx, config = {}) {
               status: 'error',
               generatedAt: new Date().toISOString(),
               sources: [],
-              orgs: settings.orgs,
+              orgs: settings.forges.github.orgs,
               org: '',
               user: null,
               counts: { total: 0 },
@@ -304,7 +306,7 @@ export function apply(ctx, config = {}) {
     if (editor === null || entry === null) {
       throw new Error('configuration cannot be saved in this profile')
     }
-    await editor.edit(entry, (current) => ({ ...current, ...patch }))
+    await editor.edit(entry, (current) => mergeSavedConfig(current, patch))
     lastSaveError = null
   }
 
@@ -729,7 +731,7 @@ export function apply(ctx, config = {}) {
   safeLog(
     'info',
     'ready (organizations: %s; personal: %s)',
-    host.settings.orgs.length > 0 ? host.settings.orgs.join(', ') : 'auto-detect all',
-    host.settings.includePersonal ? 'on' : 'off',
+    host.settings.forges.github.orgs.length > 0 ? host.settings.forges.github.orgs.join(', ') : 'auto-detect all',
+    host.settings.forges.github.includePersonal ? 'on' : 'off',
   )
 }

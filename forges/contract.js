@@ -165,3 +165,24 @@ export const systemClock = Object.freeze({
  * @property {() => { orgs: string[] }} settingsSummary  the forge's part of a snapshot's
  *   `settings`; `orgs` lists the organizations the settings name (empty for none)
  */
+
+/**
+ * A forge's settings module (`forges/<kind>/settings.js`), registered in
+ * `FORGE_SETTINGS` (`settings.js`). The host reads every registered forge's
+ * block as `settings.forges.<id>`; a config save sends blocks under `forges`.
+ * Credentials are never part of a block: an adapter reads them from where the
+ * forge's own tools keep them.
+ * @typedef {object} ForgeSettings
+ * @property {ForgeId} id  the connection the block belongs to
+ * @property {boolean} [topLevel]  the block's fields are the saved config's top-level
+ *   fields (GitHub's, saved there before forges had blocks); else they are saved under
+ *   `forges.<id>`
+ * @property {string[]} fields  the keys a save may set; any other key in a sent block is
+ *   rejected, and a field the sent block leaves out reads as its default
+ * @property {(block: object) => object} normalize  the saved block (keys missing or of
+ *   the wrong type) with defaults; never throws
+ * @property {(block: object) => ({ ok: true, value: object } | { ok: false, error: string })} validate
+ *   a sent block (only `fields` keys, each optional) as it is saved, or why it is rejected
+ * @property {(settings: object) => object} summary  the normalized block as the client
+ *   sees it in the public config's `forges.<id>`
+ */

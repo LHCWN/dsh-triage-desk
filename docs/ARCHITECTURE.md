@@ -42,11 +42,15 @@ files `npm pack` ships and fails on a missing one.
     (adapter, cached read, failure), so a save that leaves a forge's settings
     alone makes no request to it and a shared-rule save only re-classifies.
     A forge whose inputs changed gets a new adapter (GitHub's source profiles
-    start empty) and keeps its last good read for a full outage only. Until
-    the new store caches a build, the replaced store's snapshot serves row
-    lookups;
-  - `config.js` — `EDITABLE_FIELDS`, `sanitizePatch`, `publicConfig` (adds
-    `detectedAgents[id].draft` from `draftCommandForStatus`);
+    start empty) and starts without rows: rows read for other settings are
+    never shown, not even on a full outage. Until the new store caches a
+    build, the replaced store's snapshot serves row lookups;
+  - `config.js` — `EDITABLE_FIELDS`, `sanitizePatch` (a sent `forges` block
+    must name a registered forge and hold only its module's `fields`; each
+    module validates its own block), `mergeSavedConfig` (the profile edit of
+    a save, see [Forge settings](#forge-settings)), `publicConfig` (adds
+    `detectedAgents[id].draft` from `draftCommandForStatus`, and each forge's
+    block as `forges.<id>`);
   - `processes.js` — `createProcesses`: `runProcess`, executable lookup,
     clipboard, `openTerminal(scriptPath, title, signal, choice, reuse?)` (resolves the
     saved terminal choice, falling back to Automatic when it is not installed;
@@ -88,17 +92,20 @@ files `npm pack` ships and fails on a missing one.
   nothing to show it is the error snapshot, its `error.code` the reporting
   adapter's `errorPrefix` and the failure's reason (`gh-unauthenticated`).
   It holds no forge logic.
-- `settings.js` — `normalizeSettings` (the GitHub fields from
-  `forges/github/settings.js` plus the shared refresh, cache time and pull
-  request rules), `REFRESH_SECONDS` and `TTL_MS`.
+- `settings.js` — `FORGE_SETTINGS` (the registered forges' settings modules,
+  GitHub's only for now), `normalizeSettings` (`forges.<id>`, each registered
+  forge's block, plus the shared refresh, cache time and pull request rules),
+  `REFRESH_SECONDS` and `TTL_MS`.
 - `forges/github/` — the GitHub adapter: `index.js` (`createGithubAdapter`,
   the low-quota cache time: below 1,500 points it doubles the configured
   TTL, at least 15 and at most 60 minutes), `gh.js` (the `gh api graphql`
   runner and failure mapping), `queries.js` (query texts with their cost
   estimates), `facts.js` (GraphQL nodes into the classifier's facts:
   `pullFact`, `branchFacts`, `issueFact`, `mentionFact`), `scan.js`
-  (`scanGithub`: the phases below), `settings.js` (`normalizeGithubSettings`,
-  `MAX_ORGS`) and `slug.js` (two-segment slugs). Query operations:
+  (`scanGithub`: the phases below), `settings.js` (`githubSettings`, its
+  settings module, over `normalizeGithubSettings` and
+  `validateGithubSettings`; `MAX_ORGS`) and `slug.js` (two-segment slugs).
+  The adapter reads `settings.forges.github` and the shared `ttlMs`. Query operations:
   `ViewerSources` (viewer and up to 11 memberships, so the 10-organization
   cap `MAX_ORGS` can report `orgs-truncated`), `PullSearch`
   (one per source at pull level 0: team membership and the
@@ -390,9 +397,10 @@ whose read gives the top-level `user`, `orgs`, `settings`, `error`,
   is incomplete (even the only one), or failed while another has rows. A
   failed forge keeps its last good rows, as stale, only for the same
   credential and the same inputs, with a warning naming the forge. When every
-  connected forge failed (a full outage) the snapshot is `stale` with the
-  last good reads (inputs from before a save included) and
-  `meta.lastError`, else the primary forge's `error` snapshot.
+  connected forge failed (a full outage) the snapshot is `stale` with those
+  last good reads and `meta.lastError`, else the primary forge's `error`
+  snapshot. Rows read for another account or other settings are never
+  shown.
 - **Snoozes.** The client prunes a snooze of a missing item only when its
   forge's outcome is `complete` (entries store `forge`; none means GitHub);
   an older host without `meta.forges` keeps the `ok`-only rule.
@@ -400,6 +408,33 @@ whose read gives the top-level `user`, `orgs`, `settings`, `error`,
   row tags and limits notice (`sourceName`) and the tool text prefix each
   source with its forge's `meta.forges[id].label`; limits are grouped by
   forge and login.
+
+### Forge settings
+
+Each forge has a settings module (`forges/<kind>/settings.js`, the
+`ForgeSettings` typedef in `forges/contract.js`) registered in
+`FORGE_SETTINGS`. Nothing is migrated:
+
+```text
+saved config                      normalizeSettings
+orgs, includePersonal, … ───────► settings.forges.github   (GitHub: topLevel)
+forges.<id>: { … }       ───────► settings.forges.<id>
+refreshSeconds, ttlMs, rules ───► settings.refreshSeconds, …  (shared)
+```
+
+- **Saves.** `POST /triage-desk/config` takes `forges: { <id>: block }`
+  (and GitHub's `orgs`/`includePersonal` top-level from an older client, not
+  both). A block for an unregistered forge, or a key outside the module's
+  `fields` (`token`, `ghCommand`), is a 400, so a credential is never saved;
+  credentials stay where the forge's own tools keep them. `mergeSavedConfig`
+  writes a sent block over that forge's `fields` (one left out reads as its
+  default), keeps keys only the profile sets, and leaves every other forge's
+  block as saved. GitHub's block goes to the top-level fields.
+- **Validation.** Each module validates its own block, such as organization
+  names: GitHub's one-segment pattern is GitHub's only, so another forge may
+  allow nested owners.
+- **Reads.** A forge's block is part of its `inputs`, so a save that changes
+  it gets a new adapter and none of the rows read for the old block.
 
 ### Adding a forge
 
@@ -417,8 +452,10 @@ whose read gives the top-level `user`, `orgs`, `settings`, `error`,
   adapter (pull request, issue, branch and repository URLs).
 - [ ] **Remote host patterns**: the hosts and SSH remote forms clone discovery
   recognizes for the forge, including self-hosted ones.
-- [ ] **Settings block and validation**: the forge's settings normalized and
-  validated (unknown keys rejected), and covered by the config save path.
+- [ ] **Settings block and validation**: `forges/<kind>/settings.js` with
+  the `ForgeSettings` module (`fields`, `normalize`, `validate`, `summary`),
+  added to `FORGE_SETTINGS`, the block in the forge's `inputs`, and a case
+  in `test/forge-settings.test.js` for its validation.
 - [ ] **Connections card entry**: the forge's card in Settings.
 - [ ] **Prompt texts**: the forge's built-in scenario prompts and tooling.
 - [ ] **Package files and lint globs**: covered by `package.json` `files`
@@ -534,9 +571,18 @@ either one row (`url`, row fields) or one group (`section`, `urls`); the
 host renders the prompt from the snapshot and returns `scenario`, `count`,
 `trimmed`, `cwdMode` alongside the base launch fields.
 
+A forge's setting goes into its settings module's `fields`, `normalize`,
+`validate` and `summary` instead ([Forge settings](#forge-settings)); the
+shared rules (refresh interval, green checks, bot reviews) stay top-level.
+
 `publicConfig` also advertises client-facing capabilities (`supportsPrompt`,
-`supportsAgentDiscovery`, `supportsRunOn`); every new client-to-host route should be gated the same
-way so an older running host never receives a request it cannot answer. Additive
+`supportsAgentDiscovery`, `supportsRunOn`, `supportsForgeSettings`); every new client-to-host route should be gated the same
+way so an older running host never receives a request it cannot answer.
+`supportsForgeSettings` gates the `forges` key of a save: the client sends
+GitHub's block as `forges.github` only to a host that advertises it, else
+the top-level `orgs`/`includePersonal`, since an older host answers an
+unknown key with 400. The client reads `forges.github` with a fallback to the
+top-level fields, which the host keeps sending. Additive
 fields the client reads with a fallback for an older host: `invalidAgents`,
 `labels: { sections, reasons }` (prompt preview labels, otherwise raw codes.
 Settings uses the section table for supported scenario bindings and falls back
@@ -584,8 +630,14 @@ binding persist.
     forge whose facts, credential and failures (`fail`, `rate-limit`,
     `hang`, `slow`) a test sets between builds, on `manualClock` (deadlines
     and cache times move only with `advance(ms)`): identity, per-forge
-    caching and saves, deadlines, outcomes, partial and outage status, and
-    credential switches ([Several forges](#several-forges)).
+    caching and saves (the fake forge's inputs are its `forges.fake`
+    block), deadlines, outcomes, partial and outage status, and credential
+    switches ([Several forges](#several-forges)).
+  - `test/forge-settings.test.js` — settings per forge with the fake forge's
+    settings module (`fakeForgeSettings`, nested owners allowed) registered
+    next to GitHub's: normalization, `sanitizePatch` validation, the
+    `mergeSavedConfig` save and the public config
+    ([Forge settings](#forge-settings)).
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written
     facts (GitHub-shaped and GitCode-shaped) and a `now` argument, no `gh`,
     no fixtures and no clock. Add a case here when changing a section rule.

@@ -6,25 +6,30 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { githubForge } from '../forges/github/index.js'
+import { githubSettings } from '../forges/github/settings.js'
 import { createSnapshotStore, READ_DEADLINE } from '../host/snapshot.js'
 import { normalizeSettings } from '../settings.js'
-import { createFakeForge, fakeBranch, fakeIssue, fakePull, fakeSource, manualClock } from './fixtures/fake-forge.js'
+import { createFakeForge, fakeBranch, fakeForgeSettings, fakeIssue, fakePull, fakeSource, manualClock } from './fixtures/fake-forge.js'
 import { fakeCtx, handle, ok, pr, searchData, viewer } from './fixtures/fake-gh.js'
 
 const NOW = Date.parse('2026-01-08T12:00:00.000Z')
 
-/** GitHub with one review request (`acme/app#7`) and the fake forge with `fake` as its initial state. */
+/**
+ * GitHub with one review request (`acme/app#7`) and the fake forge with `fake`
+ * as its initial state. `store(config, previous)` normalizes `config` with the
+ * fake forge's settings module registered: its block `forges.fake` is the fake
+ * forge's inputs, as GitHub's block is GitHub's.
+ */
 function harness({ fake = {}, config = {}, answers } = {}) {
   const clock = manualClock(NOW)
   const github = fakeCtx(answers || { prs: () => [pr({ number: 7, headOid: 'h7', requested: true })] })
   const forge = createFakeForge(fake)
-  const forgeInputs = { token: 'a' }
-  const store = (settingsConfig = config, previous, inputs = forgeInputs) => {
-    const settings = normalizeSettings({ cwd: '/work', ...settingsConfig })
+  const store = (settingsConfig = config, previous) => {
+    const settings = normalizeSettings({ cwd: '/work', ...settingsConfig }, [githubSettings, fakeForgeSettings])
     return createSnapshotStore({
       forges: [
         githubForge({ settings, transport: github.ctx.subprocess, clock }),
-        { id: 'fake', inputs, create: () => forge.adapter },
+        { id: 'fake', inputs: structuredClone(settings.forges.fake), create: () => forge.adapter },
       ],
       settings,
       log: () => {},
@@ -177,21 +182,21 @@ test('a build reads only the forges whose cache time has passed, and Refresh rea
 
 test('a save reads only the forge whose settings changed', async () => {
   const { store, forge, github } = harness({ fake: { sources: [teamPull(1)] } })
-  const first = store({}, undefined, { token: 'a' })
+  const first = store({ forges: { fake: { orgs: ['team'] } } })
   await first.cache.read(false)
   const githubCalls = github.calls.length
 
-  const fakeSave = store({}, first, { token: 'b' })
+  const fakeSave = store({ forges: { fake: { orgs: ['team', 'group/sub'] } } }, first)
   await fakeSave.cache.read(false)
   assert.equal(forge.reads, 2, 'the fake forge\'s settings changed')
   assert.equal(github.calls.length, githubCalls, 'a fake-forge save makes no GitHub request')
 
-  const rules = store({ includeBotReviews: true }, fakeSave, { token: 'b' })
+  const rules = store({ includeBotReviews: true, forges: { fake: { orgs: ['team', 'group/sub'] } } }, fakeSave)
   assert.equal((await rules.cache.read(false)).settings.includeBotReviews, true)
   assert.equal(forge.reads, 2, 'a shared-rule save reads no forge')
   assert.equal(github.calls.length, githubCalls)
 
-  const githubSave = store({ includeBotReviews: true, meLogins: ['me-alt'] }, rules, { token: 'b' })
+  const githubSave = store({ includeBotReviews: true, meLogins: ['me-alt'], forges: { fake: { orgs: ['team', 'group/sub'] } } }, rules)
   await githubSave.cache.read(false)
   assert.ok(github.calls.length > githubCalls, 'a GitHub save reads GitHub')
   assert.equal(forge.reads, 2, 'a GitHub save makes no request to the fake forge')
@@ -234,7 +239,7 @@ test('when every connected forge fails with nothing cached, the snapshot is GitH
   assert.equal(snapshot.meta.forges.fake.outcome, 'failed')
 })
 
-test('a save that changes GitHub\'s settings and fails at once falls back to the previous rows only on a full outage', async () => {
+test('a save that changes GitHub\'s settings and fails at once never shows the rows read for the old settings', async () => {
   const { state, answers } = failingGithub()
   const { store, forge } = harness({ answers, fake: { sources: [teamPull(1)] } })
   const first = store()
@@ -245,9 +250,31 @@ test('a save that changes GitHub\'s settings and fails at once falls back to the
   assert.equal(partial.status, 'partial', 'the fake forge is still live')
   assert.deepEqual(idsIn(partial, 'review'), ['fake:pr:team/app#1'], 'GitHub\'s rows were read for other settings')
   forge.state.mode = 'fail'
-  const stale = await saved.cache.read(true)
-  assert.equal(stale.status, 'stale')
-  assert.deepEqual(idsIn(stale, 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
+  const outage = await saved.cache.read(true)
+  assert.equal(outage.status, 'stale', 'every connected forge failed')
+  assert.deepEqual(idsIn(outage, 'review'), ['fake:pr:team/app#1'], 'only the fake forge\'s rows, read for its current settings')
+  assert.equal(outage.meta.forges.github.readAt, null)
+})
+
+test('changing a forge\'s sources never serves the rows read for the old sources, even when every forge fails', async () => {
+  const { state, answers } = failingGithub()
+  const { store, forge } = harness({ answers, fake: { sources: [teamPull(1)] }, config: { forges: { fake: { orgs: ['team'] } } } })
+  const first = store()
+  assert.deepEqual(idsIn(await first.cache.read(false), 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
+  state.failing = true
+  forge.state.mode = 'fail'
+  const saved = store({ forges: { fake: { orgs: ['other'] } } }, first)
+  const outage = await saved.cache.read(true)
+  assert.equal(outage.status, 'stale', 'GitHub\'s settings did not change: its last good rows stay')
+  assert.deepEqual(idsIn(outage, 'review'), ['acme/app#7'], 'none of the rows read for the fake forge\'s old sources')
+  assert.equal(outage.meta.forges.fake.outcome, 'failed')
+  assert.equal(outage.meta.forges.fake.readAt, null)
+
+  const both = store({ meLogins: ['me-alt'], forges: { fake: { orgs: ['other'] } } }, saved)
+  const error = await both.cache.read(true)
+  assert.equal(error.status, 'error', 'with every forge\'s settings changed there is nothing to show')
+  assert.equal(error.error.code, 'gh-failed')
+  assert.deepEqual(error.sections.flatMap((section) => section.items), [])
 })
 
 test('a fake forge without a credential is skipped: GitHub complete is ok', async () => {

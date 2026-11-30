@@ -57,17 +57,16 @@ async function readWithDeadline(adapter, clock, { softMs, graceMs }) {
 
 /**
  * Each forge's state for a new store: the replaced store's entry when the
- * forge's inputs are unchanged, else a new one with a new adapter that keeps
- * the last good read as `handover`. Outside the store so that its closures
- * never hold the replaced store.
+ * forge's inputs are unchanged, else a new one with a new adapter and no
+ * read, so rows read for the old settings are never shown. Outside the store
+ * so that its closures never hold the replaced store.
  */
 function carryEntries(forges, previous) {
   return forges.map((spec) => {
     const kept = previous === undefined ? undefined : previous.forgeEntry(spec.id)
     if (kept !== undefined && isDeepStrictEqual(kept.inputs, spec.inputs)) return kept
     // `good`: the last read that returned ({ result, outcome, at, credential, retry });
-    // `failure`: the last read's error while it keeps failing; `handover`: the
-    // last good read before a save changed the inputs; `reading`: the read in
+    // `failure`: the last read's error while it keeps failing; `reading`: the read in
     // flight ({ credential, promise }); `lingering`: a read the hard cutoff
     // stopped waiting for, still running.
     return {
@@ -76,7 +75,6 @@ function carryEntries(forges, previous) {
       adapter: spec.create(),
       good: null,
       failure: null,
-      handover: kept === undefined ? null : kept.good || kept.handover,
       reading: null,
       lingering: null,
     }
@@ -91,9 +89,10 @@ function carryEntries(forges, previous) {
  * `previous` is the store a settings save replaced. A forge whose `inputs`
  * equal its entry there keeps that entry: its adapter, its cached read and its
  * failure, so the save reads it no sooner than its cache time says. A forge
- * whose inputs changed gets a new adapter; its last good read is kept only
- * for a full outage. Until this store caches its first build, the replaced
- * store's snapshot is what row lookups read.
+ * whose inputs changed gets a new adapter and starts without rows: rows read
+ * for other settings are never shown, not even on a full outage. Until this
+ * store caches its first build, the replaced store's snapshot is what row
+ * lookups read.
  *
  * `clock` gives the time and the deadline signals (`timeout`); `deadline` is
  * `READ_DEADLINE` unless a test passes another.
@@ -129,7 +128,6 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
         const retry = hasTransientWarnings(read.result)
         entry.good = { result: read.result, outcome: read.outcome, at: clock.now(), credential, retry }
         entry.failure = null
-        entry.handover = null
       })
       .finally(() => {
         entry.reading = null
@@ -140,7 +138,7 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
 
   /** Rows and failures of another credential belong to another account: forgets them. */
   const forgetOtherAccount = (entry, credential) => {
-    for (const key of ['good', 'handover', 'failure']) {
+    for (const key of ['good', 'failure']) {
       if (entry[key] !== null && entry[key].credential !== credential) entry[key] = null
     }
   }
@@ -161,7 +159,7 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
   const plan = (entry, force) => {
     const credential = entry.adapter.credential()
     if (credential === null) {
-      Object.assign(entry, { good: null, failure: null, handover: null })
+      Object.assign(entry, { good: null, failure: null })
       return { entry, credential, due: false }
     }
     forgetOtherAccount(entry, credential)
@@ -190,7 +188,7 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
   }
 
   const forgeRead = ({ entry, credential }) => {
-    const { adapter, good, failure, handover } = entry
+    const { adapter, good, failure } = entry
     if (credential === null) return { adapter, outcome: 'skipped', result: null, at: null, error: null }
     if (failure !== null || good === null) {
       // No read for this account yet: its old read is still running after its cutoff.
@@ -199,8 +197,7 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
         adapter,
         outcome: 'failed',
         result: good && good.result,
-        at: good ? good.at : handover && handover.at,
-        handover: handover && handover.result,
+        at: good ? good.at : null,
         error: { code, message, retryAt },
       }
     }
