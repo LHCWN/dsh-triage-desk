@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { AGENT_PRESETS } from './agents.js'
 import { agentExecutable, shellQuote } from './agent-command.js'
+import { FORGE_LAUNCH } from './forges.js'
 import { PASTE_WRAPPER_PY, sanitizePastePrompt } from './paste-wrapper.js'
 
 // Remote presets run the installed program by name, independent of any local
@@ -66,14 +67,36 @@ export function sshAgentProbe(alias) {
   return ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', alias, 'sh -c ' + shellQuote(probe)]
 }
 
+const HOST_NAME = /^[a-z0-9.-]+$/
+const FORGE_NAME = /^[a-z0-9][a-z0-9-]*$/
+
+/**
+ * `forge_hosts=…` for ssh-repositories.sh: one `H <forge> <any|ssh> <host>`
+ * line per remote host of each forge, in matching order. IDs and hosts are
+ * plain words, so awk splits each line into four fields.
+ */
+function forgeHostsAssignment(forges) {
+  const lines = []
+  for (const forge of forges) {
+    for (const scope of ['any', 'ssh']) {
+      for (const host of forge.remoteHosts[scope]) {
+        if (!FORGE_NAME.test(forge.id) || !HOST_NAME.test(host)) throw new Error(`invalid remote host "${host}" of forge "${forge.id}"`)
+        lines.push(`H ${forge.id} ${scope} ${host}`)
+      }
+    }
+  }
+  return 'forge_hosts=' + shellQuote(lines.join('\n'))
+}
+
 function repositoryFolders(server) {
   return server.folders ?? (server.cwd === undefined ? [] : [server.cwd])
 }
 
-export function sshRepositoryScan(server) {
+/** The Settings scan: `<repository key>\t<folder>` lines for `forges` (`FORGE_LAUNCH`). */
+export function sshRepositoryScan(server, forges = FORGE_LAUNCH) {
   const folders = repositoryFolders(server).map(shellQuote).join(' ')
   return ['ssh', '-T', '-o', 'BatchMode=yes', '--', server.alias,
-    'sh -c ' + shellQuote(scanScript + '\nscan_repositories ' + folders)]
+    'sh -c ' + shellQuote(forgeHostsAssignment(forges) + '\n' + scanScript + '\nscan_repositories ' + folders)]
 }
 
 function sshServerError(server, previous) {
@@ -117,7 +140,7 @@ export function normalizeSshServers(input, strict = false) {
  * terminal, and the (possibly 16k Unicode characters) draft off the local
  * command line, including PowerShell 5.1's native argument conversion.
  */
-export function buildSshScripts(server, prompt, platform, repo = '') {
+export function buildSshScripts(server, prompt, platform, repo = '', forges = FORGE_LAUNCH) {
   const preset = AGENT_PRESETS.find((entry) => entry.id === server.agent)
   if (!preset) throw new Error('unknown remote agent')
   const alternatives = AGENT_PRESETS.filter((entry) => entry.id !== preset.id && server.alternatives?.includes(entry.id))
@@ -126,7 +149,7 @@ export function buildSshScripts(server, prompt, platform, repo = '') {
   const native = candidates.filter((entry) => entry.draftFlag)
   const pasteAllowed = prompt === sanitizePastePrompt(prompt)
   const remote = [
-    ...sshWorkingFolder(server, repo),
+    ...sshWorkingFolder(server, repo, forges),
     'agent=' + executable(preset),
     'native_agents=' + shellQuote(native.map((entry) => agentExecutable(entry.command, 'linux')).join(' ')),
     'paste_allowed=' + (pasteAllowed ? 'yes' : 'no'),
@@ -155,7 +178,13 @@ export function buildSshScripts(server, prompt, platform, repo = '') {
   return sshTransport(server, remote, platform, mode)
 }
 
-function sshWorkingFolder(server, repo) {
+/**
+ * Staging lines that enter the working copy of repository key `repo`
+ * (`repoKey`, '' for a group spanning repositories). A remembered choice is
+ * stored under the SHA-256 of `[alias, key]`: GitHub's keys are bare slugs,
+ * so a choice remembered before forges keeps applying to GitHub rows.
+ */
+function sshWorkingFolder(server, repo, forges) {
   const choiceKey = createHash('sha256').update(JSON.stringify([server.alias, repo.toLowerCase()])).digest('hex')
   return [
     'set -eu',
@@ -164,13 +193,13 @@ function sshWorkingFolder(server, repo) {
     'server=' + shellQuote(server.alias),
     'choice_file="$HOME/.triage-desk/working-copies/' + choiceKey + '"',
     'set -- ' + repositoryFolders(server).map(shellQuote).join(' '),
-    scanScript, selectFolder,
+    forgeHostsAssignment(forges), scanScript, selectFolder,
   ]
 }
 
-export function buildSshShellScripts(server, platform, repo) {
+export function buildSshShellScripts(server, platform, repo, forges = FORGE_LAUNCH) {
   // An exported Bash SHELLOPTS must not carry staging's errexit/nounset into the user's shell.
-  const remote = [...sshWorkingFolder(server, repo), 'set +eu', '"${SHELL:-/bin/sh}" -i || :']
+  const remote = [...sshWorkingFolder(server, repo, forges), 'set +eu', '"${SHELL:-/bin/sh}" -i || :']
   return sshTransport(server, remote, platform, 'shell')
 }
 

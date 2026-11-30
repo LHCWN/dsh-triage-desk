@@ -283,7 +283,7 @@ export function createLaunch({
       : (await probeRemoteAgents(server.alias, runProcess))[0]
     if (!agent) throw new LaunchError('unknown-agent', 'choose a supported SSH agent')
     const title = `SSH ${server.alias} · ${agent.label} · ${scenarioTitle(rendered.scenario)}`
-    const { stage, local, mode } = buildSshScripts({ ...server, agent: agent.id }, rendered.prompt, platform, rendered.repo)
+    const { stage, local, mode } = buildSshScripts({ ...server, agent: agent.id }, rendered.prompt, platform, rendered.repo, forges)
     const terminal = await openScript({ title, script: local, stage, signal })
     return {
       ok: true, sshAlias: alias, cwd: null, cwdMode: 'ssh', agent,
@@ -301,7 +301,7 @@ export function createLaunch({
     const title = 'Triage Desk: ' + (repo || 'Terminal')
     if (body.sshAlias !== undefined) {
       const server = await resolveSshServer(body.sshAlias)
-      const { local, stage } = buildSshShellScripts(server, platform, repo)
+      const { local, stage } = buildSshShellScripts(server, platform, repo, forges)
       const terminal = await openScript({ title: title + ' · ' + server.alias, script: local, stage, signal })
       return { ok: true, mode: 'shell', sshAlias: server.alias, cwdMode: 'ssh', terminal, repo }
     }

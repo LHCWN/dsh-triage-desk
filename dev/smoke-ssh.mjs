@@ -5,7 +5,10 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 import { buildSshShellScripts, buildSshScripts, sshRepositoryScan, sshAgentProbe, configuredSshHosts } from '../launcher.js'
+import { githubLaunch } from '../forges/github/launch.js'
+import { fakeForgeLaunch } from '../test/fixtures/fake-forge.js'
 import { pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
 import { assertUnsentPaste } from './fixtures/paste.mjs'
 
@@ -223,6 +226,77 @@ async function checkRemoteChoices() {
 
 }
 
+// Working copies of the same owner/repo on GitHub and on the fake forge, a
+// mirror with a remote on each, and a choice remembered before forges.
+async function checkForgeChoices() {
+  const forges = [githubLaunch, fakeForgeLaunch]
+  const remote = await fs.mkdtemp(path.join(root, 'forges-'))
+  const projects = path.join(remote, 'projects')
+  const record = path.join(remote, 'record')
+  await fs.mkdir(path.join(remote, '.ssh'))
+  await fs.writeFile(path.join(remote, '.ssh', 'config'), 'Host fake-work\n  HostName ssh.forge.example\nHost gh-work\n  HostName github.com\n')
+  const copies = {
+    github: [path.join(projects, 'gh-one'), 'git@gh-work:Acme/App.git'],
+    githubSecond: [path.join(projects, 'gh-two'), 'https://github.com/acme/app.git'],
+    fake: [path.join(projects, 'fake-one'), 'git@fake-work:Acme/App.git'],
+    fakeSecond: [path.join(projects, 'fake-two'), 'https://forge.example/acme/app.git'],
+    nested: [path.join(projects, 'nested'), 'ssh://git@ssh.forge.example:2222/group/sub/app.git'],
+    mirror: [path.join(projects, 'mirror'), 'git@github.com:acme/mirror.git'],
+  }
+  for (const [folder, url] of Object.values(copies)) {
+    await fs.mkdir(folder, { recursive: true })
+    git(['init', '-q', folder])
+    git(['-C', folder, 'remote', 'add', 'origin', url])
+  }
+  git(['-C', copies.mirror[0], 'remote', 'add', 'fake', 'git@forge.example:group/sub/mirror.git'])
+  const real = Object.fromEntries(await Promise.all(Object.entries(copies).map(async ([name, [folder]]) => [name, await fs.realpath(folder)])))
+  const env = { ...fixtureEnv, HOME: remote, PATH: bin, RECORD: record, SHELL: path.join(bin, 'fixture-shell') }
+  await writeTool('fixture-shell', '#!/bin/sh\ntest "$1" = -i || exit 1\npwd -P > "$RECORD.shell"\nexit 12\n')
+  const run = (command, input = '') => {
+    const result = spawnSync('/bin/sh', ['-c', command], { input, cwd: remote, env, encoding: 'utf8', timeout: 5000 })
+    assert.equal(result.status, 0, result.stderr + '\n' + result.stdout)
+    return result.stdout
+  }
+  const server = { alias: 'build-one', agent: 'claude', folders: ['~/projects'] }
+  const scan = (registered) => run(sshRepositoryScan(server, registered).at(-1)).trimEnd().split('\n').sort()
+  assert.deepEqual(scan(forges), [
+    'acme/app\t' + real.github,
+    'acme/app\t' + real.githubSecond,
+    'acme/mirror\t' + real.mirror,
+    'fake:acme/app\t' + real.fake,
+    'fake:acme/app\t' + real.fakeSecond,
+    'fake:group/sub/app\t' + real.nested,
+    'fake:group/sub/mirror\t' + real.mirror,
+  ].sort())
+  assert.deepEqual(scan(undefined).filter((line) => line.startsWith('fake:')), [], 'only registered forges are scanned')
+  const opened = async (repo, input) => {
+    const { stage } = buildSshShellScripts(server, 'linux', repo, forges)
+    run(stage)
+    const output = run('sh .triage-desk-*.sh', input)
+    return { output, cwd: (await fs.readFile(record + '.shell', 'utf8')).trimEnd() }
+  }
+  assert.equal((await opened('fake:group/sub/app', '')).cwd, real.nested)
+  assert.equal((await opened('acme/mirror', '')).cwd, real.mirror, 'a mirror opens for GitHub rows')
+  assert.equal((await opened('fake:group/sub/mirror', '')).cwd, real.mirror, 'and for fake rows')
+  // A choice remembered before forges: the file is named by the SHA-256 of
+  // the JSON array [alias, lower-case owner/repo] and holds the folder.
+  const choices = path.join(remote, '.triage-desk', 'working-copies')
+  await fs.mkdir(choices, { recursive: true })
+  const legacy = createHash('sha256').update('["build-one","acme/app"]').digest('hex')
+  await fs.writeFile(path.join(choices, legacy), real.githubSecond + '\n')
+  const github = await opened('acme/app', '')
+  assert.equal(github.cwd, real.githubSecond, 'the remembered GitHub choice still applies')
+  assert.doesNotMatch(github.output, /Choose a working copy/)
+  const fake = await opened('fake:acme/app', '2\ny\n')
+  assert.match(fake.output, /Choose a working copy/, 'the GitHub choice never applies to the fake forge')
+  assert.ok(!fake.output.includes(real.github) && !fake.output.includes(real.githubSecond), 'only the fake forge\'s copies are offered')
+  assert.ok(fake.output.includes(real.fake) && fake.output.includes(real.fakeSecond))
+  const chosen = fake.cwd
+  assert.ok([real.fake, real.fakeSecond].includes(chosen))
+  assert.equal((await opened('fake:acme/app', '')).cwd, chosen, 'the fake choice is remembered on its own')
+  assert.equal((await opened('acme/app', '')).cwd, real.githubSecond, 'and leaves the GitHub choice alone')
+}
+
 async function checkLaunch(agent, decline = false, alternative = false) {
   const fixture = await fs.mkdtemp(path.join(root, agent + '-'))
   const remote = path.join(fixture, 'remote')
@@ -289,5 +363,6 @@ await checkLaunch('claude')
 if (!windows) {
   await checkLaunch('agy', false, true)
   await checkRemoteChoices()
+  await checkForgeChoices()
 }
 console.log('SSH smoke OK (' + process.platform + ')')
