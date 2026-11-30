@@ -607,6 +607,37 @@ await check('a PR found only by search, in a repository outside every repository
   assert.deepEqual(item.source, { kind: 'org', login: 'acme', label: 'acme' })
 })
 
+await check('a review pinned to the pre-push head stays a re-review and names a bot approver as a bot', async () => {
+  // LHCWN/pathologist#302: the head was force-pushed before my review was
+  // submitted, but the review was posted against the old commit.
+  const pr = pull({ number: 302, headOid: 'ff09cb9', headAt: '2026-11-30T13:50:05Z' })
+  pr.reviewDecision = 'APPROVED'
+  pr.viewerLatestReview = { state: 'COMMENTED', submittedAt: '2026-11-30T13:57:45Z', commit: { oid: '5603ae7' } }
+  const bot = { __typename: 'Bot', login: 'review-app' }
+  const person = { __typename: 'User', login: 'colleague' }
+  pr.reviews.nodes = [
+    { author: bot, state: 'COMMENTED', submittedAt: '2026-11-30T12:43:38Z', commit: { oid: '5603ae7' } },
+    { author: { __typename: 'User', login: ME }, state: 'COMMENTED', submittedAt: '2026-11-30T13:57:45Z', commit: { oid: '5603ae7' } },
+    { author: bot, state: 'APPROVED', submittedAt: '2026-11-30T13:58:57Z', commit: { oid: 'ff09cb9' } },
+    { author: person, state: 'APPROVED', submittedAt: '2026-11-30T13:59:00Z', commit: { oid: 'ff09cb9' } },
+    { author: person, state: 'COMMENTED', submittedAt: '2026-11-30T14:00:00Z', commit: { oid: 'ff09cb9' } },
+  ]
+  const withdrawn = pull({ number: 303, headOid: 'h303', headAt: '2026-11-30T13:50:05Z' })
+  withdrawn.viewerLatestReview = { state: 'COMMENTED', submittedAt: '2026-11-30T13:00:00Z', commit: { oid: 'old303' } }
+  withdrawn.reviews.nodes = [
+    { author: person, state: 'APPROVED', submittedAt: '2026-11-30T13:10:00Z', commit: { oid: 'old303' } },
+    { author: person, state: 'CHANGES_REQUESTED', submittedAt: '2026-11-30T14:00:00Z', commit: { oid: 'h303' } },
+  ]
+  const { ctx } = fakeCtx({ prs: () => [pr, withdrawn] })
+  const snapshot = await buildSnapshot(ctx, settings())
+  const item = find(snapshot, 'rereview', 302)
+  assert.ok(item, 'the head differs from the commit my review is attached to')
+  assert.equal(item.reason, 'changes-after-my-review')
+  assert.deepEqual(item.approvedBy, [{ login: 'review-app', bot: true }, { login: 'colleague', bot: false }],
+    'bots are flagged and a later comment does not withdraw an approval')
+  assert.deepEqual(find(snapshot, 'rereview', 303).approvedBy, [], 'a later change request withdraws the approval')
+})
+
 await check('a review request is optional only while another approval satisfies GitHub', async () => {
   const approval = { author: { __typename: 'User', login: 'colleague' }, state: 'APPROVED', submittedAt: '2026-01-01T11:00:00Z', commit: null }
   const make = (number, decision, approved) => {

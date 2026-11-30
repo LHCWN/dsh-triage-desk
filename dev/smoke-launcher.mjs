@@ -381,6 +381,14 @@ check('saved built-in prompts still equal to an old default are upgraded; edited
   }
 })
 
+check('review prompts pin the reviewed head', () => {
+  for (const id of ['review-pr', 'rereview-pr', 'review-all']) {
+    const { prompt } = builtinScenario(id)
+    assert.match(prompt, /headRefOid/, id + ' re-reads the head before posting')
+    assert.match(prompt, /commit_id set to/, id + ' posts against the reviewed head')
+  }
+})
+
 check('default scenarios are fresh copies', () => {
   const first = defaultScenarios()
   const second = defaultScenarios()

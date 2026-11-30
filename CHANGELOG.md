@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Review prompts check the head commit again right before posting, review newer commits first, and post against the head they reviewed. A force-push during a review no longer leaves the review on an outdated commit, which made the PR come back as *new commits since your review*.
+- Review rows name who approved the PR and mark bots, so an approval from a review bot is no longer shown only as *already approved by others*.
+
 ## [0.1.5](https://github.com/LHCWN/dsh-triage-desk/releases/tag/v0.1.5) — 2026-11-22
 
 ### Added

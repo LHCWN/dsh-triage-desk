@@ -2403,8 +2403,8 @@ const allRows = (harness) => harness.nodes().filter((node) => node.props?.classN
       ],
       rereview: [
         pull('rereview', 8, { rereviewCause: 'new-head', reason: 'changes-after-my-review' }),
-        pull('rereview', 10, { rereviewCause: 'author-reply', reason: 'author-replied' }),
-        pull('rereview', 9, { optional: true }),
+        pull('rereview', 10, { rereviewCause: 'author-reply', reason: 'author-replied', reviewDecision: 'APPROVED' }),
+        pull('rereview', 9, { optional: true, reviewDecision: 'APPROVED', approvedBy: [{ login: 'review-app', bot: true }] }),
       ],
       feedback: [pull('feedback', 6)],
     }),
@@ -2425,6 +2425,11 @@ const allRows = (harness) => harness.nodes().filter((node) => node.props?.classN
     assert.deepEqual(harness.launches.at(-1).body.urls, numbers.map((n) => 'https://github.com/acme/app/pull/' + n))
   }
   assert.ok(flattenTree(rowNodes(harness, 'PR 2')[0].props.children).includes('meta.optionalReview'))
+  const pr9 = flattenTree(rowNodes(harness, 'PR 9')[0].props.children)
+  const approvedText = pr9.find((node) => typeof node === 'string' && node.startsWith('meta.approvedBy'))
+  assert.ok(approvedText && approvedText.includes('meta.approverBot') && approvedText.includes('review-app'), 'a bot approver is named and tagged: ' + approvedText)
+  assert.ok(!pr9.includes('meta.approvedByOthers'), 'named approvers replace the generic label')
+  assert.ok(flattenTree(rowNodes(harness, 'PR 10')[0].props.children).includes('meta.approvedByOthers'), 'no approvedBy keeps the generic label')
   harness.click(rowButton(harness, 'PR 8', 'launch.title'))
   assert.equal(scenarioPicker(harness).props.value, 'rereview-pr')
   harness.click(menuAction(harness, 'launch.prepare'))

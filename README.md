@@ -124,7 +124,7 @@ tab or window. If the included PRs all belong to one repository, the launcher
 looks for a matching working copy, locally or on the selected SSH server.
 
 Once you send it, the review scenarios post one GitHub review of inline comments
-tagged `[P1]`–`[P3]`, and never approve. The fix and reply scenarios wait for your
+tagged `[P1]`–`[P3]` on the head commit they reviewed, and never approve. The fix and reply scenarios wait for your
 OK before pushing or posting; triage only reports back. None of them add AI
 attribution.
 
