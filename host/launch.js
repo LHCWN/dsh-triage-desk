@@ -34,7 +34,10 @@ import {
   effectiveDefaultAgent,
   PASTE_WRAPPER_CS,
   PASTE_WRAPPER_PY,
-  parseRepoUrl,
+  FORGE_LAUNCH,
+  GITHUB,
+  parseForgeUrl,
+  repoKey,
   sanitizePastePrompt,
   scenarioTitle,
   withAgentExecutable,
@@ -55,6 +58,7 @@ export function createLaunch({
   isExecutableFile,
   resolveClone,
   workspaceDirectory,
+  forges = FORGE_LAUNCH,
 }) {
   /**
    * Writes a generated launcher script. PowerShell 5.1 reads BOM-less scripts
@@ -91,7 +95,18 @@ export function createLaunch({
     }
   }
 
-  const resolveScenario = (body, item) => {
+  /**
+   * The link of `url` and the snapshot row it belongs to (`null` when none).
+   * A row names its forge (none: GitHub's), and only that forge parses its
+   * URL; a bare URL is parsed by the forge whose hosts it names.
+   */
+  const lookupLink = (url, section) => {
+    const entry = (section ? findSnapshotEntry(url, section) : null) ?? findSnapshotEntry(url)
+    const link = parseForgeUrl(url, forges, entry === null ? undefined : entry.item.forge || GITHUB)
+    return { link, entry }
+  }
+
+  const resolveScenario = (body, context) => {
     const requested = typeof body.scenario === 'string' ? body.scenario.trim() : ''
     if (requested !== '') {
       const scenario = launcherSettings.scenarios.find((entry) => entry.id === requested)
@@ -99,8 +114,9 @@ export function createLaunch({
       return scenario
     }
     const scope = Array.isArray(body.urls) ? 'section' : 'item'
-    const route = item && new URL(item.url).pathname.split('/').filter(Boolean)[2]
-    const kind = item?.kind || (route === 'issues' ? 'issue' : route === 'pull' ? 'pull' : '')
+    const item = context?.item
+    // The kind the snapshot cached, else the one the forge reads from the link.
+    const kind = item?.kind || context?.link.kind || ''
     const section = body.section || item?.section || (kind === 'issue' ? 'issues' : kind === 'pull' ? 'review' : '')
     const available = launcherSettings.scenarios.filter((entry) => entry.enabled && entry.scope === scope &&
       entry.sections.includes(section) && (entry.id !== 'triage-issue' || kind === 'issue' || section === 'issues'))
@@ -147,10 +163,14 @@ export function createLaunch({
 
   const ITEM_FIELDS = ['number', 'title', 'headRefName', 'kind', 'ref', 'author', 'reason']
 
-  /** Item context for a row launch: snapshot fields when cached, body fields win. */
+  /**
+   * Item context for a row launch, `{ item, link }`, or null when no forge
+   * parses the URL: snapshot fields when cached, body fields win.
+   */
   const itemLaunchContext = (body, url) => {
-    const item = { url }
-    const snapshotEntry = findSnapshotEntry(url)
+    const { link, entry: snapshotEntry } = lookupLink(url)
+    if (link === null) return null
+    const item = { url, forge: link.forge }
     if (snapshotEntry !== null) {
       item.section = snapshotEntry.section
       for (const key of ITEM_FIELDS) {
@@ -162,7 +182,7 @@ export function createLaunch({
     }
     const wantedSection = typeof body.section === 'string' ? body.section.trim() : ''
     if (SCENARIO_SECTION_IDS.includes(wantedSection)) item.section = wantedSection
-    return item
+    return { item, link }
   }
 
   /** Item context for a section launch; invalid and duplicate URLs are dropped. */
@@ -173,11 +193,10 @@ export function createLaunch({
       if (typeof raw !== 'string') continue
       const url = raw.trim()
       if (url === '' || seen.has(url)) continue
-      const parsed = parseRepoUrl(url)
-      if (parsed === null) continue
+      const { link, entry } = lookupLink(url, section)
+      if (link === null) continue
       seen.add(url)
-      const entry = findSnapshotEntry(url, section) ?? findSnapshotEntry(url)
-      const item = { url, section, repo: parsed.slug }
+      const item = { url, section, forge: link.forge, repo: repoKey(link.forge, link.slug) }
       if (entry !== null) {
         // A moved PR keeps its descriptive fields. Its reason belongs to its new group.
         for (const key of ITEM_FIELDS) {
@@ -189,20 +208,27 @@ export function createLaunch({
     return items
   }
 
+  // Where the agent runs commands: an SSH host and macOS/Linux run a POSIX
+  // shell, a local Windows launch PowerShell 5.1.
+  const shellFor = (body) => (platform === 'win32' && body.sshAlias === undefined ? 'powershell' : 'posix')
+
   const renderPrompt = (scenario, context) => {
     try {
-      return buildScenarioPrompt(scenario, context)
+      return buildScenarioPrompt(scenario, { ...context, forges })
     } catch (error) {
       throw new LaunchError('bad-prompt', String((error && error.message) || error))
     }
   }
 
-  /** Resolves the scenario and renders its prompt without launching anything. */
+  /**
+   * Resolves the scenario and renders its prompt without launching anything.
+   * `repo` is the repository key (`repoKey`) when the items share one, else ''.
+   */
   const renderScenarioPrompt = (body) => {
     const url = typeof body.url === 'string' ? body.url.trim() : ''
-    const parsed = parseRepoUrl(url)
-    const item = parsed ? itemLaunchContext(body, url) : null
-    const scenario = resolveScenario(body, item)
+    const context = url === '' ? null : itemLaunchContext(body, url)
+    const scenario = resolveScenario(body, context)
+    const shell = shellFor(body)
     if (scenario.scope === 'section') {
       const section = typeof body.section === 'string' ? body.section.trim() : ''
       if (!SCENARIO_SECTION_IDS.includes(section)) {
@@ -210,16 +236,17 @@ export function createLaunch({
       }
       if (!Array.isArray(body.urls)) throw new LaunchError('bad-scenario', 'a section scenario needs a list of URLs')
       const items = sectionLaunchItems(section, body.urls)
-      if (items.length === 0) throw new LaunchError('bad-url', 'no GitHub URLs were provided')
-      const built = renderPrompt(scenario, { items, section })
+      if (items.length === 0) throw new LaunchError('bad-url', 'no pull request or issue URLs of a known forge were provided')
+      const built = renderPrompt(scenario, { items, section, shell })
       const included = items.slice(0, built.trimmed?.shown ?? items.length)
       const slug = items[0].repo.toLowerCase()
       const repo = included.every((item) => item.repo.toLowerCase() === slug) ? items[0].repo : ''
       return { scenario, scope: 'section', items, repo, prompt: built.prompt, trimmed: built.trimmed, count: items.length }
     }
-    if (!parsed) throw new LaunchError('bad-url', 'the row has no GitHub URL')
-    const built = renderPrompt(scenario, { item })
-    return { scenario, scope: 'item', repo: parsed.slug, item, prompt: built.prompt, trimmed: null, count: 1 }
+    if (context === null) throw new LaunchError('bad-url', 'the row has no URL of a known forge')
+    const { item, link } = context
+    const built = renderPrompt(scenario, { item, shell })
+    return { scenario, scope: 'item', repo: repoKey(link.forge, link.slug), item, prompt: built.prompt, trimmed: null, count: 1 }
   }
 
   const resolveSshServer = async (alias) => {
@@ -267,9 +294,10 @@ export function createLaunch({
 
   const launchShell = async (body, signal) => {
     const urls = Array.isArray(body.urls) ? body.urls : [body.url]
-    const slugs = urls.map((url) => parseRepoUrl(url)?.slug)
-    if (!slugs.length || slugs.includes(undefined)) throw new LaunchError('bad-url', 'choose a GitHub task')
-    const repo = slugs.every((slug) => slug.toLowerCase() === slugs[0].toLowerCase()) ? slugs[0] : ''
+    const links = urls.map((url) => (typeof url === 'string' ? lookupLink(url.trim()).link : null))
+    if (!links.length || links.includes(null)) throw new LaunchError('bad-url', 'choose a pull request or issue of a known forge')
+    const keys = links.map((link) => repoKey(link.forge, link.slug))
+    const repo = keys.every((key) => key.toLowerCase() === keys[0].toLowerCase()) ? keys[0] : ''
     const title = 'Triage Desk: ' + (repo || 'Terminal')
     if (body.sshAlias !== undefined) {
       const server = await resolveSshServer(body.sshAlias)

@@ -116,6 +116,59 @@ export function fakeSource(kind, login, lists = {}) {
   }
 }
 
+/** `{ owner, name, slug }` for `owner/…/name`; the owner may be nested. */
+export function fakeParseSlug(slug) {
+  if (typeof slug !== 'string' || !FAKE_SLUG.test(slug)) return null
+  const split = slug.lastIndexOf('/')
+  return { owner: slug.slice(0, split), name: slug.slice(split + 1), slug }
+}
+
+const FAKE_SLUG = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/
+// Path segments that end the repository part of a link, GitLab style: an
+// optional `-`, then the route. Merge requests and pulls are both pull requests.
+const FAKE_ROUTES = { merge_requests: 'pull', pulls: 'pull', issues: 'issue', tree: '' }
+
+/**
+ * A fake forge link: `https://forge.example/<owner…>/<name>[/-]/<route>/<n>[/…]`,
+ * with a nested owner and a path that may continue after the number.
+ */
+export function fakeParseUrl(value) {
+  let url
+  try {
+    url = new URL(String(value).trim())
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' || url.hostname !== 'forge.example') return null
+  const segments = url.pathname.split('/').filter((segment) => segment.length > 0)
+  let end = segments.findIndex((segment, index) => index >= 2 && (segment === '-' || Object.hasOwn(FAKE_ROUTES, segment)))
+  if (end === -1) end = segments.length
+  const repo = fakeParseSlug(segments.slice(0, end).join('/').replace(/\.git$/, ''))
+  if (repo === null) return null
+  const at = segments[end] === '-' ? end + 1 : end
+  const number = /^\d+$/.test(segments[at + 1] || '') ? segments[at + 1] : ''
+  const kind = number !== '' && FAKE_ROUTES[segments[at]] ? FAKE_ROUTES[segments[at]] : ''
+  return { forge: 'fake', ...repo, number: kind === '' ? '' : number, kind }
+}
+
+/**
+ * The fake forge's launch module (the `ForgeLaunch` shape in
+ * `forges/contract.js`): its links, remote hosts, a built-in text for two
+ * scenarios that names the shell it was rendered for, and a tooling note.
+ */
+export const fakeForgeLaunch = Object.freeze({
+  id: 'fake',
+  label: 'Fake',
+  parseUrl: fakeParseUrl,
+  parseSlug: fakeParseSlug,
+  remoteHosts: { any: ['forge.example'], ssh: ['ssh.forge.example'] },
+  prompt: (id, { shell }) => ({
+    'review-pr': `Fake review of {url} in {repo} (${shell}).`,
+    'review-all': `Fake review of each merge request (${shell}):\n{links}`,
+  })[id] ?? null,
+  toolingNote: ({ shell }) => `Fake items: use the fake CLI in ${shell}, not gh.`,
+})
+
 /**
  * The fake adapter. `state` is read on every call, so a test changes the
  * forge between builds: `sources` (facts per source), `credential`
@@ -149,11 +202,8 @@ export function createFakeForge({ id = 'fake', label = 'Fake', ...initial } = {}
       capabilities: { sections: ['review', 'rereview', 'feedback', 'merge', 'respond', 'ci', 'issues'] },
       credential: () => state.credential,
       cacheTtlMs: () => state.ttlMs,
-      parseSlug: (slug) => {
-        const split = slug.lastIndexOf('/')
-        if (split <= 0 || split === slug.length - 1) return null
-        return { owner: slug.slice(0, split), name: slug.slice(split + 1), slug }
-      },
+      parseSlug: fakeParseSlug,
+      parseUrl: fakeParseUrl,
       settingsSummary: () => ({ orgs: orgs() }),
       async fetch({ signal } = {}) {
         forge.reads += 1

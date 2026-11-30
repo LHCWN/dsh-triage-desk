@@ -20,7 +20,9 @@
 
 export { expandHome } from './launcher/common.js'
 
-export { REPO_PATTERN, parseRepoUrl, parseSshConfigHosts, readSshHostAliases, remoteToRepo } from './launcher/repo-urls.js'
+export { FORGE_LAUNCH, GITHUB, forgeLaunch, parseForgeUrl, parseRepoKey, repoKey } from './launcher/forges.js'
+
+export { REPO_PATTERN, parseSshConfigHosts, readSshHostAliases, remoteToRepo } from './launcher/repo-urls.js'
 
 export {
   AGENT_COMMAND_RULE,

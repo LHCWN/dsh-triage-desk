@@ -10,6 +10,7 @@ import { SECTION_IDS } from '../../classify.js'
 import { TTL_MS } from '../../settings.js'
 import { scanGithub } from './scan.js'
 import { githubInputs, githubRowInputs, githubSettings, githubSettingsSummary } from './settings.js'
+import { parseGithubUrl } from './launch.js'
 import { parseSlug } from './slug.js'
 
 // Below this many remaining GraphQL points a result stays fresh longer, so
@@ -67,6 +68,7 @@ export function createGithubAdapter({ settings, transport, clock, profiles = new
     },
     cacheTtlMs: () => ttlMs,
     parseSlug,
+    parseUrl: parseGithubUrl,
     settingsSummary: () => githubSettingsSummary(own),
   }
 }

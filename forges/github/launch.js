@@ -1,0 +1,54 @@
+/**
+ * Triage Desk — what the launcher needs from GitHub (the `ForgeLaunch` shape
+ * in `../contract.js`): its links and the hosts its clone remotes name.
+ * GitHub's prompt texts are the built-in scenario defaults
+ * (`launcher/scenarios.js`), so it has no `prompt` and no tooling note.
+ */
+
+import { parseSlug } from './slug.js'
+
+const WEB_HOSTS = new Set(['github.com', 'www.github.com'])
+const ROUTE_KINDS = { pull: 'pull', issues: 'issue' }
+
+/**
+ * A GitHub link (`https://github.com/<owner>/<name>[/pull|issues/<n>[/…]]`)
+ * as a `ForgeLink`, or null for any other URL.
+ * @returns {import('../contract.js').ForgeLink | null}
+ */
+export function parseGithubUrl(value) {
+  if (typeof value !== 'string') return null
+  let url
+  try {
+    url = new URL(value.trim())
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+  if (!WEB_HOSTS.has(url.hostname)) return null
+  const segments = url.pathname.split('/').filter((segment) => segment.length > 0)
+  if (segments.length < 2) return null
+  let repo
+  try {
+    repo = parseSlug(decodeURIComponent(segments[0]) + '/' + decodeURIComponent(segments[1]).replace(/\.git$/i, ''))
+  } catch {
+    // Malformed %-escapes: this is not a usable GitHub link.
+    return null
+  }
+  if (repo === null) return null
+  // The issue or pull request number, when the link points at one.
+  const kind = Object.hasOwn(ROUTE_KINDS, segments[2]) && /^\d+$/.test(segments[3] || '') ? ROUTE_KINDS[segments[2]] : ''
+  return { forge: 'github', ...repo, number: kind === '' ? '' : segments[3], kind }
+}
+
+/** @type {import('../contract.js').ForgeLaunch} */
+export const githubLaunch = Object.freeze({
+  id: 'github',
+  label: 'GitHub',
+  parseUrl: parseGithubUrl,
+  parseSlug,
+  remoteHosts: Object.freeze({
+    any: Object.freeze(['github.com', 'www.github.com']),
+    // GitHub's SSH over port 443: https://docs.github.com/en/authentication/troubleshooting-ssh/using-ssh-over-the-https-port
+    ssh: Object.freeze(['ssh.github.com']),
+  }),
+})

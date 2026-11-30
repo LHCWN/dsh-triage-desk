@@ -10,36 +10,6 @@ import path from 'node:path'
 
 export const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 
-/** `owner/name` for a GitHub URL, or null when this is not a GitHub link. */
-export function parseRepoUrl(value) {
-  if (typeof value !== 'string') return null
-  let url
-  try {
-    url = new URL(value.trim())
-  } catch {
-    return null
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
-  if (url.hostname !== 'github.com' && url.hostname !== 'www.github.com') return null
-  const segments = url.pathname.split('/').filter((segment) => segment.length > 0)
-  if (segments.length < 2) return null
-  let owner
-  let name
-  try {
-    owner = decodeURIComponent(segments[0])
-    name = decodeURIComponent(segments[1]).replace(/\.git$/i, '')
-  } catch {
-    // Malformed %-escapes: this is not a usable GitHub link.
-    return null
-  }
-  if (!REPO_PATTERN.test(owner + '/' + name)) return null
-  // The issue or pull request number, when the link points at one.
-  const number = (segments[2] === 'pull' || segments[2] === 'issues') && /^\d+$/.test(segments[3] || '')
-    ? segments[3]
-    : ''
-  return { owner, name, slug: owner + '/' + name, number }
-}
-
 const GITHUB_SSH_HOSTNAMES = new Set(['github.com', 'ssh.github.com'])
 
 /**
