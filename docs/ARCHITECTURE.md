@@ -42,9 +42,12 @@ files `npm pack` ships and fails on a missing one.
     (adapter, cached read, failure), so a save that leaves a forge's settings
     alone makes no request to it and a shared-rule save only re-classifies.
     A forge whose inputs changed gets a new adapter (GitHub's source profiles
-    start empty) and starts without rows: rows read for other settings are
-    never shown, not even on a full outage. Until the new store caches a
-    build, the replaced store's snapshot serves row lookups;
+    start empty) and keeps a rate limit, which is the account's. It keeps its
+    last good read for a full outage only while its `rowInputs` (the account
+    and sources; GitHub: `orgs`, `includePersonal`, `meLogins`, `teams`) are
+    unchanged, so rows read for other sources are never shown. Until the new
+    store caches a build, the replaced store's snapshot serves row lookups,
+    unless a forge's row inputs changed;
   - `config.js` — `EDITABLE_FIELDS`, `sanitizePatch` (a sent `forges` block
     must name a registered forge and hold only its module's `fields`; each
     module validates its own block), `mergeSavedConfig` (the profile edit of
@@ -397,9 +400,10 @@ whose read gives the top-level `user`, `orgs`, `settings`, `error`,
   is incomplete (even the only one), or failed while another has rows. A
   failed forge keeps its last good rows, as stale, only for the same
   credential and the same inputs, with a warning naming the forge. When every
-  connected forge failed (a full outage) the snapshot is `stale` with those
-  last good reads and `meta.lastError`, else the primary forge's `error`
-  snapshot. Rows read for another account or other settings are never
+  connected forge failed (a full outage) the snapshot is `stale` with the
+  last good reads (from before a save that left a forge's row inputs alone
+  included) and `meta.lastError`, else the primary forge's `error`
+  snapshot. Rows read for another account or other sources are never
   shown.
 - **Snoozes.** The client prunes a snooze of a missing item only when its
   forge's outcome is `complete` (entries store `forge`; none means GitHub);
@@ -434,7 +438,8 @@ refreshSeconds, ttlMs, rules ───► settings.refreshSeconds, …  (shared)
   names: GitHub's one-segment pattern is GitHub's only, so another forge may
   allow nested owners.
 - **Reads.** A forge's block is part of its `inputs`, so a save that changes
-  it gets a new adapter and none of the rows read for the old block.
+  it gets a new adapter. The fields that decide which rows it returns are its
+  `rowInputs`; a save that changes them shows none of the rows read before.
 
 ### Adding a forge
 
@@ -454,8 +459,9 @@ refreshSeconds, ttlMs, rules ───► settings.refreshSeconds, …  (shared)
   recognizes for the forge, including self-hosted ones.
 - [ ] **Settings block and validation**: `forges/<kind>/settings.js` with
   the `ForgeSettings` module (`fields`, `normalize`, `validate`, `summary`),
-  added to `FORGE_SETTINGS`, the block in the forge's `inputs`, and a case
-  in `test/forge-settings.test.js` for its validation.
+  added to `FORGE_SETTINGS`, the block in the forge's `inputs` (its account
+  and source fields in `rowInputs`), and a case in
+  `test/forge-settings.test.js` for its validation.
 - [ ] **Connections card entry**: the forge's card in Settings.
 - [ ] **Prompt texts**: the forge's built-in scenario prompts and tooling.
 - [ ] **Package files and lint globs**: covered by `package.json` `files`

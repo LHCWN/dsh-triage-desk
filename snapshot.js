@@ -34,7 +34,11 @@ export function readOutcome(result) {
  * @property {'skipped' | 'complete' | 'incomplete' | 'failed'} outcome
  * @property {import('./forges/contract.js').ForgeResult | null} result  the rows to show: this
  *   read, or for a failed forge its last good read for the same account and settings
- * @property {number | null} at  when `result` was read, in milliseconds
+ * @property {import('./forges/contract.js').ForgeResult | null} [handover]  a failed forge's
+ *   last good read from before a save changed its settings but not its account or
+ *   sources (its row inputs): shown only when every connected forge failed, and only
+ *   without a `result`
+ * @property {number | null} at  when `result` (else `handover`) was read, in milliseconds
  * @property {{ code: string, message: string, retryAt?: string | null } | null} error
  *   why the read failed; `code` is the `ForgeError` reason, or `internal`
  */
@@ -70,8 +74,9 @@ export function composeSnapshot(reads, settings, { now, startedAt }) {
   const error = reported === undefined
     ? { code: 'no-sources', message: 'no forge is connected' }
     : reported.error
-  if (!reads.some((read) => read.result !== null)) return failedSnapshot(reported || reads[0], reads, settings, error, now)
-  const snapshot = assemble(reads, settings, { now, startedAt, live: false })
+  const shown = reads.map((read) => ({ ...read, result: read.result || read.handover || null }))
+  if (!shown.some((read) => read.result !== null)) return failedSnapshot(reported || reads[0], reads, settings, error, now)
+  const snapshot = assemble(shown, settings, { now, startedAt, live: false })
   return {
     ...snapshot,
     status: 'stale',

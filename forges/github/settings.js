@@ -93,3 +93,13 @@ export const githubSettings = {
 export function githubInputs(settings) {
   return structuredClone({ ...settings.forges.github, ttlMs: settings.ttlMs })
 }
+
+/**
+ * The saved values GitHub's rows depend on: the sources and the logins that
+ * count as the viewer. A save that changes only the cache time or how `gh`
+ * runs keeps the last good rows for a full outage.
+ */
+export function githubRowInputs(settings) {
+  const { orgs, includePersonal, meLogins, teams } = settings.forges.github
+  return structuredClone({ orgs, includePersonal, meLogins, teams })
+}

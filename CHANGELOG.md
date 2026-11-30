@@ -6,7 +6,7 @@
 
 - Saving the PR rules (green checks, bot reviews) sorts the last GitHub read again instead of reading GitHub, so it spends no quota. Saving sources, `gh` settings, or a refresh interval that changes the cache time (the interval, at least 10 minutes) still reads GitHub again.
 - When GitHub reports a rate limit, the panel and the `triage_desk` tool keep showing the previous inbox and don't ask GitHub again until the limit resets. **Refresh** still tries at once.
-- After you save new sources or other GitHub settings, a failed first read shows the error instead of the rows read for the old settings.
+- After you save new sources (organizations, personal repositories, extra logins or teams), a failed first read shows the error instead of the rows read for the old sources. Saving only the refresh interval or `gh` settings still keeps the previous rows, marked stale.
 - Settings of forges other than GitHub get their own `forges.<id>` block in the saved config. GitHub's fields stay where they are, so existing settings load unchanged. A save rejects keys a forge does not define, such as a token.
 
 ### Fixed

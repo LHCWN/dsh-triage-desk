@@ -277,6 +277,48 @@ test('changing a forge\'s sources never serves the rows read for the old sources
   assert.deepEqual(error.sections.flatMap((section) => section.items), [])
 })
 
+test('a save that changes only how GitHub is read, not its sources, keeps the last good rows for a full outage', async () => {
+  const { state, answers } = failingGithub()
+  const { store, forge } = harness({ answers, fake: { sources: [teamPull(1)] } })
+  const first = store()
+  await first.cache.read(false)
+  state.failing = true
+  forge.state.mode = 'fail'
+  // The refresh interval sets the cache time; ghCommand and timeoutMs say how gh runs.
+  const saved = store({ refreshSeconds: 1800, ghCommand: '/opt/gh', timeoutMs: 10_000 }, first)
+  const outage = await saved.cache.read(true)
+  assert.equal(outage.status, 'stale')
+  assert.deepEqual(idsIn(outage, 'review'), ['acme/app#7', 'fake:pr:team/app#1'], 'the same sources, so the same rows')
+  assert.equal(outage.meta.forges.github.readAt, new Date(NOW).toISOString())
+})
+
+test('a save during a rate limit does not ask the forge again before its retry time', async () => {
+  const { store, forge } = harness({ fake: { mode: 'rate-limit', sources: [teamPull(1)] }, config: { forges: { fake: { orgs: ['team'] } } } })
+  const first = store()
+  await first.cache.read(false)
+  assert.equal(forge.reads, 1)
+  const saved = store({ forges: { fake: { orgs: ['other'] } } }, first)
+  const snapshot = await saved.cache.read(false)
+  assert.equal(forge.reads, 1, 'retryAt is an hour away; the quota is the account\'s, not the settings\'')
+  assert.equal(snapshot.meta.forges.fake.outcome, 'failed')
+  assert.equal(snapshot.meta.forges.fake.error.retryAt, '2026-01-08T13:00:00Z')
+})
+
+test('row lookups never resolve a row read for a forge\'s old sources', async () => {
+  const { store, github } = harness({ fake: { sources: [teamPull(1)] }, config: { forges: { fake: { orgs: ['team'] } } } })
+  const first = store()
+  await first.cache.read(false)
+  const url = 'https://forge.example/team/app/pulls/1'
+  assert.equal(first.findSnapshotEntry(url).item.id, 'fake:pr:team/app#1')
+  const rules = store({ includeBotReviews: true, forges: { fake: { orgs: ['team'] } } }, first)
+  assert.equal(rules.findSnapshotEntry(url).item.id, 'fake:pr:team/app#1', 'until it builds, a rules-only save looks rows up in the replaced snapshot')
+  const interval = store({ refreshSeconds: 1800, forges: { fake: { orgs: ['team'] } } }, first)
+  assert.equal(interval.findSnapshotEntry(url).item.id, 'fake:pr:team/app#1', 'so does a save that keeps every forge\'s sources')
+  const moved = store({ forges: { fake: { orgs: ['other'] } } }, first)
+  assert.equal(moved.findSnapshotEntry(url), null, 'the fake forge\'s sources changed')
+  assert.ok(github.calls.length > 0)
+})
+
 test('a fake forge without a credential is skipped: GitHub complete is ok', async () => {
   const { store, forge } = harness({ fake: { credential: null, sources: [teamPull(1)] } })
   const snapshot = await store().cache.read(false)

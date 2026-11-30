@@ -246,14 +246,15 @@ running plugin without restarting it, so the `triage_desk` tool stays
 available while you save. Saving the PR rules (`requireGreenChecks`,
 `includeBotReviews`) sorts the last GitHub read again without a new request;
 saving sources, `gh` settings, or a refresh interval that changes the cache
-time (the interval, at least 10 minutes) reads GitHub again. If that read
-fails, the panel shows the error rather than rows read for the old settings.
-The most used fields:
+time (the interval, at least 10 minutes) reads GitHub again. If the read
+after a sources change fails, the panel shows the error rather than rows read
+for the old sources. The most used fields:
 
 | Field | Default | Meaning |
 |---|---|---|
 | `orgs` | `[]` | Organizations to scan (at most 10); empty auto-detects them |
 | `includePersonal` | `true` | Include your personal repositories |
+| `forges` | `{}` | Settings of other forges, one block per forge (`forges.<id>`); GitHub's fields stay top-level. No other forge is supported yet |
 | `refreshSeconds` | `1200` | Auto-refresh interval, 15–3600 s |
 | `requireGreenChecks` | `true` | Turn off to allow otherwise eligible PRs with pending or failing checks in *Ready to merge*. PRs GitHub marks `BLOCKED` are excluded with either setting. |
 | `defaultAgent` | `dsh` | Default for **This computer**. Choose `dsh` for a new DSH chat or a local agent ID. Each SSH host has its own preference. |

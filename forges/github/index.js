@@ -9,7 +9,7 @@
 import { SECTION_IDS } from '../../classify.js'
 import { TTL_MS } from '../../settings.js'
 import { scanGithub } from './scan.js'
-import { githubInputs, githubSettings, githubSettingsSummary } from './settings.js'
+import { githubInputs, githubRowInputs, githubSettings, githubSettingsSummary } from './settings.js'
 import { parseSlug } from './slug.js'
 
 // Below this many remaining GraphQL points a result stays fresh longer, so
@@ -20,12 +20,17 @@ const GITHUB_ID = githubSettings.id
 
 /**
  * GitHub as one of the host's forges (`createSnapshotStore`): its ID, the
- * saved values its read depends on, and how to make its adapter from the
- * `createGithubAdapter` options. `inputs` are taken now, before a read's
+ * saved values its read and its rows depend on, and how to make its adapter
+ * from the `createGithubAdapter` options. `inputs` are taken now, before a read's
  * `prepare` rewrites `settings.forges.github.ghCommand`.
  */
 export function githubForge(options) {
-  return { id: GITHUB_ID, inputs: githubInputs(options.settings), create: () => createGithubAdapter(options) }
+  return {
+    id: GITHUB_ID,
+    inputs: githubInputs(options.settings),
+    rowInputs: githubRowInputs(options.settings),
+    create: () => createGithubAdapter(options),
+  }
 }
 
 /**
