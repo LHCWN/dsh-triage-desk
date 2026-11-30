@@ -688,7 +688,7 @@ function commentOf(comment) {
 function reviewOf(review, author) {
   return {
     author,
-    state: REVIEW_STATES[review.state] || 'commented',
+    state: REVIEW_STATES[review.state] || null,
     at: iso(review.submittedAt),
     commit: review.commit && typeof review.commit.oid === 'string' ? review.commit.oid : null,
   }
@@ -705,7 +705,10 @@ function maintainsOf(repository) {
  * GitHub's merge state as gates. `mergeable` is computed lazily: until it is
  * `MERGEABLE` or `CONFLICTING` the conflict gate is unknown. `BLOCKED` is a
  * repository rule (branch protection, rulesets); the review decision maps to
- * the approval and requested-changes gates.
+ * the approval and requested-changes gates. Only gates that keep a pull
+ * request from Ready to merge are mapped: `BEHIND` and `UNSTABLE` do not
+ * block it, checks are judged from `checks` under the green-checks setting,
+ * and a draft is the `draft` fact.
  */
 function mergeabilityOf(pr) {
   const blockers = []

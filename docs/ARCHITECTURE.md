@@ -124,7 +124,10 @@ import the launcher layer only through `launcher.js` and the data layer through
     API returns. The adapter sets the bot flag.
   - A pull request's `requests` each have a `role` (`reviewer`, `approver`,
     `tester`, `assignee`; GitHub's are all `reviewer`) and a `state`
-    (`pending`, `accepted`, `null`). Only an accepted request is closed.
+    (`pending`, `accepted`, `null`). Only an accepted request is closed. A
+    `reviewer` request clears on submission, so one still pending after the
+    viewer's review counts as a re-request; other roles stay pending until
+    accepted.
   - `mergeability` is `{ blockers, unknown }`, two lists of named gates
     (`conflict`, `checks`, `approvals`, `changes-requested`, `discussions`,
     `draft`, `behind`, `missing-branch`, `dependencies`, `policy`). GitHub maps
@@ -133,7 +136,10 @@ import the launcher layer only through `launcher.js` and the data layer through
     `approvals` / `changes-requested`.
   - `checks.state` adds `unknown` to `success`, `failure`, `pending`, `none`.
   - *Ready to merge* needs `draft: false`, no blocker, no unknown gate and a
-    known check state, even when green checks are not required.
+    known check state, even when green checks are not required. A `checks`
+    blocker is the forge's own merge rule and blocks regardless of that
+    setting. GitHub maps only the gates that decide readiness today: `BEHIND`
+    and `UNSTABLE` are no blockers.
   - Rows keep the snapshot's row contract, including GitHub's spelling of
     review states. A fact's `display` holds row fields the rules don't read
     (GitHub: `reviewDecision`, `mergeable`, `mergeStateStatus`) and is copied

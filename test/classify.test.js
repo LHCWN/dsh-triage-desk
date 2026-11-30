@@ -206,3 +206,18 @@ test('my pull request with requested changes and a conflict needs feedback; a me
   })
   assert.equal(sections.feedback[0].reasonDetail, 'changes-requested; review-feedback; conflict')
 })
+
+test('an approver request still pending after my comment is no re-request; a pending reviewer request is', () => {
+  // A reviewer request clears when the review is submitted, so one pending
+  // after my review was made again. Approver, tester and assignee requests
+  // stay pending until accepted.
+  const myReview = { author: person('me'), state: 'commented', at: '2026-01-05T10:00:00Z', commit: 'head-sha' }
+  const sections = classify(facts({
+    pulls: [
+      pullFact({ number: 1, reviews: [myReview], requests: [userRequest('me', 'approver')] }),
+      pullFact({ number: 2, reviews: [myReview], requests: [userRequest('me', 'tester')] }),
+      pullFact({ number: 3, reviews: [myReview], requests: [userRequest('me', 'reviewer')] }),
+    ],
+  }), SETTINGS, NOW)
+  assert.deepEqual(reasons(sections), { rereview: ['acme/app#3 re-review-requested'] })
+})

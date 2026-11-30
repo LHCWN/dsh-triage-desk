@@ -47,8 +47,10 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  *
  * @typedef {object} ReviewRequest
  * @property {'reviewer' | 'approver' | 'tester' | 'assignee'} role
- *   GitHub requests are all `reviewer`; GitCode also requests approvers,
- *   testers and assignees, each with its own state.
+ *   A `reviewer` request clears when the review is submitted (GitHub's are
+ *   all `reviewer`), so one still pending after the viewer's review was made
+ *   again. Approver, tester and assignee requests (GitCode) stay pending
+ *   until accepted.
  * @property {Requested} reviewer
  * @property {'pending' | 'accepted' | null} state
  *   `accepted`: the requested person already did what was asked. Pending and
@@ -56,7 +58,8 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  *
  * @typedef {object} Review
  * @property {Person | null} author
- * @property {'approved' | 'changes-requested' | 'commented' | 'dismissed' | 'pending'} state
+ * @property {'approved' | 'changes-requested' | 'commented' | 'dismissed' | 'pending' | null} state
+ *   `null`: a state the adapter does not know; it is neither approval nor feedback.
  * @property {string | null} at  Submission time, UTC ISO.
  * @property {string | null} commit  The commit the review was attached to.
  *
@@ -81,7 +84,9 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  *
  * @typedef {object} Mergeability
  *   What stands between a pull request and its merge.
- * @property {MergeGate[]} blockers  Gates known to fail.
+ * @property {MergeGate[]} blockers  Gates known to fail. A `checks` blocker is the
+ *   forge's own merge rule (a pipeline that must pass) and blocks even when
+ *   the triage settings do not require green checks.
  * @property {MergeGate[]} unknown  Gates whose state the forge could not say.
  *
  * @typedef {object} PullFact
@@ -180,6 +185,13 @@ const ROW_REVIEW_STATE = {
   commented: 'COMMENTED',
   dismissed: 'DISMISSED',
   pending: 'PENDING',
+}
+
+/** The row reason of each re-review cause. */
+const REREVIEW_REASON = {
+  're-requested': 're-review-requested',
+  'new-head': 'changes-after-my-review',
+  'author-reply': 'author-replied',
 }
 
 /** How a direct request in each role is described in a row. */
@@ -322,12 +334,14 @@ export function classify(facts, settings, now) {
       createdAt: pull.createdAt,
       updatedAt: pull.updatedAt,
       draft,
+      // Forge-specific row fields, placed where GitHub's rows had them.
+      ...pull.display,
       approvedBy,
       headRefName: pull.headRef,
       checks,
       labels: pull.labels,
       assignees: pull.assignees,
-      myReview: myLastReview === null ? null : { state: ROW_REVIEW_STATE[myLastReview.state], submittedAt: myLastReviewAt },
+      myReview: myLastReview === null ? null : { state: ROW_REVIEW_STATE[myLastReview.state] || null, submittedAt: myLastReviewAt },
       lastActivity:
         lastActivityAt === null
           ? null
@@ -337,7 +351,6 @@ export function classify(facts, settings, now) {
               at: lastActivityAt,
               mine: myLastActionAt !== null && myLastActionAt === lastActivityAt,
             },
-      ...pull.display,
     }
     const row = (fields) => {
       const item = { ...base, ...fields }
@@ -346,7 +359,7 @@ export function classify(facts, settings, now) {
     }
 
     const firstPassDetail = lastReview !== null && isBot(lastReview.author)
-      ? `first pass by ${lastReview.author.login} (${ROW_REVIEW_STATE[lastReview.state]} review)`
+      ? `first pass by ${lastReview.author.login} (${ROW_REVIEW_STATE[lastReview.state] || 'unknown'} review)`
       : null
 
     // Compare the commit my last review was attached to with the current
@@ -364,8 +377,11 @@ export function classify(facts, settings, now) {
     const optional = requestedFromMe && pull.reviewDecision !== 'review-required' &&
       pull.reviewDecision !== 'changes-requested' && otherApprovals.length > 0
     const optionalDetail = 'already approved by someone else; your review is optional'
-    // Direct requests clear on submission. Team requests can outlive a member's review.
-    const reRequested = directRequest !== null && myLastReview !== null
+    // Reviewer requests clear on submission, so one pending after my review was
+    // made again. Team requests can outlive a member's review, and other
+    // roles stay pending until accepted.
+    const reRequested = myLastReview !== null &&
+      open.some((request) => request.role === 'reviewer' && request.reviewer.type === 'user' && me.has(request.reviewer.login))
     if (!draft && !isMine && requestedFromMe && myLastReview === null) {
       const details = [directRequest !== null ? ROLE_REQUEST[directRequest.role] || ROLE_REQUEST.reviewer
         : `team ${teamRequest} request (you are a member)`]
@@ -402,13 +418,14 @@ export function classify(facts, settings, now) {
         if (optionalReReview) details.push(optionalDetail)
         if (authorReplied) details.push(`author replied to you at ${authorLastReplyToMeAt}`)
         if (myLastActionAt !== null) details.push(`your last action was ${myLastActionAt}`)
+        // New commits and explicit re-requests are the main triggers; an
+        // author reply alone is secondary and rendered quieter.
+        const rereviewCause = reRequested ? 're-requested' : newHead ? 'new-head' : 'author-reply'
         sections.rereview.push(row({
           section: 'rereview',
           optional: optionalReReview,
-          // New commits and explicit re-requests are the main triggers; an
-          // author reply alone is secondary and rendered quieter.
-          rereviewCause: reRequested ? 're-requested' : newHead ? 'new-head' : 'author-reply',
-          reason: reRequested ? 're-review-requested' : newHead ? 'changes-after-my-review' : 'author-replied',
+          rereviewCause,
+          reason: REREVIEW_REASON[rereviewCause],
           reasonDetail: details.join('; '),
         }))
       }
@@ -509,6 +526,7 @@ export function classify(facts, settings, now) {
       author,
       createdAt: mention.createdAt,
       updatedAt: mention.updatedAt,
+      ...mention.display,
       checks: null,
       labels: mention.labels,
       assignees: mention.assignees,
@@ -518,7 +536,6 @@ export function classify(facts, settings, now) {
           ? 'you were @-mentioned and have not replied yet'
           : `you were @-mentioned; the latest comment is newer than your reply (${lastOther})`,
       lastActivity: lastOther === null ? null : { kind: 'comment', author: null, at: lastOther, mine: false },
-      ...mention.display,
     })
   }
 }
