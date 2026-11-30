@@ -10,12 +10,16 @@ import { afterEach, beforeEach, mock, test } from 'node:test'
 import { buildSnapshot, normalizeSettings, SECTION_IDS } from '../github.js'
 import {
   aliasOf,
+  branch,
+  comment,
   connection,
   contributed,
   fakeCtx,
   gateway502,
   handle,
+  issue,
   issueData,
+  issuePage,
   ME,
   myBranch,
   newIssue,
@@ -33,9 +37,17 @@ import { assertPinned } from './helpers/pinned.js'
 // branch window starts 2026-01-01T12:00Z and the 30-day new-issue window
 // 2025-12-09.
 const NOW = '2026-01-08T12:00:00.000Z'
+const realSetTimeout = globalThis.setTimeout
 
-beforeEach(() => mock.timers.enable({ apis: ['Date'], now: Date.parse(NOW) }))
-afterEach(() => mock.timers.reset())
+beforeEach(() => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse(NOW) })
+  // `ghGraphql` waits 600 ms before retrying a failed call; skip the wait.
+  mock.method(globalThis, 'setTimeout', (callback, _delay, ...args) => realSetTimeout(callback, 0, ...args))
+})
+afterEach(() => {
+  mock.timers.reset()
+  mock.restoreAll()
+})
 
 const settings = (config = {}) => normalizeSettings({ cwd: '/work', ...config })
 
@@ -45,54 +57,39 @@ function assertWarnings({ snapshot }, expected) {
   for (const code of expected) assert.ok(codes.includes(code), `${code} in ${codes.join(', ')}`)
 }
 
+/** The snapshot and the profile source keys of one build; `meta.durationMs` varies per run and is dropped. */
 async function build(answers, config = {}, profiles = new Map()) {
   const { ctx } = fakeCtx(answers)
   const snapshot = await buildSnapshot(ctx, settings(config), { profiles })
+  delete snapshot.meta.durationMs
   return { snapshot, sourceKeys: Object.fromEntries(profiles) }
 }
 
-const comment = (login, at, body = 'Please check this') => ({ author: { login }, createdAt: at, body })
-
-const branch = (name, login, committedDate, state = 'FAILURE') => ({
-  name,
-  target: { oid: 'commit-' + name, author: { user: { login } }, committedDate, statusCheckRollup: { state } },
-})
-
-const issueNode = (repo, number, extra = {}) => ({
-  number,
-  title: `Issue ${number}`,
-  url: `https://github.com/${repo}/issues/${number}`,
-  createdAt: '2026-01-05T08:00:00Z',
-  updatedAt: '2026-01-06T08:00:00Z',
-  repository: { nameWithOwner: repo, viewerPermission: 'WRITE' },
-  author: { login: 'teammate' },
-  assignees: { nodes: [] },
-  comments: { nodes: [] },
-  ...extra,
-})
+/** A pull request whose head commit is from two days before NOW. */
+const pr = (fields) => pull({ headAt: '2026-01-06T09:00:00Z', ...fields })
 
 /** One PR or issue in every section, from a personal source and an organization. */
 function everySection() {
   const own = (number, extra = {}) => {
-    const pr = pull({ number, headOid: 'head-' + number, headAt: '2026-01-06T09:00:00Z', repo: 'me/app', author: ME })
-    pr.reviewDecision = 'APPROVED'
-    pr.mergeStateStatus = 'CLEAN'
-    pr.commits.nodes[0].commit.statusCheckRollup = { state: 'SUCCESS' }
-    return Object.assign(pr, extra)
+    const node = pr({ number, headOid: 'head-' + number, repo: 'me/app', author: ME })
+    node.reviewDecision = 'APPROVED'
+    node.mergeStateStatus = 'CLEAN'
+    node.commits.nodes[0].commit.statusCheckRollup = { state: 'SUCCESS' }
+    return Object.assign(node, extra)
   }
-  const review = pull({ number: 1, headOid: 'h1', headAt: '2026-01-06T09:00:00Z', requested: true })
+  const review = pr({ number: 1, headOid: 'h1', requested: true })
 
   // Re-review: a new head after my review, approved by a bot and a person.
-  const newHead = pull({ number: 2, headOid: 'b2', headAt: '2026-01-06T11:00:00Z', review: { at: '2026-01-06T10:30:00Z', oid: 'a2' } })
+  const newHead = pr({ number: 2, headOid: 'b2', headAt: '2026-01-06T11:00:00Z', review: { at: '2026-01-06T10:30:00Z', oid: 'a2' } })
   newHead.reviewDecision = 'APPROVED'
   newHead.reviews.nodes.push(
     { author: { __typename: 'Bot', login: 'review-app' }, state: 'APPROVED', submittedAt: '2026-01-06T12:00:00Z', commit: { oid: 'b2' } },
     { author: { __typename: 'User', login: 'colleague' }, state: 'APPROVED', submittedAt: '2026-01-06T12:30:00Z', commit: { oid: 'b2' } },
   )
   // Re-review: requested again on the head I already reviewed.
-  const reRequested = pull({ number: 3, headOid: 'e3', headAt: '2026-01-06T09:00:00Z', review: { at: '2026-01-06T10:30:00Z', oid: 'e3' }, requested: true })
+  const reRequested = pr({ number: 3, headOid: 'e3', review: { at: '2026-01-06T10:30:00Z', oid: 'e3' }, requested: true })
   // Re-review: the author mentions me after my review.
-  const authorReply = pull({ number: 4, headOid: 'h4', headAt: '2026-01-06T09:00:00Z', review: { at: '2026-01-06T10:00:00Z', oid: 'h4' } })
+  const authorReply = pr({ number: 4, headOid: 'h4', review: { at: '2026-01-06T10:00:00Z', oid: 'h4' } })
   authorReply.comments.nodes = [comment('author', '2026-01-06T11:00:00Z', 'Thanks @me, fixed in the latest push.')]
 
   // Feedback: a reviewer's inline reply I have not answered.
@@ -104,13 +101,13 @@ function everySection() {
   const failing = own(8, { mergeStateStatus: 'UNSTABLE' })
   failing.commits.nodes[0].commit.statusCheckRollup = { state: 'FAILURE' }
 
-  const team = pull({ number: 21, headOid: 'h21', headAt: '2026-01-06T09:00:00Z' })
+  const team = pr({ number: 21, headOid: 'h21' })
   team.reviewRequests.nodes = [{ requestedReviewer: { __typename: 'Team', slug: 'platform', teamName: 'platform' } }]
 
   const personalIssues = issueData({
-    assignedIssues: { pageInfo: { hasNextPage: false }, nodes: [issueNode('me/app', 30, { assignees: { nodes: [{ login: ME }] } })] },
+    assignedIssues: issuePage([issue('me/app', 30, { assignees: { nodes: [{ login: ME }] } })]),
     newIssues: { issueCount: 1, pageInfo: { hasNextPage: false }, nodes: [{ ...newIssue('me/app', 32), createdAt: '2026-01-04T08:00:00Z' }] },
-    mentions: { pageInfo: { hasNextPage: false }, nodes: [issueNode('me/app', 31, { author: { login: ME }, comments: { nodes: [comment('teammate', '2026-01-07T11:00:00Z')] } })] },
+    mentions: issuePage([issue('me/app', 31, { author: { login: ME }, comments: { nodes: [comment('teammate', '2026-01-07T11:00:00Z')] } })]),
   })
 
   return {
@@ -152,8 +149,8 @@ test('item IDs, branch IDs and source keys follow their rules', async () => {
 })
 
 test('limit warnings: organizations, pull searches, repositories and history', async () => {
-  const requested = (number) => pull({ number, headOid: 'r' + number, headAt: '2026-01-06T09:00:00Z', requested: true })
-  const ownWithHistory = pull({ number: 60, headOid: 'h60', headAt: '2026-01-06T09:00:00Z', repo: 'me/app', author: ME })
+  const requested = (number) => pr({ number, headOid: 'r' + number, requested: true })
+  const ownWithHistory = pr({ number: 60, headOid: 'h60', repo: 'me/app', author: ME })
   ownWithHistory.reviewThreads.pageInfo = { hasPreviousPage: true }
   let repoPages = 0
   const result = await build({
@@ -189,10 +186,10 @@ test('a large source: lighter pull searches, hidden new issues and a narrowed br
       const alias = aliasOf(vars.q)
       // The first lighter level still times out for review requests.
       if (alias === 'reviewRequested' && vars.pageSize === '10') return gateway502()
-      const own = pull({ number: 311, headOid: 'l311', headAt: '2026-01-06T09:00:00Z', author: ME, repo: 'llvm/llvm-project' })
+      const own = pr({ number: 311, headOid: 'l311', author: ME, repo: 'llvm/llvm-project' })
       own.commits.nodes[0].commit.statusCheckRollup = { state: 'FAILURE' }
       const prs = alias === 'reviewRequested'
-        ? [pull({ number: 310, headOid: 'l310', headAt: '2026-01-06T09:00:00Z', requested: true, repo: 'llvm/llvm-project' })]
+        ? [pr({ number: 310, headOid: 'l310', requested: true, repo: 'llvm/llvm-project' })]
         : alias === 'authored' ? [own] : []
       return ok({ results: connection(prs), rateLimit })
     },
@@ -215,18 +212,17 @@ test('a large source: lighter pull searches, hidden new issues and a narrowed br
 
 test('degradation warnings: failed searches, partial GraphQL errors and empty sources', async () => {
   const failingData = handle(1, JSON.stringify({ data: null, errors: [{ message: 'Something went wrong while executing your query.' }] }))
-  const viewerData = viewer()
   const partial = (data, message) => handle(0, JSON.stringify({ data, errors: [{ type: 'FORBIDDEN', message }] }))
-  const assigned = (login) => issueNode(`${login}/app`, 230, { assignees: { nodes: [{ login: ME }] } })
+  const assigned = (login) => issue(`${login}/app`, 230, { assignees: { nodes: [{ login: ME }] } })
   const result = await build({
-    viewer: () => partial({ ...viewerData, viewer: { ...viewerData.viewer, organizations: { nodes: [{ login: 'acme' }, { login: 'globex' }, { login: 'initech' }] } } }, 'Organization memberships are hidden'),
+    viewer: () => partial(viewer(['acme', 'globex', 'initech']), 'Organization memberships are hidden'),
     search: (login) => {
       if (login === 'acme') return handle(1, '', 'gh: Could not resolve to an Organization')
-      if (login === 'globex') return partial(searchData({ owner: 'Organization', prs: [pull({ number: 81, headOid: 'p81', headAt: '2026-01-06T09:00:00Z', repo: 'globex/app', requested: true })] }), 'Resource not accessible by integration')
+      if (login === 'globex') return partial(searchData({ owner: 'Organization', prs: [pr({ number: 81, headOid: 'p81', repo: 'globex/app', requested: true })] }), 'Resource not accessible by integration')
       if (login === 'initech') return ok(searchData({ owner: 'Organization' }))
-      return ok(searchData({ prs: [pull({ number: 7, headOid: 'h7', headAt: '2026-01-06T09:00:00Z', requested: true })] }))
+      return ok(searchData({ prs: [pr({ number: 7, headOid: 'h7', requested: true })] }))
     },
-    issues: (login) => (login === ME ? failingData : ok(issueData({ assignedIssues: { pageInfo: { hasNextPage: false }, nodes: [assigned(login)] } }))),
+    issues: (login) => (login === ME ? failingData : ok(issueData({ assignedIssues: issuePage([assigned(login)]) }))),
     branches: (login) => (login === 'initech' ? partial({ repositoryOwner: null, rateLimit }, 'Could not resolve to a RepositoryOwner') : ok(repoPage(login))),
   })
   assertWarnings(result, ['graphql-viewer', 'source-unavailable', 'search-unavailable', 'graphql-search', 'graphql-source', 'source-empty'])
@@ -238,11 +234,11 @@ test('the quota floor stops the scan with scan-budget and keeps what was read', 
   const result = await build({
     orgs: ['acme', 'globex'],
     search: (login) => {
-      const data = searchData({ prs: [pull({ number: 211, headOid: 'q', headAt: '2026-01-06T09:00:00Z', requested: true })] })
+      const data = searchData({ prs: [pr({ number: 211, headOid: 'q', requested: true })] })
       if (login === ME) data.rateLimit = { cost: 20, remaining: 90, resetAt: rateLimit.resetAt }
       return ok(data)
     },
   })
-  assert.ok(result.snapshot.warnings.some((warning) => warning.code === 'scan-budget'))
+  assertWarnings(result, ['scan-budget'])
   assertPinned('scan-budget', result)
 })

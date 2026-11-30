@@ -142,14 +142,13 @@ function validateQuery(query, vars) {
 }
 
 /**
- * `answers.search` (PullSearch), `answers.issues` (IssueSearch),
- * `answers.page` (PullSearchPage) and `answers.branches` (BranchScan) are
- * called with (login, vars, spec), `answers.contributions`
- * (ContributedRepos) and `answers.repo` (BranchScanRepo) with (vars, spec);
- * all return handles; defaults answer with
- * empty results. `answers.prs(login)` is a shortcut for routed search PRs.
- * `answers.viewer` is the ViewerSources data, or a function returning the
- * handle (for partial errors).
+ * Each answer belongs to one operation: `viewer` (ViewerSources), `search`
+ * (PullSearch), `issues` (IssueSearch), `page` (PullSearchPage) and
+ * `branches` (BranchScan), called with (login, vars, spec), and
+ * `contributions` (ContributedRepos) and `repo` (BranchScanRepo), called with
+ * (vars, spec). A function answer returns a handle; any other value is the
+ * response data. A missing answer returns empty results. Shortcuts: `orgs`
+ * for the viewer's memberships, `prs(login)` for routed search PRs.
  */
 export function fakeCtx(answers = {}) {
   const calls = []
@@ -167,36 +166,36 @@ export function fakeCtx(answers = {}) {
     const operation = validateQuery(query, vars)
     const scoped = Object.values(vars).map((value) => /(?:org|user):(\S+)/.exec(value)).find(Boolean)
     const login = vars.login || (scoped ? scoped[1] : '')
+    const reply = (answer, fallback, ...args) =>
+      answer === undefined ? ok(fallback()) : typeof answer === 'function' ? answer(...args) : ok(answer)
     if (operation === 'ViewerSources') {
       calls.push('viewer')
-      if (typeof answers.viewer === 'function') return answers.viewer()
-      return ok(answers.viewer || viewer(answers.orgs || []))
+      return reply(answers.viewer, () => viewer(answers.orgs || []))
     }
     if (operation === 'PullSearch') {
       calls.push('search:' + login)
-      if (answers.search) return answers.search(login, vars, spec)
-      const prs = answers.prs ? answers.prs(login) : []
-      return ok(searchData({ prs, owner: login === ME ? 'User' : 'Organization' }))
+      const prs = () => (answers.prs ? answers.prs(login) : [])
+      return reply(answers.search, () => searchData({ prs: prs(), owner: login === ME ? 'User' : 'Organization' }), login, vars, spec)
     }
     if (operation === 'IssueSearch') {
       calls.push('issues:' + login)
-      return answers.issues ? answers.issues(login, vars, spec) : ok(issueData())
+      return reply(answers.issues, () => issueData(), login, vars, spec)
     }
     if (operation === 'PullSearchPage') {
       calls.push('page:' + login)
-      return answers.page ? answers.page(login, vars, spec) : ok({ results: connection([]), rateLimit })
+      return reply(answers.page, () => ({ results: connection([]), rateLimit }), login, vars, spec)
     }
     if (operation === 'BranchScan') {
       calls.push('branches:' + login)
-      return answers.branches ? answers.branches(login, vars, spec) : ok(repoPage(login))
+      return reply(answers.branches, () => repoPage(login), login, vars, spec)
     }
     if (operation === 'ContributedRepos') {
       calls.push('contributions')
-      return answers.contributions ? answers.contributions(vars, spec) : ok({ viewer: { contributionsCollection: {} }, rateLimit })
+      return reply(answers.contributions, () => ({ viewer: { contributionsCollection: {} }, rateLimit }), vars, spec)
     }
     if (operation === 'BranchScanRepo') {
       calls.push(`repo:${vars.owner}/${vars.name}`)
-      return answers.repo ? answers.repo(vars, spec) : ok({ repository: null, rateLimit })
+      return reply(answers.repo, () => ({ repository: null, rateLimit }), vars, spec)
     }
     return handle(1, '', 'unexpected command: ' + spec.argv.join(' '))
   }
@@ -240,8 +239,32 @@ export const contributed = (...repos) => ok({
   rateLimit,
 })
 
-/** A branch the viewer pushed; `committedDate` defaults to the current clock. */
-export const myBranch = (name, state = 'FAILURE', committedDate = new Date().toISOString()) => ({
+/** A branch whose head commit `login` authored, with its check state. */
+export const branch = (name, login, committedDate, state = 'FAILURE', oid = 'commit-' + name) => ({
   name,
-  target: { __typename: 'Commit', oid: 'b-' + name, committedDate, author: { user: { login: ME } }, statusCheckRollup: { state } },
+  target: { __typename: 'Commit', oid, committedDate, author: { user: { login } }, statusCheckRollup: { state } },
 })
+
+/** A branch the viewer pushed; `committedDate` defaults to the current clock. */
+export const myBranch = (name, state = 'FAILURE', committedDate = new Date().toISOString()) =>
+  branch(name, ME, committedDate, state, 'b-' + name)
+
+/** An issue or PR comment. */
+export const comment = (login, createdAt, body = 'Please check this') => ({ author: { login }, createdAt, body })
+
+/** An IssueSearch issue node in a repository the viewer can write to; `extra` overrides fields. */
+export const issue = (repo, number, extra = {}) => ({
+  number,
+  title: `Issue ${number}`,
+  url: `https://github.com/${repo}/issues/${number}`,
+  createdAt: '2026-01-05T08:00:00Z',
+  updatedAt: '2026-01-06T08:00:00Z',
+  repository: { nameWithOwner: repo, viewerPermission: 'WRITE' },
+  author: { login: 'teammate' },
+  assignees: { nodes: [] },
+  comments: { nodes: [] },
+  ...extra,
+})
+
+/** One complete page of IssueSearch nodes. */
+export const issuePage = (nodes) => ({ pageInfo: { hasNextPage: false }, nodes })
