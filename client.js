@@ -214,7 +214,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeSetup': 'Create a personal access token on GitCode (AtomGit), make it available to DSH in one of these ways, then press Check again:',
       'settings.gitcodeSetupEnv': 'Export it in your shell profile:',
       'settings.gitcodeSetupEnvWindows': 'Set it for your user in PowerShell:',
-      'settings.gitcodeSetupGc': 'Or sign in with the gc CLI: gc auth login',
+      'settings.gitcodeSetupGc': 'Or sign in with the gc CLI: {command}',
       'settings.gitcodeSetupOrder': 'GC_TOKEN, GITCODE_TOKEN and ATOMGIT_TOKEN are checked in that order, as gc does. The token stays on this computer: DSH never saves it.',
       'settings.gitcodeTokenHelp': 'How to create a token',
       'settings.gitcodeCopy': 'Copy command',
@@ -637,7 +637,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeSetup': '在 GitCode（AtomGit）上创建个人访问令牌，用以下任一方式提供给 DSH，然后点击“重新检查”：',
       'settings.gitcodeSetupEnv': '在 shell 配置文件中导出：',
       'settings.gitcodeSetupEnvWindows': '在 PowerShell 中为当前用户设置：',
-      'settings.gitcodeSetupGc': '或使用 gc CLI 登录：gc auth login',
+      'settings.gitcodeSetupGc': '或使用 gc CLI 登录：{command}',
       'settings.gitcodeSetupOrder': '按 GC_TOKEN、GITCODE_TOKEN、ATOMGIT_TOKEN 的顺序查找，与 gc 相同。令牌只保留在本机，DSH 从不保存它。',
       'settings.gitcodeTokenHelp': '如何创建令牌',
       'settings.gitcodeCopy': '复制命令',
@@ -5357,7 +5357,8 @@ window.__ModuleLoader__.load({
               type: 'button', className: 'adx-btn adx-btn--outline',
               onClick: () => copyText(command).then(() => setGitcodeCopied(true), () => store.showToast(t('page.copyFailed'), 'warning')),
             }, t(gitcodeCopied ? 'settings.gitcodeCopied' : 'settings.gitcodeCopy'))))
-          rows.push(h('p', { className: 'adx-form-note', key: 'gc' }, t('settings.gitcodeSetupGc')))
+          // On Windows the CLI is `gitcode`: `gc` is PowerShell's Get-Content alias, and the CLI installs both names.
+          rows.push(h('p', { className: 'adx-form-note', key: 'gc' }, t('settings.gitcodeSetupGc', { command: (windows ? 'gitcode' : 'gc') + ' auth login' })))
           rows.push(h('p', { className: 'adx-form-note', key: 'order' }, t('settings.gitcodeSetupOrder'), ' ',
             h('a', { className: 'adx-link', href: GITCODE_TOKEN_DOC_URL, target: '_blank', rel: 'noreferrer noopener' }, t('settings.gitcodeTokenHelp'))))
           rows.push(h('div', { className: 'adx-auth-actions', key: 'actions' }, checkButton))

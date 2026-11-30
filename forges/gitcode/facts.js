@@ -50,6 +50,15 @@ export function pullRepo(pull) {
 }
 
 /**
+ * A pull request's number: GitCode sends numbers, but issue numbers arrive as
+ * strings (#70), so a numeric string is accepted too. Null otherwise.
+ */
+export function pullNumber(row) {
+  if (Number.isInteger(row.number)) return row.number
+  return typeof row.number === 'string' && /^\d+$/.test(row.number) ? Number(row.number) : null
+}
+
+/**
  * The request roles of a pull request detail, each person with the state
  * of their `accept` flag. GitCode names three role lists: `assignees`
  * (reviewers on the web page), `approval_reviewers` (approvers, also with
@@ -85,7 +94,8 @@ function detailRequests(detail) {
  */
 export function pullFact(row, detail, roles, me) {
   const repo = pullRepo(row)
-  if (repo === null || !Number.isInteger(row.number) || typeof row.html_url !== 'string') return null
+  const number = pullNumber(row)
+  if (repo === null || number === null || typeof row.html_url !== 'string') return null
   const source = detail || row
   const requests = detail === null ? [] : detailRequests(detail)
   const named = requests.some((request) => me.includes(request.reviewer.login))
@@ -93,9 +103,9 @@ export function pullFact(row, detail, roles, me) {
   const head = source.head || row.head || {}
   const labels = Array.isArray(source.labels) ? source.labels : []
   return {
-    id: `gitcode:pr:${repo.slug}#${row.number}`,
+    id: `gitcode:pr:${repo.slug}#${number}`,
     repo: repo.slug,
-    number: row.number,
+    number,
     title: typeof source.title === 'string' ? source.title : '',
     url: row.html_url,
     author: person(source.user || row.user),

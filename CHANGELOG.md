@@ -4,7 +4,7 @@
 
 ### Added
 
-- GitCode (AtomGit) review requests. With a GitCode token in `GC_TOKEN`, `GITCODE_TOKEN` or `ATOMGIT_TOKEN` (in DSH's environment, your shell profile, or on Windows your user or system environment) or a `gc auth login`, pull requests that ask for your review, approval or testing on GitCode appear under *Awaiting my review* next to GitHub's. A request you already accepted is left out. The token is never saved or shown, and is sent only to the GitCode API.
+- GitCode (AtomGit) review requests. With a GitCode token in `GC_TOKEN`, `GITCODE_TOKEN` or `ATOMGIT_TOKEN` (in DSH's environment, your shell profile, or on Windows your user or system environment) or a `gc auth login` (`gitcode auth login` on Windows), pull requests that ask for your review, approval or testing on GitCode appear under *Awaiting my review* next to GitHub's. A request you already accepted is left out. The token is never saved or shown, and is sent only to the GitCode API.
 - Settings has a **Connections** heading over the GitHub card and a GitCode (AtomGit) card. Without a token it is one collapsed line that explains how to set one; **Check again** finds a new token without a restart. Once connected, it shows the account, where the token came from, an organization filter and the personal repositories toggle, and it tells a rejected token, a missing permission, a rate limit and an unreachable GitCode apart.
 - With sources from both GitHub and GitCode, source chips name the forge ("GitCode · cann"), the personal source names its login, and rows carry a small forge mark. Agents can't be launched from GitCode rows yet; their launch button says so.
 - `npm run smoke:host:gitcode`, an opt-in live check of the GitCode connection (GET requests only).

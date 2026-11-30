@@ -135,7 +135,7 @@ gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会�
 2. 用以下任一方式让 DSH 启动时能读取到它：
    - 在 shell 配置文件（如 `~/.zshrc`）中导出 `GITCODE_TOKEN`（或 `GC_TOKEN`、`ATOMGIT_TOKEN`）；即使从程序坞或开始菜单启动 DSH 也能找到；
    - 在 Windows 上执行 `setx GITCODE_TOKEN "<token>"`；
-   - 或使用 [`gc` CLI](https://gitcode.com/atomgit-cli/cli) 登录：`gc auth login`。
+   - 或使用 [`gc` CLI](https://gitcode.com/atomgit-cli/cli) 登录：`gc auth login`（Windows 上用 `gitcode auth login`，因为 `gc` 是 PowerShell 中 `Get-Content` 的别名）。
 3. 打开设置 → **连接** → **GitCode（AtomGit）**，点击**重新检查**。无需重启。
 
 环境变量按 `GC_TOKEN`、`GITCODE_TOKEN`、`ATOMGIT_TOKEN` 的顺序查找，与 `gc` CLI 相同，因此收件箱和 `gc` 使用同一账号；卡片会显示使用的是哪一个。令牌只保留在你的电脑上：DSH 从不保存它，也只会把它发送给 GitCode API。

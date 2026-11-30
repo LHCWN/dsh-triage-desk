@@ -18,7 +18,7 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { pullFact, pullRepo } from './facts.js'
+import { pullFact, pullNumber, pullRepo } from './facts.js'
 
 /**
  * The review scopes of `/user/pulls` and the role each implies for the
@@ -115,7 +115,8 @@ export async function scanGitcode({ settings, client, signal }) {
   }
   const addRows = (answer, role) => {
     for (const row of Array.isArray(answer.body) ? answer.body : []) {
-      if (row === null || typeof row !== 'object' || row.state !== 'open') continue
+      // A row without `state` counts as open, as a detail read does (#84: the row shape is unconfirmed).
+      if (row === null || typeof row !== 'object' || (row.state !== undefined && row.state !== 'open')) continue
       const entry = listed.get(row.html_url) || { row, roles: [] }
       if (!entry.roles.includes(role)) entry.roles.push(role)
       listed.set(row.html_url, entry)
@@ -168,7 +169,7 @@ export async function scanGitcode({ settings, client, signal }) {
   await eachBounded(shown, DETAIL_CONCURRENCY, () => stopped || aborted(), async ({ row, repo }, index) => {
     try {
       // A nested owner is one `%2F`-encoded segment.
-      const { body } = await client.get(`/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/pulls/${row.number}`)
+      const { body } = await client.get(`/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/pulls/${pullNumber(row)}`)
       // Closed or merged since it was listed.
       if (body.state !== undefined && body.state !== 'open') gone.add(index)
       else details[index] = body
@@ -184,7 +185,7 @@ export async function scanGitcode({ settings, client, signal }) {
         return
       }
       failedDetails += 1
-      if (failedDetails === 1) warnings.push(failureWarning(error, `GitCode pull request ${repo.slug}#${row.number}`))
+      if (failedDetails === 1) warnings.push(failureWarning(error, `GitCode pull request ${repo.slug}#${pullNumber(row)}`))
     }
   })
 

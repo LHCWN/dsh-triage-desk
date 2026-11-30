@@ -255,7 +255,8 @@ Settings.
      profile, such as `~/.zshrc`; DSH finds it even when started from the dock
      or start menu;
    - on Windows, `setx GITCODE_TOKEN "<token>"`;
-   - or sign in with the [`gc` CLI](https://gitcode.com/atomgit-cli/cli): `gc auth login`.
+   - or sign in with the [`gc` CLI](https://gitcode.com/atomgit-cli/cli): `gc auth login`
+     (on Windows `gitcode auth login`, since `gc` is PowerShell's `Get-Content` alias).
 3. Open Settings → **Connections** → **GitCode (AtomGit)** and press **Check
    again**. No restart is needed.
 

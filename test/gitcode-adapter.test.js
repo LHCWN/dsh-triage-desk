@@ -219,3 +219,16 @@ test('a 429 without Retry-After holds requests back for a minute and says until 
   await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.retryAt === '2026-12-01T00:01:00.000Z')
   await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.retryAt === '2026-12-01T00:01:00.000Z')
 })
+
+test('a /user/pulls row without state, or with its number as a string, is still listed (#84: the row shape is unconfirmed)', async () => {
+  const bare = syntheticRow('cann/ops-nn', 5)
+  delete bare.state
+  const stringly = syntheticRow('cann/ops-nn', 6)
+  stringly.number = '6'
+  const requests = requestsOf([bare, syntheticRow('cann/ops-nn', 6)])
+  requests.rows.need_my_review = [bare, stringly]
+  const { adapter, api } = await setup({ fake: { requests } })
+  const result = await adapter.fetch()
+  assert.deepEqual(review(result).map((row) => row.id).sort(), ['gitcode:pr:cann/ops-nn#5', 'gitcode:pr:cann/ops-nn#6'])
+  assert.ok(api.seen.includes('/repos/cann/ops-nn/pulls/6'))
+})

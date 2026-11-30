@@ -2964,7 +2964,8 @@ const openSettings = async (harness) => {
   // Expanded: how to set a token, copy, and Check again (a POST).
   harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
   const opened = harness.text()
-  for (const key of ['settings.gitcodeShows', 'settings.gitcodeSetup', 'settings.gitcodeSetupEnv', 'settings.gitcodeSetupGc', 'settings.gitcodeSetupOrder', 'settings.gitcodeTokenHelp']) {
+  assert.ok(opened.includes('settings.gitcodeSetupGc:gc auth login'))
+  for (const key of ['settings.gitcodeShows', 'settings.gitcodeSetup', 'settings.gitcodeSetupEnv', 'settings.gitcodeSetupOrder', 'settings.gitcodeTokenHelp']) {
     assert.ok(opened.includes(key), key)
   }
   assert.ok(opened.includes('export GITCODE_TOKEN=<token>'))
@@ -2995,6 +2996,18 @@ const openSettings = async (harness) => {
   harness.click(button('settings.save'))
   assert.deepEqual(harness.pending.at(-1).body.forges.gitcode, { orgs: ['cann'], includePersonal: false })
   assert.deepEqual(harness.pending.at(-1).body.forges.github, { orgs: [], includePersonal: true })
+  harness.dispose()
+}
+
+{
+  // On Windows the setup names setx and `gitcode auth login`: `gc` is PowerShell's Get-Content alias.
+  const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: { ...gitcodeConfig, platform: 'win32' } })
+  harness.host.gitcode = gitcodeState('no-token')
+  await openSettings(harness)
+  harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
+  const text = harness.text()
+  assert.ok(text.includes('setx GITCODE_TOKEN "<token>"') && text.includes('settings.gitcodeSetupEnvWindows'))
+  assert.ok(text.includes('settings.gitcodeSetupGc:gitcode auth login'), 'the Windows name of the gc CLI')
   harness.dispose()
 }
 
