@@ -373,3 +373,18 @@ test('a read joined across a credential switch never shows the previous account\
   assert.equal(forge.reads, 2, 'the new account is read after the old read')
   assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'], 'no rows of token-a under token-b')
 })
+
+test('a switched credential while a cut-off read still runs fails that forge, not the build', async () => {
+  const { store, forge, clock } = harness({ fake: { mode: 'hang', sources: [teamPull(1)] } })
+  const current = store()
+  const pending = current.cache.read(false)
+  await settle()
+  clock.advance(READ_DEADLINE.softMs + READ_DEADLINE.graceMs)
+  await pending
+  forge.state.credential = 'token-b'
+  const snapshot = await current.cache.read(true)
+  assert.equal(snapshot.status, 'partial')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'])
+  assert.equal(snapshot.meta.forges.fake.outcome, 'failed')
+  assert.equal(forge.reads, 1, 'not read again while the old read runs')
+})

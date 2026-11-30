@@ -181,7 +181,8 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
    */
   const freshUntil = (plans, now) => {
     const ends = plans.filter((part) => part.credential !== null).map(({ entry }) => {
-      if (entry.failure !== null) return waitUntil(entry.failure) || now
+      // No read for this account yet (one cut off for another still runs): due at once.
+      if (entry.failure !== null || entry.good === null) return waitUntil(entry.failure) || now
       if (entry.good.retry) return now
       return entry.good.at + entry.adapter.cacheTtlMs()
     })
