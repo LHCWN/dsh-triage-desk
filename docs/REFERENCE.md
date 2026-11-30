@@ -518,7 +518,10 @@ and the warning lists the rejected ones.
 ## Clone discovery
 
 - Manual repository folder overrides (`repoPaths`) win; the repository name is
-  matched case-insensitively. Then the configured clone directories
+  matched case-insensitively. Clones, overrides and remembered SSH choices
+  are kept per forge: a key without a prefix, such as `acme/app`, is a GitHub
+  repository, so the same `owner/repo` on another forge never opens this
+  checkout. Then the configured clone directories
   (`cloneDirs`) are searched. Without configured directories the plugin
   searches the typical folders that exist (`~/Projects`, `~/Developer`,
   `~/Documents/GitHub`, …) together with project roots detected in your home.
@@ -542,7 +545,8 @@ and the warning lists the rejected ones.
   root, and skips hidden and heavy directories. Symlinked directories are
   followed, each real directory once.
 - All Git remotes that point to GitHub count, so a fork with `origin` and
-  `upstream` serves either repository. HTTPS, `ssh://`, and scp-style remotes
+  `upstream` serves either repository. A working copy counts once per remote,
+  so a mirror with remotes on two forges serves rows from both. HTTPS, `ssh://`, and scp-style remotes
   (with or without `git@`) are recognized, as are SSH host aliases from
   `~/.ssh/config` whose `HostName` is `github.com` or `ssh.github.com`. Both
   searches read literal `Host` names from the configuration on their own machine.
@@ -588,7 +592,7 @@ Fields:
 | `terminal` | `auto` | Terminal for launches: `auto` or one of `terminal`, `iterm`, `ghostty`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `alacritty`, `xterm`, `windows-terminal`, `console` (see [Choosing a terminal](#choosing-a-terminal)) |
 | `promptDelivery` | `paste` | How agents without a native draft get the prompt: `paste` (typed into the input box, unsent) or `clipboard` (see [Prompt delivery](#prompt-delivery)) |
 | `cloneDirs` | `[]` | Optional base directories for clone discovery, up to 8 (under *Launch environments*); empty searches the typical dirs that exist (`~/Projects`, `~/Developer`, …) plus project roots detected in your home |
-| `repoPaths` | `{}` | Optional `owner/repo` → absolute clone path exceptions, up to 50, matched case-insensitively (under *Launch environments*) |
+| `repoPaths` | `{}` | Optional `owner/repo` → absolute clone path exceptions, up to 50, matched case-insensitively (under *Launch environments*). A key without a forge prefix is a GitHub repository |
 | `scenarios` | built-in set | Named launch scenarios: `{ id, label?, scope: 'item' \| 'section', sections, prompt, agent: 'default' \| <agent id>, enabled }`; array order resolves competing templates; an empty `prompt` on a built-in scenario means its current default |
 | `defaultScenario` | empty string | Task-based preselection, or an enabled row scenario ID where applicable |
 | `sshServers` | `[]` | Remote destinations. Each entry has a case-sensitive OpenSSH `alias`, preferred built-in `agent` ID (empty uses the first detected agent), optional built-in `alternatives` and ordered remote `folders` (absolute or `~/…`) (up to eight). A legacy `cwd` supplies one folder |

@@ -1,7 +1,7 @@
 /**
  * Triage Desk — terminal launch helpers.
  *
- * Turns a GitHub row into "start this agent in the local clone of this repo,
+ * Turns an inbox row into "start this agent in the local clone of this repo,
  * in a visible Terminal window, with an initial prompt". Everything here is
  * either a pure function (easy to unit test, no Cordis context) or a small
  * filesystem helper; the Cordis-facing glue lives in index.js.

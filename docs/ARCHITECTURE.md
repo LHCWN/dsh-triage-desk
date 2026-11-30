@@ -53,7 +53,7 @@ files `npm pack` ships and fails on a missing one.
     module validates its own block), `mergeSavedConfig` (the profile edit of
     a save, see [Forge settings](#forge-settings)), `publicConfig` (adds
     `detectedAgents[id].draft` from `draftCommandForStatus`, and each forge's
-    block as `forges.<id>`);
+    block as `forges.<id>`); `repoPaths` keys are checked with `parseRepoKey`;
   - `processes.js` — `createProcesses`: `runProcess`, executable lookup,
     clipboard, `openTerminal(scriptPath, title, signal, choice, reuse?)` (resolves the
     saved terminal choice, falling back to Automatic when it is not installed;
@@ -73,9 +73,12 @@ files `npm pack` ships and fails on a missing one.
     `isWindowsShim` on that path, of which only `shim: false` allows the draft;
     `publicConfig` keeps it on the host) and `discoverAgents`;
   - `clones.js` — `createClones`: clone directories and scans, workspace
-    fallback, native directory picker, `resolveClone`;
-  - `launch.js` — `createLaunch`: scenario/agent resolution,
-    `renderScenarioPrompt`, `launchForItem` (runs the detected path through
+    fallback, native directory picker, `resolveClone(key)` (a repository key,
+    see [Launching](#launching));
+  - `launch.js` — `createLaunch`: scenario/agent resolution (the kind the
+    snapshot cached, else the one the forge parsed from the link),
+    `renderScenarioPrompt` (the shell is PowerShell only for a local Windows
+    launch), `launchForItem` (runs the detected path through
     `withAgentExecutable`, detecting again with `force` when the cached path
     is gone, and on macOS/Linux passes its directory as `binDir`; picks the
     delivery mode — `draft` when `draftCommandForStatus` returns a command for
@@ -231,16 +234,24 @@ files `npm pack` ships and fails on a missing one.
     to something other than an `.exe`, or when a marker or link cannot be
     checked; such an `.exe` gets no native draft. A best effort over the listed
     managers;
+  - `forges.js` — `FORGE_LAUNCH` (the registered forges' launch modules,
+    GitHub's only for now), `parseForgeUrl`, `repoKey` / `parseRepoKey`
+    ([Launching](#launching));
   - `scenarios.js` and `prompt.js` — built-in scenarios, normalization and
     validation (an empty built-in prompt, which `host/config.js` saves for an
     unedited one, and saved copies matching `LEGACY_BUILTIN_PROMPTS` both
-    read as the current default), section/reason labels, and prompt rendering
-    (item tokens, `{number}` from `parseRepoUrl` when absent, section `{links}`
-    block, safe trimming);
+    read as the current default), `scenarioTemplate` (the text a scenario
+    renders for a forge), section/reason labels, and prompt rendering
+    (item tokens, `{number}` from the forge's parsed link when absent, section
+    `{links}` block with per-forge headings for a group spanning forges, the
+    tooling note, safe trimming);
   - `ssh.js` — saved destination validation and OpenSSH staging and interactive launcher scripts. The remote shell uses `ssh-repositories.sh` for the same bounded Git remote scan as
-    Settings (`GET /triage-desk/clones?sshAlias=…`), including literal GitHub
-    aliases from the server's SSH config. `ssh-select-folder.sh` resolves
-    the working copy or fallback and stores remembered choices in the remote home.
+    Settings (`GET /triage-desk/clones?sshAlias=…`), which gets each forge's
+    remote hosts as `forge_hosts` and prints `<repository key>\t<folder>`,
+    including literal aliases of those hosts from the server's SSH config.
+    `ssh-select-folder.sh` resolves the working copy of a repository key or
+    the fallback and stores remembered choices in the remote home, named by
+    the SHA-256 of `[alias, key]`.
     `ssh-environment.sh` obtains the interactive shell PATH for both the launch and
     the on-demand `POST /triage-desk/ssh/check` host probe.
     `ssh-select-agent.sh` probes the preferred executable in that directory, offers
@@ -263,11 +274,15 @@ files `npm pack` ships and fails on a missing one.
     `dev/smoke-paste.mjs` checks both implementations against a fake agent; CI
     runs it on ubuntu, Windows (inside `npm run check`) and macOS;
   - `clones.js` and `repo-urls.js` — `scanCloneDirs` (per-root budget, symlinks
-    followed once by realpath), `parseGitConfigRemotes` / `remoteToRepo` (all
-    GitHub remotes, scp form with or without a user), `parseSshConfigHosts` /
-    `readSshHostAliases` (literal `Host` aliases whose `HostName` is GitHub),
-    `chooseCloneRepo` (upstream, origin, first GitHub remote), `matchClone`,
-    `lookupRepoPath` (case-insensitive `repoPaths`);
+    followed once by realpath; a clone is indexed once per remote by that
+    remote's repository key), `parseGitConfigRemotes` / `remoteToRepo` (every
+    remote on a forge's `remoteHosts`, scp form with or without a user,
+    answering the forge and the slug its `parseSlug` accepts),
+    `parseSshConfigHosts` / `readSshHostAliases` (literal `Host` aliases
+    whose `HostName` is one of those hosts), `chooseCloneRepo` (upstream,
+    origin, first remote of a forge; a repository key), `matchClone` and
+    `lookupRepoPath` (by repository key, case-insensitive apart from the
+    forge ID);
   - `posix-scripts.js`, `windows-scripts.js`, `terminal-plan.js` — POSIX and
     PowerShell 5.1 launcher/login scripts (draft, paste, clipboard and login
     variants), `openTerminalPlan(platform, capabilities)` (macOS `app`:
@@ -295,7 +310,7 @@ TypeScript and no build step.
 
 - **Shape.** `createXAdapter({ settings, transport, clock, … })` returns
   `{ id, kind, label, errorPrefix, capabilities, credential, fetch,
-  cacheTtlMs, parseSlug, settingsSummary }`. `label` names the forge in
+  cacheTtlMs, parseSlug, parseUrl, settingsSummary }`. `label` names the forge in
   messages and source chips (the `id` when absent). `credential()` is a
   fingerprint of the credential the next read uses, or null when the forge is
   not connected; it is never the secret itself (GitHub's is the constant
@@ -307,7 +322,8 @@ TypeScript and no build step.
   any other section.
   `errorPrefix` is optional (the `id` when absent; GitHub's is `gh`).
   `settingsSummary()` is the forge's part of a snapshot's `settings`,
-  including `orgs`, the organizations the settings name.
+  including `orgs`, the organizations the settings name. `parseUrl` is its
+  launch module's link parser ([Launching](#launching)).
 - **Who owns what.** The adapter owns everything about how its API is read:
   query phases and their order, degradation (GitHub's pull-level ladder and
   per-source `profiles`), the quota gate and the longer cache time on low
@@ -346,7 +362,7 @@ TypeScript and no build step.
   `credential()`), every fact's shape (UTC
   timestamps, yes/no/unknown flags, request roles, merge gates, slugs the
   adapter parses), rows only in declared sections, each failure fixture's
-  shared code, and slug parsing. Reads run with the system clock,
+  shared code, slug parsing and link parsing. Reads run with the system clock,
   `performance.now()`, timers and `fetch` throwing (`withoutSystemClockOrNetwork`), so an adapter that reaches
   them on its own fails. `test/github-contract.test.js` runs it for GitHub.
 
@@ -441,6 +457,54 @@ refreshSeconds, ttlMs, rules ───► settings.refreshSeconds, …  (shared)
   it gets a new adapter. The fields that decide which rows it returns are its
   `rowInputs`; a save that changes them shows none of the rows read before.
 
+### Launching
+
+What the launcher needs from a forge is its launch module,
+`forges/<kind>/launch.js` (the `ForgeLaunch` typedef in `forges/contract.js`),
+registered in `FORGE_LAUNCH` (`launcher/forges.js`). It needs no connection,
+so links and clones of a forge that is not signed in still resolve.
+
+```text
+row (snapshot)  forge ──► that forge's parseUrl ─┐
+bare URL (tool) ───────► first forge whose hosts ─┴► { forge, owner, name, slug, number, kind }
+                                                          │
+            repoKey: github → owner/repo, other → <forge>:<owner…>/<repo>
+                                                          │
+   repoPaths · local scan · clone picker · SSH scan · remembered SSH choice
+```
+
+- **Links.** `parseUrl(url)` returns the `ForgeLink` or null. A row from the
+  snapshot names its forge (none: GitHub's) and only that forge parses its
+  URL; a bare URL (the tool, a row the snapshot no longer has) is parsed by
+  the first forge that recognises it. The owner may have several segments;
+  nothing outside the forge splits a slug. IDs are never parsed. Scenario
+  selection uses the cached `kind`, else the link's (`pull` for a merge
+  request too, `issue`); a link with neither gets the draft scenario.
+- **Repository keys.** Every clone lookup is keyed by forge and slug: a bare
+  `owner/repo` is GitHub's (so saved `repoPaths` and SSH choices keep their
+  meaning), other forges use `<forge>:owner/repo`. Keys compare
+  case-insensitively, the forge ID exactly. `parseRepoKey` accepts a key
+  only for a registered forge whose `parseSlug` accepts the slug.
+  `publicConfig` advertises `supportsForgeRepoKeys`; the client sends a
+  prefixed key only to such a host.
+- **Remotes.** `remoteHosts.any` matches remotes of every transport,
+  `remoteHosts.ssh` adds SSH-only hosts; an OpenSSH alias counts for a forge
+  when its `HostName` is one of them. A working copy is indexed once per
+  remote, so a mirror with remotes on two forges serves rows of both. The
+  same hosts reach the remote scan as `forge_hosts` lines.
+- **Prompts.** The built-in scenario texts in `launcher/scenarios.js` are
+  GitHub's and stay the editor's defaults; an unedited built-in is saved
+  empty, so a save of other settings never turns it into an edited prompt.
+  For rows of one forge, `scenarioTemplate` picks that forge's
+  `prompt(id, { shell })` for an unedited built-in, else the built-in
+  default; when the text is not the forge's own (an edited prompt, a missing
+  forge text), its `toolingNote({ shell })` is added at the end. A group
+  spanning forges keeps the scenario's template and lists each forge's links
+  under `### <label>` with that forge's note. `shell` is where the agent runs
+  commands: `posix` for macOS, Linux and every SSH host, `powershell` for a
+  local Windows launch. GitHub has neither a forge text nor a note, so its
+  prompts are unchanged (`test/launch-prompts.test.js` pins them).
+
 ### Adding a forge
 
 - [ ] **Adapter**: `forges/<kind>/index.js` exporting the factory, with the
@@ -453,17 +517,25 @@ refreshSeconds, ttlMs, rules ───► settings.refreshSeconds, …  (shared)
   error code the forge can produce, and valid and invalid slugs.
 - [ ] **Error-code mapping**: every API and transport failure mapped onto
   `ERROR_CODES`, with the forge's own `reason`.
-- [ ] **URL parsing**: row and remote URLs of the forge's hosts parsed by the
-  adapter (pull request, issue, branch and repository URLs).
-- [ ] **Remote host patterns**: the hosts and SSH remote forms clone discovery
-  recognizes for the forge, including self-hosted ones.
+- [ ] **Launch module**: `forges/<kind>/launch.js` exporting the forge's
+  `ForgeLaunch`, added to `FORGE_LAUNCH` in `launcher/forges.js`
+  ([Launching](#launching)), with:
+  - **URL parsing**: `parseUrl` for row URLs of the forge's web hosts (pull
+    or merge request, issue, branch and repository, nested owners, paths
+    after the number), also returned by the adapter as `parseUrl`, with
+    `urls` cases in its contract run;
+  - **Remote host patterns**: `remoteHosts.any` and `remoteHosts.ssh`, the
+    hosts clone remotes and SSH aliases name, locally and over SSH
+    (self-hosted deployments add theirs);
+  - **Prompt texts**: `prompt(id, { shell })` for the built-in scenarios
+    the forge's tools change, in POSIX and PowerShell syntax, and
+    `toolingNote({ shell })` for edited prompts and mixed groups.
 - [ ] **Settings block and validation**: `forges/<kind>/settings.js` with
   the `ForgeSettings` module (`fields`, `normalize`, `validate`, `summary`),
   added to `FORGE_SETTINGS`, the block in the forge's `inputs` (its account
   and source fields in `rowInputs`), and a case in
   `test/forge-settings.test.js` for its validation.
 - [ ] **Connections card entry**: the forge's card in Settings.
-- [ ] **Prompt texts**: the forge's built-in scenario prompts and tooling.
 - [ ] **Package files and lint globs**: covered by `package.json` `files`
   and the ESLint `files` list; `npm run check:package` passes.
 - [ ] **EN/ZH strings and README rows**: dictionaries, `README.md` and
@@ -582,8 +654,11 @@ A forge's setting goes into its settings module's `fields`, `normalize`,
 shared rules (refresh interval, green checks, bot reviews) stay top-level.
 
 `publicConfig` also advertises client-facing capabilities (`supportsPrompt`,
-`supportsAgentDiscovery`, `supportsRunOn`, `supportsForgeSettings`); every new client-to-host route should be gated the same
+`supportsAgentDiscovery`, `supportsRunOn`, `supportsForgeSettings`,
+`supportsForgeRepoKeys`); every new client-to-host route should be gated the same
 way so an older running host never receives a request it cannot answer.
+`supportsForgeRepoKeys` gates `repoPaths` keys with a forge prefix: an older
+host's key check rejects `:`.
 `supportsForgeSettings` gates the `forges` key of a save: the client sends
 GitHub's block as `forges.github` only to a host that advertises it, else
 the top-level `orgs`/`includePersonal`, since an older host answers an
@@ -644,6 +719,15 @@ binding persist.
     next to GitHub's: normalization, `sanitizePatch` validation, the
     `mergeSavedConfig` save and the public config
     ([Forge settings](#forge-settings)).
+  - `test/forge-launch.test.js` — launching with the fake forge's launch
+    module (`fakeForgeLaunch`) registered next to GitHub's: link parsing,
+    scenario selection, clone lookups by repository key (local scans,
+    manual paths, mirrors), key validation, and per-forge prompt texts,
+    tooling notes and mixed groups ([Launching](#launching)).
+    `dev/smoke-ssh.mjs` runs the same forges through the remote scan and
+    remembered choices.
+  - `test/launch-prompts.test.js` — characterization of the prompts a GitHub
+    row and group render, pinned in `test/pinned/github-*-prompts.json`.
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written
     facts (GitHub-shaped and GitCode-shaped) and a `now` argument, no `gh`,
     no fixtures and no clock. Add a case here when changing a section rule.

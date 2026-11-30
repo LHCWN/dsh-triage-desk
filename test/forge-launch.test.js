@@ -102,7 +102,7 @@ function launchFor({ rows = ROWS, config = {}, platform = 'linux', ...rest } = {
 
 const NOTE = (shell) => `Fake items: use the fake CLI in ${shell}, not gh.`
 
-test('a fake row, a bare merge request URL and a bare issue URL each pick their scenario', () => {
+test('a fake row and bare merge request and issue URLs (as the triage_desk tool sends them) each pick their scenario', () => {
   const { renderScenarioPrompt } = launchFor()
   const row = renderScenarioPrompt({ url: FAKE_MR })
   assert.equal(row.scenario.id, 'review-pr')

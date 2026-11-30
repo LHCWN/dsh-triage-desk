@@ -8,6 +8,7 @@
 - When GitHub reports a rate limit, the panel and the `triage_desk` tool keep showing the previous inbox and don't ask GitHub again until the limit resets. **Refresh** still tries at once.
 - After you save new sources (organizations, personal repositories, extra logins or teams), a failed first read shows the error instead of the rows read for the old sources. Saving only the refresh interval or `gh` settings still keeps the previous rows, marked stale.
 - Settings of forges other than GitHub get their own `forges.<id>` block in the saved config. GitHub's fields stay where they are, so existing settings load unchanged. A save rejects keys a forge does not define, such as a token.
+- Launching knows which forge a row comes from. Local clones, repository overrides, the SSH working-copy search and remembered SSH working copies are kept per forge, and a clone with remotes on two forges serves rows from both. Existing overrides and remembered choices keep applying to their GitHub repositories, and GitHub prompts are unchanged.
 
 ### Fixed
 
