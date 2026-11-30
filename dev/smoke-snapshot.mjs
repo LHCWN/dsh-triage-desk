@@ -1,9 +1,8 @@
 /**
  * Dev smoke test for the snapshot builder: runs the real `buildSnapshot` and
- * the host's snapshot cache against a fake `gh` that answers GraphQL queries
- * by operation name (ViewerSources, PullSearch, IssueSearch, PullSearchPage,
- * BranchScan) with canned payloads, so section classification, pagination,
- * quota handling and failure handling are checked without touching GitHub.
+ * the host's snapshot cache against the fake `gh` in
+ * `test/fixtures/fake-gh.js`, so section classification, pagination, quota
+ * handling and failure handling are checked without touching GitHub.
  *
  * Run with `npm run smoke:snapshot`. Not shipped in the npm package.
  */
@@ -12,6 +11,29 @@ import { Readable } from 'node:stream'
 import { apply } from '../index.js'
 import { buildSnapshot, NEW_ISSUE_WINDOW_DAYS, normalizeSettings } from '../github.js'
 import { formatToolText, snapshotAge } from '../host/tool-text.js'
+import {
+  aliasOf,
+  busyIssues,
+  connection,
+  contributed,
+  fakeCtx,
+  gateway502,
+  gateway504,
+  gatewayEmpty,
+  handle,
+  issueData,
+  ME,
+  myBranch,
+  newIssue,
+  ok,
+  pull,
+  rateLimit,
+  rateLimited,
+  repoNode,
+  repoPage,
+  searchData,
+  viewer,
+} from '../test/fixtures/fake-gh.js'
 
 const checks = []
 async function check(name, callback) {
@@ -22,202 +44,6 @@ async function check(name, callback) {
   } catch (error) {
     checks.push({ name, ok: false, error })
     console.error('FAIL ' + name + ': ' + error.message)
-  }
-}
-
-/* ------------------------------------------------------------ fake gh */
-
-const ME = 'me'
-const rateLimit = { cost: 1, remaining: 4000, resetAt: '2026-01-01T11:00:00Z' }
-
-function handle(exitCode, stdout, stderr = '') {
-  return {
-    done: Promise.resolve({ exitCode, signal: null }),
-    collected: {
-      stdout: { readFrom: () => ({ text: stdout, lossy: false }) },
-      stderr: { readFrom: () => ({ text: stderr, lossy: false }) },
-    },
-    terminate() {},
-  }
-}
-
-const ok = (data) => handle(0, JSON.stringify({ data }))
-const rateLimited = () =>
-  handle(1, JSON.stringify({ errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded for user ID 1.' }] }))
-
-function viewer(orgs = []) {
-  return { viewer: { login: ME, name: 'Me', avatarUrl: null, organizations: { nodes: orgs.map((login) => ({ login })) } }, rateLimit }
-}
-
-function pull({ number, headOid, headAt, review = null, requested = false, repo = 'acme/app', author = 'author' }) {
-  const reviewNode =
-    review === null
-      ? null
-      : {
-          author: { __typename: 'User', login: ME },
-          state: 'COMMENTED',
-          submittedAt: review.at,
-          commit: review.oid === null ? null : { oid: review.oid },
-        }
-  return {
-    number,
-    title: `PR ${number}`,
-    url: `https://github.com/${repo}/pull/${number}`,
-    isDraft: false,
-    createdAt: '2026-01-01T08:00:00Z',
-    updatedAt: '2026-01-01T12:00:00Z',
-    repository: { nameWithOwner: repo, viewerPermission: 'WRITE' },
-    author: { __typename: 'User', login: author },
-    reviewDecision: null,
-    mergeable: 'MERGEABLE',
-    viewerLatestReview: reviewNode === null ? null : { state: reviewNode.state, submittedAt: reviewNode.submittedAt, commit: reviewNode.commit },
-    headRefName: `feature-${number}`,
-    headRefOid: headOid,
-    reviewRequests: { nodes: requested ? [{ requestedReviewer: { __typename: 'User', login: ME } }] : [] },
-    reviews: { pageInfo: { hasPreviousPage: false }, nodes: reviewNode === null ? [] : [reviewNode] },
-    commits: { nodes: [{ commit: { oid: headOid, committedDate: headAt, statusCheckRollup: null } }] },
-    comments: { pageInfo: { hasPreviousPage: false }, nodes: [] },
-    reviewThreads: { pageInfo: { hasPreviousPage: false }, nodes: [] },
-    labels: { nodes: [] },
-    assignees: { nodes: [] },
-  }
-}
-
-const connection = (nodes, pageInfo = { hasNextPage: false, endCursor: null }) => ({ issueCount: nodes.length, pageInfo, nodes })
-
-/**
- * One PullSearch payload. Without explicit aliases, PRs are routed the
- * way GitHub search would find them for the viewer: requested PRs in
- * `reviewRequested`, PRs with a viewer review in `reviewedBy`, own PRs in
- * `authored`. A PR can appear in more than one alias, as on GitHub.
- */
-function searchData({ prs = [], teams = [], owner = 'User', ...aliases } = {}) {
-  const routed = { reviewRequested: [], reviewedBy: [], authored: [] }
-  for (const pr of prs) {
-    if (pr.reviewRequests.nodes.length > 0) routed.reviewRequested.push(pr)
-    if (pr.viewerLatestReview) routed.reviewedBy.push(pr)
-    if (pr.author && pr.author.login === ME) routed.authored.push(pr)
-  }
-  return {
-    owner: owner === 'Organization' ? { __typename: owner, login: 'acme', teams: { nodes: teams.map((slug) => ({ slug })) } } : { __typename: owner, login: ME },
-    reviewRequested: connection(routed.reviewRequested),
-    reviewedBy: connection(routed.reviewedBy),
-    authored: connection(routed.authored),
-    rateLimit,
-    ...aliases,
-  }
-}
-
-/** One IssueSearch payload. */
-const issueData = (aliases = {}) => ({
-  assignedIssues: { pageInfo: { hasNextPage: false }, nodes: [] },
-  newIssues: { pageInfo: { hasNextPage: false }, nodes: [] },
-  mentions: { pageInfo: { hasNextPage: false }, nodes: [] },
-  rateLimit,
-  ...aliases,
-})
-
-/** One BranchScan/BranchScanRepo repository node with empty branch data. */
-const repoNode = (repo) => ({ viewerPermission: 'WRITE', defaultBranchRef: null, branchRefs: { nodes: [] }, ...repo })
-
-function repoPage(login, repos = [{ nameWithOwner: `${login}/app` }], pageInfo = { hasNextPage: false, endCursor: null }) {
-  return {
-    repositoryOwner: {
-      __typename: login === ME ? 'User' : 'Organization',
-      login,
-      repositories: {
-        totalCount: repos.length,
-        pageInfo,
-        nodes: repos.map(repoNode),
-      },
-    },
-    rateLimit,
-  }
-}
-
-/**
- * Static GraphQL checks GitHub would otherwise reject at validation time:
- * every declared variable is used, every passed variable is declared, every
- * required variable is passed, and fragments are defined and used.
- */
-function validateQuery(query, vars) {
-  const header = /^\s*query\s+(\w+)\s*(?:\(([^)]*)\))?\s*\{/.exec(query)
-  assert.ok(header, 'query has an operation header')
-  const body = query.slice(header[0].length)
-  const declared = new Map()
-  for (const match of (header[2] || '').matchAll(/\$(\w+)\s*:\s*([\w[\]!]+)/g)) declared.set(match[1], match[2])
-  for (const [name, type] of declared) {
-    assert.ok(new RegExp('\\$' + name + '\\b').test(body), `${header[1]}: $${name} is declared but unused`)
-    if (type.endsWith('!')) assert.ok(name in vars, `${header[1]}: required $${name} was not passed`)
-  }
-  for (const name of Object.keys(vars)) assert.ok(declared.has(name), `${header[1]}: ${name} is passed but not declared`)
-  const defined = [...query.matchAll(/\bfragment\s+(\w+)\s+on\s+\w+/g)].map((match) => match[1])
-  const spread = new Set([...query.matchAll(/\.\.\.(\w+)/g)].map((match) => match[1]).filter((name) => name !== 'on'))
-  for (const name of defined) assert.ok(spread.has(name), `${header[1]}: fragment ${name} is unused`)
-  for (const name of spread) assert.ok(defined.includes(name), `${header[1]}: fragment ${name} is not defined`)
-  assert.equal(new Set(defined).size, defined.length, `${header[1]}: duplicate fragment definitions`)
-  return header[1]
-}
-
-/**
- * `answers.search` (PullSearch), `answers.issues` (IssueSearch),
- * `answers.page` (PullSearchPage) and `answers.branches` (BranchScan) are
- * called with (login, vars, spec), `answers.contributions`
- * (ContributedRepos) and `answers.repo` (BranchScanRepo) with (vars, spec);
- * all return handles; defaults answer with
- * empty results. `answers.prs(login)` is a shortcut for routed search PRs.
- */
-function fakeCtx(answers = {}) {
-  const calls = []
-  const spawn = (spec) => {
-    const vars = {}
-    let query = ''
-    for (let index = 0; index < spec.argv.length - 1; index += 1) {
-      if (spec.argv[index] !== '-f' && spec.argv[index] !== '-F') continue
-      const entry = spec.argv[index + 1]
-      const split = entry.indexOf('=')
-      const key = entry.slice(0, split)
-      if (key === 'query') query = entry.slice(split + 1)
-      else vars[key] = entry.slice(split + 1)
-    }
-    const operation = validateQuery(query, vars)
-    const scoped = Object.values(vars).map((value) => /(?:org|user):(\S+)/.exec(value)).find(Boolean)
-    const login = vars.login || (scoped ? scoped[1] : '')
-    if (operation === 'ViewerSources') {
-      calls.push('viewer')
-      return ok(answers.viewer || viewer(answers.orgs || []))
-    }
-    if (operation === 'PullSearch') {
-      calls.push('search:' + login)
-      if (answers.search) return answers.search(login, vars, spec)
-      const prs = answers.prs ? answers.prs(login) : []
-      return ok(searchData({ prs, owner: login === ME ? 'User' : 'Organization' }))
-    }
-    if (operation === 'IssueSearch') {
-      calls.push('issues:' + login)
-      return answers.issues ? answers.issues(login, vars, spec) : ok(issueData())
-    }
-    if (operation === 'PullSearchPage') {
-      calls.push('page:' + login)
-      return answers.page ? answers.page(login, vars, spec) : ok({ results: connection([]), rateLimit })
-    }
-    if (operation === 'BranchScan') {
-      calls.push('branches:' + login)
-      return answers.branches ? answers.branches(login, vars, spec) : ok(repoPage(login))
-    }
-    if (operation === 'ContributedRepos') {
-      calls.push('contributions')
-      return answers.contributions ? answers.contributions(vars, spec) : ok({ viewer: { contributionsCollection: {} }, rateLimit })
-    }
-    if (operation === 'BranchScanRepo') {
-      calls.push(`repo:${vars.owner}/${vars.name}`)
-      return answers.repo ? answers.repo(vars, spec) : ok({ repository: null, rateLimit })
-    }
-    return handle(1, '', 'unexpected command: ' + spec.argv.join(' '))
-  }
-  return {
-    calls,
-    ctx: { subprocess: { spawn, resolveExecutable: async (command) => command } },
   }
 }
 
@@ -1022,14 +848,6 @@ await check('an oversized response is not fetched twice: the search retries with
 
 /* ------------------------------------- large sources: GitHub timeouts */
 
-// GitHub ends a GraphQL request after about 10 s of server time and answers
-// with these (measured on org:llvm): gh prints `gh: HTTP 502` / `gh: HTTP 504`
-// for an HTML body, and `unexpected end of JSON input` for an empty one.
-const gateway502 = () => handle(1, '<html>502 Bad Gateway</html>', 'gh: HTTP 502')
-const gateway504 = () => handle(1, '<html>504 Gateway Time-out</html>', 'gh: HTTP 504')
-const gatewayEmpty = () => handle(1, '', 'unexpected end of JSON input')
-const aliasOf = (q) => (q.includes('review-requested:') ? 'reviewRequested' : q.includes('reviewed-by:') ? 'reviewedBy' : 'authored')
-
 await check('a GitHub timeout on the combined pull search retries each search separately with smaller pages', async () => {
   const pageCalls = []
   const { ctx, calls } = fakeCtx({
@@ -1196,16 +1014,6 @@ await check('a source remembers its lighter level for the next build with the sa
   assert.ok(calls.includes('search:llvm'), 'new profiles start from the full search')
 })
 
-const newIssue = (repo, number) => ({
-  number,
-  title: `Issue ${number}`,
-  url: `https://github.com/${repo}/issues/${number}`,
-  createdAt: '2026-01-01T08:00:00Z',
-  repository: { nameWithOwner: repo, viewerPermission: 'ADMIN' },
-  author: { login: 'reporter' },
-  assignees: { nodes: [] },
-})
-
 await check('a source busy only in this build hides its new issues for that build, and a member without triage rights is not told', async () => {
   let count = 900
   const { ctx } = fakeCtx({
@@ -1264,21 +1072,6 @@ await check('a source that needed a lighter pull search is large and hides its n
   const snapshot = await buildSnapshot(ctx, settings())
   assert.deepEqual(snapshot.sections.find((entry) => entry.id === 'issues').items.map((item) => item.repo), ['me/app'])
   assert.match(warningOf(snapshot, 'new-issues-skipped').message, /^llvm: 3 new unassigned issues/)
-})
-
-const busyIssues = () => ok(issueData({ newIssues: { issueCount: 900, pageInfo: { hasNextPage: true }, nodes: [] } }))
-const contributed = (...repos) => ok({
-  viewer: {
-    contributionsCollection: {
-      commitContributionsByRepository: repos.slice(0, 1).map((nameWithOwner) => ({ repository: { nameWithOwner } })),
-      pullRequestContributionsByRepository: repos.map((nameWithOwner) => ({ repository: { nameWithOwner } })),
-    },
-  },
-  rateLimit,
-})
-const myBranch = (name, state = 'FAILURE') => ({
-  name,
-  target: { __typename: 'Commit', oid: 'b-' + name, committedDate: new Date().toISOString(), author: { user: { login: ME } }, statusCheckRollup: { state } },
 })
 
 await check('a large source checks branch CI only in repositories the viewer contributed to, on branches named for the viewer', async () => {

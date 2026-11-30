@@ -337,13 +337,32 @@ binding persist.
 
 ## Verification
 
-- `npm run check` — deterministic default gate.
+- `npm run check` — deterministic default gate. Development needs Node 22 (the
+  CI version) or later.
 - `npm run smoke:host` — live GitHub/network, opt-in; never wire it into CI.
-- `dev/smoke-snapshot.mjs` runs `buildSnapshot` and the host cache against a
-  fake `gh` that answers by GraphQL operation name (`ViewerSources`,
-  `PullSearch`, `IssueSearch`, `PullSearchPage`, `BranchScan`) and rejects queries with
-  unused or undeclared variables; add a case there when changing section
-  classification, pagination, quota limits or snapshot failure handling.
+- `test/` — the `node:test` suite, run by `npm run test:unit` and inside
+  `npm run check`. Only `test/**/*.test.js` files run as tests (the script
+  passes that quoted pattern, which Node expands on every platform); modules
+  in `test/fixtures/` and `test/helpers/` are imported, not run. One file:
+  `node --test test/snapshot.test.js`.
+  - `test/fixtures/fake-gh.js` — the fake `gh` (`fakeCtx`) and its canned
+    payloads, shared with `dev/smoke-snapshot.mjs`. It answers by GraphQL
+    operation name (`ViewerSources`, `PullSearch`, `IssueSearch`,
+    `PullSearchPage`, `BranchScan`, `ContributedRepos`, `BranchScanRepo`) and
+    rejects queries with unused or undeclared variables.
+  - `test/snapshot.test.js` — characterization tests: `buildSnapshot` with the
+    clock pinned (`mock.timers`, `Date` only) and fixed fixture dates, covering
+    every section, the limit and degradation warnings, item and branch IDs,
+    and the source keys of `profiles`. Each case compares the whole snapshot
+    (minus `meta.durationMs`) and the source keys with a file in
+    `test/pinned/` by `assert.deepStrictEqual`.
+  - `npm run test:update` rewrites the pinned files (`UPDATE_PINNED=1`; extra
+    arguments name test files). Review their diff like code: a changed file
+    means changed inbox output.
+- `dev/smoke-snapshot.mjs` runs `buildSnapshot` and the host cache against the
+  shared fake `gh`; add a case there when changing section classification,
+  pagination, quota limits or snapshot failure handling, and rewrite the
+  pinned files when the change alters their output.
 - `POST /triage-desk/config` returns 200 only after `configEditor.edit` resolves,
   that is, after the profile write and the loader's `fiber.update`; failures
   return 500 with `save-failed`. Client success requires this confirmation, and

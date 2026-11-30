@@ -1,0 +1,159 @@
+{
+  "snapshot": {
+    "ok": true,
+    "status": "partial",
+    "generatedAt": "2026-01-08T12:00:00.000Z",
+    "sources": [
+      {
+        "kind": "user",
+        "login": "me",
+        "label": "me",
+        "repos": 0,
+        "large": false
+      }
+    ],
+    "orgs": [
+      "acme",
+      "globex"
+    ],
+    "org": "acme",
+    "user": {
+      "login": "me",
+      "name": "Me",
+      "avatarUrl": null
+    },
+    "settings": {
+      "orgs": [],
+      "includePersonal": true,
+      "sourcesAuto": true,
+      "refreshSeconds": 1200,
+      "requireGreenChecks": true,
+      "includeBotReviews": false
+    },
+    "counts": {
+      "review": 1,
+      "rereview": 0,
+      "feedback": 0,
+      "merge": 0,
+      "respond": 0,
+      "ci": 0,
+      "issues": 0,
+      "total": 1
+    },
+    "sections": [
+      {
+        "id": "review",
+        "items": [
+          {
+            "id": "acme/app#211",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "acme/app",
+            "number": 211,
+            "title": "PR 211",
+            "url": "https://github.com/acme/app/pull/211",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-211",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "review",
+            "reason": "review-requested",
+            "reasonDetail": "direct review request",
+            "optional": false,
+            "waitingOn": [
+              "you"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "rereview",
+        "items": []
+      },
+      {
+        "id": "feedback",
+        "items": []
+      },
+      {
+        "id": "merge",
+        "items": []
+      },
+      {
+        "id": "respond",
+        "items": []
+      },
+      {
+        "id": "ci",
+        "items": []
+      },
+      {
+        "id": "issues",
+        "items": []
+      }
+    ],
+    "warnings": [
+      {
+        "code": "scan-budget",
+        "message": "Scan stopped to protect API quota (90 points remaining); some sources, searches or repositories were not scanned."
+      }
+    ],
+    "meta": {
+      "calls": [
+        {
+          "call": "ViewerSources",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:user:me",
+          "cost": 20,
+          "remaining": 90
+        }
+      ],
+      "rateLimit": {
+        "cost": 21,
+        "remaining": 90,
+        "resetAt": "2026-01-01T11:00:00Z"
+      }
+    }
+  },
+  "sourceKeys": {
+    "user:me": {
+      "level": 0,
+      "large": false
+    },
+    "org:acme": {
+      "level": 0,
+      "large": false
+    },
+    "org:globex": {
+      "level": 0,
+      "large": false
+    }
+  }
+}

@@ -1,0 +1,664 @@
+{
+  "snapshot": {
+    "ok": true,
+    "status": "ok",
+    "generatedAt": "2026-01-08T12:00:00.000Z",
+    "sources": [
+      {
+        "kind": "user",
+        "login": "me",
+        "label": "me",
+        "repos": 3,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "org-0",
+        "label": "org-0",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "org-1",
+        "label": "org-1",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "org-2",
+        "label": "org-2",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "org-3",
+        "label": "org-3",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "org-4",
+        "label": "org-4",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "org-5",
+        "label": "org-5",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "org-6",
+        "label": "org-6",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "org-7",
+        "label": "org-7",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "org-8",
+        "label": "org-8",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "org-9",
+        "label": "org-9",
+        "repos": 1,
+        "large": false
+      }
+    ],
+    "orgs": [
+      "org-0",
+      "org-1",
+      "org-2",
+      "org-3",
+      "org-4",
+      "org-5",
+      "org-6",
+      "org-7",
+      "org-8",
+      "org-9"
+    ],
+    "org": "org-0",
+    "user": {
+      "login": "me",
+      "name": "Me",
+      "avatarUrl": null
+    },
+    "settings": {
+      "orgs": [],
+      "includePersonal": true,
+      "sourcesAuto": true,
+      "refreshSeconds": 1200,
+      "requireGreenChecks": true,
+      "includeBotReviews": false
+    },
+    "counts": {
+      "review": 4,
+      "rereview": 0,
+      "feedback": 0,
+      "merge": 1,
+      "respond": 0,
+      "ci": 0,
+      "issues": 0,
+      "total": 5
+    },
+    "sections": [
+      {
+        "id": "review",
+        "items": [
+          {
+            "id": "acme/app#51",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "acme/app",
+            "number": 51,
+            "title": "PR 51",
+            "url": "https://github.com/acme/app/pull/51",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-51",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "review",
+            "reason": "review-requested",
+            "reasonDetail": "direct review request",
+            "optional": false,
+            "waitingOn": [
+              "you"
+            ]
+          },
+          {
+            "id": "acme/app#52",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "acme/app",
+            "number": 52,
+            "title": "PR 52",
+            "url": "https://github.com/acme/app/pull/52",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-52",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "review",
+            "reason": "review-requested",
+            "reasonDetail": "direct review request",
+            "optional": false,
+            "waitingOn": [
+              "you"
+            ]
+          },
+          {
+            "id": "acme/app#53",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "acme/app",
+            "number": 53,
+            "title": "PR 53",
+            "url": "https://github.com/acme/app/pull/53",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-53",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "review",
+            "reason": "review-requested",
+            "reasonDetail": "direct review request",
+            "optional": false,
+            "waitingOn": [
+              "you"
+            ]
+          },
+          {
+            "id": "acme/app#54",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "acme/app",
+            "number": 54,
+            "title": "PR 54",
+            "url": "https://github.com/acme/app/pull/54",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-54",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "review",
+            "reason": "review-requested",
+            "reasonDetail": "direct review request",
+            "optional": false,
+            "waitingOn": [
+              "you"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "rereview",
+        "items": []
+      },
+      {
+        "id": "feedback",
+        "items": []
+      },
+      {
+        "id": "merge",
+        "items": [
+          {
+            "id": "me/app#60",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "me/app",
+            "number": 60,
+            "title": "PR 60",
+            "url": "https://github.com/me/app/pull/60",
+            "author": {
+              "login": "me",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-60",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "merge",
+            "reason": "ready-to-merge",
+            "reasonDetail": "review decision none required; checks none"
+          }
+        ]
+      },
+      {
+        "id": "respond",
+        "items": []
+      },
+      {
+        "id": "ci",
+        "items": []
+      },
+      {
+        "id": "issues",
+        "items": []
+      }
+    ],
+    "warnings": [
+      {
+        "code": "orgs-truncated",
+        "kind": "limit",
+        "source": null,
+        "params": {
+          "max": 10
+        },
+        "message": "Only the first 10 organizations are scanned; choose which ones in Settings."
+      },
+      {
+        "code": "prs-truncated",
+        "kind": "limit",
+        "source": "me",
+        "params": {
+          "list": "reviewRequested",
+          "read": 4,
+          "total": 140
+        },
+        "message": "me: review requests, showing the 4 most recently updated of 140 open pull requests"
+      },
+      {
+        "code": "repos-truncated",
+        "kind": "limit",
+        "source": "me",
+        "params": {
+          "scanned": 3,
+          "total": 1000
+        },
+        "message": "me: branch CI checks the 3 most recently pushed of 1000 repositories"
+      },
+      {
+        "code": "truncated-history",
+        "kind": "limit",
+        "source": null,
+        "params": {},
+        "message": "Not read: older review threads on 1 pull request. Your own latest review is always read."
+      }
+    ],
+    "meta": {
+      "calls": [
+        {
+          "call": "ViewerSources",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:org-0",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:org-0",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:org-1",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:org-1",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:org-2",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:org-2",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:org-3",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:org-3",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:org-4",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:org-4",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:org-5",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:org-5",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:org-6",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:org-6",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:org-7",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:org-7",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:org-8",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:org-8",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:org-9",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:org-9",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "search-page:reviewRequested:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "search-page:reviewRequested:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "search-page:reviewRequested:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:org-0",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:org-1",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:org-2",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:org-3",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:org-4",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:org-5",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:org-6",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:org-7",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:org-8",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:org-9",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:user:me",
+          "cost": 1,
+          "remaining": 4000
+        }
+      ],
+      "rateLimit": {
+        "cost": 39,
+        "remaining": 4000,
+        "resetAt": "2026-01-01T11:00:00Z"
+      }
+    }
+  },
+  "sourceKeys": {
+    "user:me": {
+      "level": 0,
+      "large": false
+    },
+    "org:org-0": {
+      "level": 0,
+      "large": false
+    },
+    "org:org-1": {
+      "level": 0,
+      "large": false
+    },
+    "org:org-2": {
+      "level": 0,
+      "large": false
+    },
+    "org:org-3": {
+      "level": 0,
+      "large": false
+    },
+    "org:org-4": {
+      "level": 0,
+      "large": false
+    },
+    "org:org-5": {
+      "level": 0,
+      "large": false
+    },
+    "org:org-6": {
+      "level": 0,
+      "large": false
+    },
+    "org:org-7": {
+      "level": 0,
+      "large": false
+    },
+    "org:org-8": {
+      "level": 0,
+      "large": false
+    },
+    "org:org-9": {
+      "level": 0,
+      "large": false
+    }
+  }
+}
