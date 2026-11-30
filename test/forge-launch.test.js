@@ -5,10 +5,25 @@
  * and slug, manual repository paths, and per-forge prompt texts.
  */
 import assert from 'node:assert/strict'
-import { afterEach, beforeEach, mock, test } from 'node:test'
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { after, afterEach, beforeEach, mock, test } from 'node:test'
 import { githubLaunch } from '../forges/github/launch.js'
+import { createClones } from '../host/clones.js'
 import { createLaunch } from '../host/launch.js'
-import { BUILTIN_SCENARIOS, FORGE_LAUNCH, normalizeLauncherConfig, parseForgeUrl } from '../launcher.js'
+import {
+  BUILTIN_SCENARIOS,
+  FORGE_LAUNCH,
+  chooseCloneRepo,
+  lookupRepoPath,
+  matchClone,
+  normalizeLauncherConfig,
+  parseForgeUrl,
+  parseSshConfigHosts,
+  remoteToRepo,
+  scanCloneDirs,
+} from '../launcher.js'
 import { createFakeForge, fakeForgeLaunch } from './fixtures/fake-forge.js'
 
 const BOTH = [githubLaunch, fakeForgeLaunch]
@@ -139,4 +154,83 @@ test('a group of one forge renders that forge\'s text; a mixed group lists each 
     `- [Fake MR](${FAKE_MR}) — group/sub/app#12, author alice, reason: my review requested`,
   ].join('\n'))
   assert.equal(mixed.repo, '', 'a group spanning forges has no single repository')
+})
+
+test('clone remotes and SSH aliases are matched against each forge\'s hosts', () => {
+  const aliases = parseSshConfigHosts('Host fake-work\n  HostName ssh.forge.example\nHost gh-work\n  HostName github.com\nHost other\n  HostName gitlab.com\n', BOTH)
+  assert.deepEqual(Object.fromEntries(aliases), { 'fake-work': 'ssh.forge.example', 'gh-work': 'github.com' })
+  const repo = (url) => {
+    const found = remoteToRepo(url, aliases, BOTH)
+    return found === null ? null : found.forge + ' ' + found.slug
+  }
+  assert.equal(repo('git@forge.example:group/sub/app.git'), 'fake group/sub/app', 'scp form, nested owner')
+  assert.equal(repo('https://forge.example/group/app.git'), 'fake group/app')
+  assert.equal(repo('ssh://git@ssh.forge.example:2222/group/app.git'), 'fake group/app', 'an SSH-only host over SSH')
+  assert.equal(repo('https://ssh.forge.example/group/app.git'), null, 'an SSH-only host is not an HTTPS host')
+  assert.equal(repo('git@fake-work:group/app'), 'fake group/app', 'an alias of the forge')
+  assert.equal(repo('git@gh-work:acme/app.git'), 'github acme/app')
+  assert.equal(repo('https://github.com/acme/app'), 'github acme/app')
+  assert.equal(repo('git@github.com:group/sub/app.git'), null, 'GitHub slugs have two segments')
+  assert.equal(repo('git@other:acme/app.git'), null)
+  assert.equal(chooseCloneRepo([{ name: 'origin', url: 'git@forge.example:acme/app.git' }], aliases, BOTH), 'fake:acme/app', 'the picker answers a repository key')
+  assert.equal(chooseCloneRepo([{ name: 'origin', url: 'git@github.com:acme/app.git' }], aliases, BOTH), 'acme/app')
+})
+
+const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'triage-desk-forges-'))
+after(() => fs.rm(fixture, { recursive: true, force: true }))
+
+/** A checkout under the fixture with these `[remote]` URLs. */
+async function checkout(name, remotes) {
+  const dir = path.join(fixture, 'clones', name)
+  await fs.mkdir(path.join(dir, '.git'), { recursive: true })
+  const config = Object.entries(remotes).map(([remote, url]) => `[remote "${remote}"]\n\turl = ${url}\n`).join('')
+  await fs.writeFile(path.join(dir, '.git', 'config'), config)
+  return dir
+}
+
+const githubCopy = await checkout('github-app', { origin: 'git@github.com:acme/app.git' })
+const fakeCopy = await checkout('fake-app', { origin: 'git@forge.example:acme/app.git' })
+const mirror = await checkout('mirror', { origin: 'https://github.com/acme/mirror.git', fake: 'git@forge.example:group/sub/mirror.git' })
+
+test('the same owner/repo on both forges matches each forge\'s own checkout; a mirror serves both', async () => {
+  const { clones } = await scanCloneDirs([path.join(fixture, 'clones')], { forges: BOTH })
+  assert.equal(matchClone(clones, 'acme/app')?.path, githubCopy)
+  assert.equal(matchClone(clones, 'fake:ACME/App')?.path, fakeCopy)
+  assert.equal(matchClone(clones, 'acme/mirror')?.path, mirror)
+  assert.equal(matchClone(clones, 'fake:group/sub/mirror')?.path, mirror)
+  assert.equal(matchClone(clones, 'fake:acme/mirror'), null)
+})
+
+test('manual repository paths: a bare key is GitHub\'s, a prefixed key its forge\'s', () => {
+  const paths = { 'acme/app': '/gh', 'fake:acme/app': '/fake', 'Fake:acme/x': '/bad' }
+  assert.equal(lookupRepoPath(paths, 'acme/app'), '/gh')
+  assert.equal(lookupRepoPath(paths, 'fake:ACME/APP'), '/fake')
+  assert.equal(lookupRepoPath(paths, 'fake:acme/x'), '', 'a forge ID is matched exactly')
+  assert.deepEqual(normalizeLauncherConfig({ repoPaths: paths }, BOTH).repoPaths, { 'acme/app': '/gh', 'fake:acme/app': '/fake' })
+  assert.deepEqual(normalizeLauncherConfig({ repoPaths: paths }).repoPaths, { 'acme/app': '/gh' }, 'an unregistered forge\'s key is dropped')
+})
+
+test('a row, a plain terminal and a manual override each open their own forge\'s checkout', async () => {
+  const launch = (repoPaths = {}) => {
+    const launcherSettings = normalizeLauncherConfig({ cloneDirs: [path.join(fixture, 'clones')], repoPaths }, BOTH)
+    const clones = createClones({ ctx: {}, settings: { cwd: fixture }, launcherSettings, forges: BOTH })
+    return launchFor({
+      config: { cloneDirs: [path.join(fixture, 'clones')], repoPaths },
+      resolveClone: clones.resolveClone,
+      workspaceDirectory: clones.workspaceDirectory,
+      openTerminal: async () => ({ terminal: { id: 'test', label: 'Test' } }),
+      rows: [
+        { section: 'review', item: { forge: 'fake', kind: 'pull', url: 'https://forge.example/acme/app/pulls/1' } },
+        { section: 'review', item: { kind: 'pull', url: 'https://github.com/acme/app/pull/1' } },
+      ],
+    })
+  }
+  const shell = (instance, url) => instance.launchForItem({ target: 'terminal', url })
+  assert.equal((await shell(launch(), 'https://forge.example/acme/app/pulls/1')).cwd, fakeCopy)
+  assert.equal((await shell(launch(), 'https://github.com/acme/app/pull/1')).cwd, githubCopy)
+  assert.equal((await shell(launch(), 'https://forge.example/group/sub/mirror/-/merge_requests/2')).cwd, mirror)
+  assert.equal((await shell(launch(), 'https://github.com/acme/mirror/pull/3')).cwd, mirror)
+  const overridden = launch({ 'acme/app': fakeCopy, 'fake:acme/app': githubCopy })
+  assert.equal((await shell(overridden, 'https://github.com/acme/app/pull/1')).cwd, fakeCopy, 'a bare override is GitHub\'s')
+  assert.equal((await shell(overridden, 'https://forge.example/acme/app/pulls/1')).cwd, githubCopy)
 })

@@ -8,6 +8,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { asObject, expandHome } from './common.js'
+import { FORGE_LAUNCH, repoKey } from './forges.js'
 import { remoteToRepo } from './repo-urls.js'
 
 /**
@@ -148,39 +149,42 @@ export function parseGitConfigRemotes(text) {
 }
 
 /**
- * The repository a clone maps to for a saved manual path: `upstream` first
- * (a fork's inbox items point at the parent), then `origin`, then the first
- * other remote that is a GitHub repository.
+ * The repository key (`repoKey`) a clone maps to for a saved manual path:
+ * `upstream` first (a fork's inbox items point at the parent), then
+ * `origin`, then the first other remote of a registered forge.
  */
-export function chooseCloneRepo(remotes, sshHosts) {
+export function chooseCloneRepo(remotes, sshHosts, forges = FORGE_LAUNCH) {
   const parsed = []
   for (const remote of Array.isArray(remotes) ? remotes : []) {
     if (remote === null || typeof remote !== 'object') continue
-    const repo = remoteToRepo(remote.url, sshHosts)
-    if (repo !== null) parsed.push({ name: String(remote.name || ''), slug: repo.slug })
+    const repo = remoteToRepo(remote.url, sshHosts, forges)
+    if (repo !== null) parsed.push({ name: String(remote.name || ''), key: repoKey(repo.forge, repo.slug) })
   }
   for (const name of ['upstream', 'origin']) {
     const hit = parsed.find((entry) => entry.name === name)
-    if (hit !== undefined) return hit.slug
+    if (hit !== undefined) return hit.key
   }
-  return parsed.length > 0 ? parsed[0].slug : null
+  return parsed.length > 0 ? parsed[0].key : null
 }
 
-function parseGitConfigRemote(text, sshHosts) {
-  const repos = []
+/** The repository keys of a clone's remotes, once each: a mirror with remotes on two forges has both. */
+function parseGitConfigRemote(text, sshHosts, forges) {
+  const keys = []
   for (const remote of parseGitConfigRemotes(text)) {
-    const repo = remoteToRepo(remote.url, sshHosts)
-    if (repo !== null && !repos.some((slug) => slug.toLowerCase() === repo.slug.toLowerCase())) repos.push(repo.slug)
+    const repo = remoteToRepo(remote.url, sshHosts, forges)
+    if (repo === null) continue
+    const key = repoKey(repo.forge, repo.slug)
+    if (!keys.some((known) => known.toLowerCase() === key.toLowerCase())) keys.push(key)
   }
-  return repos
+  return keys
 }
 
-async function readCloneRemote(gitPath, sshHosts) {
+async function readCloneRemote(gitPath, sshHosts, forges) {
   try {
     const stat = await fs.stat(gitPath)
     if (stat.isDirectory()) {
       const config = await fs.readFile(path.join(gitPath, 'config'), 'utf8')
-      return parseGitConfigRemote(config, sshHosts)
+      return parseGitConfigRemote(config, sshHosts, forges)
     }
     const pointer = await fs.readFile(gitPath, 'utf8')
     const match = pointer.match(/^gitdir:\s*(.+)$/m)
@@ -189,7 +193,7 @@ async function readCloneRemote(gitPath, sshHosts) {
     let configPath = path.join(gitDir, 'config')
     try {
       const config = await fs.readFile(configPath, 'utf8')
-      const repos = parseGitConfigRemote(config, sshHosts)
+      const repos = parseGitConfigRemote(config, sshHosts, forges)
       if (repos.length > 0) return repos
     } catch {
       // worktrees keep the config in the common dir
@@ -198,7 +202,7 @@ async function readCloneRemote(gitPath, sshHosts) {
       const common = (await fs.readFile(path.join(gitDir, 'commondir'), 'utf8')).trim()
       configPath = path.resolve(gitDir, common, 'config')
       const config = await fs.readFile(configPath, 'utf8')
-      return parseGitConfigRemote(config, sshHosts)
+      return parseGitConfigRemote(config, sshHosts, forges)
     } catch {
       return null
     }
@@ -209,15 +213,18 @@ async function readCloneRemote(gitPath, sshHosts) {
 
 /**
  * Scans the configured base directories (breadth-first, bounded) and returns
- * every GitHub clone it can recognise. Never throws for missing directories.
- * Symlinked directories are followed; every directory is visited once by its
- * realpath, so link cycles and two links to one tree cost a single visit.
- * `options.sshHosts` maps SSH host aliases (readSshHostAliases).
+ * every clone of a registered forge it can recognise, as `{ repo, path }`
+ * with `repo` the repository key (`repoKey`), once per remote. Never throws
+ * for missing directories. Symlinked directories are followed; every
+ * directory is visited once by its realpath, so link cycles and two links to
+ * one tree cost a single visit. `options.sshHosts` maps SSH host aliases
+ * (readSshHostAliases); `options.forges` are the forges (`FORGE_LAUNCH`).
  */
 export async function scanCloneDirs(dirs, options = {}) {
   const maxDepth = Number.isInteger(options.maxDepth) ? options.maxDepth : 3
   const limit = Number.isInteger(options.limit) ? options.limit : MAX_CLONE_SCAN_DIRS
   const sshHosts = options.sshHosts instanceof Map ? options.sshHosts : new Map()
+  const forges = Array.isArray(options.forges) ? options.forges : FORGE_LAUNCH
   const wanted = Array.isArray(dirs) ? dirs : []
   const clones = []
   const directories = []
@@ -256,7 +263,7 @@ export async function scanCloneDirs(dirs, options = {}) {
       visited += 1
       if (SKIP_DIR_NAMES.has(path.basename(current.dir))) continue
       if (await isGitCloneDir(current.dir)) {
-        const repos = await readCloneRemote(path.join(current.dir, '.git'), sshHosts)
+        const repos = await readCloneRemote(path.join(current.dir, '.git'), sshHosts, forges)
         for (const repo of repos || []) clones.push({ repo, path: current.dir })
         continue
       }
@@ -279,10 +286,10 @@ export async function scanCloneDirs(dirs, options = {}) {
   return { clones, directories, skipped, visited }
 }
 
-/** First clone matching `owner/repo`, preferring the order of the scan. */
-export function matchClone(clones, slug) {
-  if (!Array.isArray(clones) || typeof slug !== 'string') return null
-  const wanted = slug.toLowerCase()
+/** First clone of repository key `key`, preferring the order of the scan. */
+export function matchClone(clones, key) {
+  if (!Array.isArray(clones) || typeof key !== 'string') return null
+  const wanted = key.toLowerCase()
   for (const clone of clones) {
     if (typeof clone.repo === 'string' && clone.repo.toLowerCase() === wanted) return clone
   }
@@ -290,17 +297,21 @@ export function matchClone(clones, slug) {
 }
 
 /**
- * Manual clone path for `owner/repo`. GitHub owner and repository names are
- * case-insensitive, so `acme/App` in settings matches an item from `ACME/app`;
- * an exact-case key wins over another key that differs only by case.
+ * Manual clone path for repository key `key` (`repoKey`: a bare `owner/repo`
+ * is GitHub's, `<forge>:owner/repo` another forge's). Owner and repository
+ * names are case-insensitive, so `acme/App` in settings matches an item from
+ * `ACME/app`; an exact-case key wins over another key that differs only by
+ * case. The forge ID is matched exactly.
  */
-export function lookupRepoPath(repoPaths, slug) {
+export function lookupRepoPath(repoPaths, key) {
   const input = asObject(repoPaths)
-  if (typeof slug !== 'string' || slug === '') return ''
-  if (typeof input[slug] === 'string' && input[slug] !== '') return input[slug]
-  const wanted = slug.toLowerCase()
-  for (const key of Object.keys(input)) {
-    if (key.toLowerCase() === wanted && typeof input[key] === 'string' && input[key] !== '') return input[key]
+  if (typeof key !== 'string' || key === '') return ''
+  if (typeof input[key] === 'string' && input[key] !== '') return input[key]
+  const forgeOf = (value) => (value.includes(':') ? value.slice(0, value.indexOf(':')) : '')
+  const wanted = key.toLowerCase()
+  for (const saved of Object.keys(input)) {
+    if (saved.toLowerCase() !== wanted || forgeOf(saved) !== forgeOf(key)) continue
+    if (typeof input[saved] === 'string' && input[saved] !== '') return input[saved]
   }
   return ''
 }

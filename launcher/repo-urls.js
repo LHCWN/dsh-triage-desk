@@ -1,20 +1,23 @@
 /**
- * Triage Desk launcher — GitHub repository identity: `owner/name` from a
- * GitHub link, from a git remote URL, and the OpenSSH host aliases that map a
- * remote host to GitHub.
+ * Triage Desk launcher — repository identity of clones: the forge and slug of
+ * a git remote URL, matched against each registered forge's remote hosts
+ * (`ForgeLaunch.remoteHosts`), and the OpenSSH host aliases that map a remote
+ * host to one of them.
  */
 
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { FORGE_LAUNCH } from './forges.js'
 
-export const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
-
-const GITHUB_SSH_HOSTNAMES = new Set(['github.com', 'ssh.github.com'])
+/** Every host name of `forges` an SSH remote or an alias's `HostName` may name. */
+function sshHostnames(forges) {
+  return new Set(forges.flatMap((forge) => [...forge.remoteHosts.any, ...forge.remoteHosts.ssh]))
+}
 
 /**
- * Literal `Host` aliases from an OpenSSH client config whose `HostName` is
- * GitHub, as a Map of lowercased alias → hostname. Verified against
+ * Literal `Host` aliases from an OpenSSH client config whose `HostName` is a
+ * host of one of `forges`, as a Map of lowercased alias → hostname. Verified against
  * ssh_config(5) (OpenSSH 10.3 man page): keywords are case-insensitive,
  * `Keyword value` and `Keyword=value` are both valid, `#` lines are comments,
  * arguments may be double-quoted, `Host` lists whitespace-separated patterns
@@ -25,7 +28,8 @@ const GITHUB_SSH_HOSTNAMES = new Set(['github.com', 'ssh.github.com'])
  * HostName is ignored here although ssh would apply it), `Match` blocks and
  * `Include` files are skipped, and aliases compare case-insensitively.
  */
-export function parseSshConfigHosts(text) {
+export function parseSshConfigHosts(text, forges = FORGE_LAUNCH) {
+  const hostnames = sshHostnames(forges)
   const aliases = new Map()
   const decided = new Set()
   let current = null
@@ -57,27 +61,30 @@ export function parseSshConfigHosts(text) {
       const expanded = value.replace(/%(%|h)/g, (token, key) => (key === 'h' ? alias : '%'))
       if (expanded.includes('%')) continue
       const hostname = expanded.toLowerCase()
-      if (GITHUB_SSH_HOSTNAMES.has(hostname)) aliases.set(alias, hostname)
+      if (hostnames.has(hostname)) aliases.set(alias, hostname)
     }
   }
   return aliases
 }
 
-/** Reads `~/.ssh/config` GitHub aliases; a missing or unreadable file yields none. */
-export async function readSshHostAliases(file = path.join(os.homedir(), '.ssh', 'config')) {
+/** Reads `~/.ssh/config` aliases of `forges`; a missing or unreadable file yields none. */
+export async function readSshHostAliases(file = path.join(os.homedir(), '.ssh', 'config'), forges = FORGE_LAUNCH) {
   try {
-    return parseSshConfigHosts(await fs.readFile(file, 'utf8'))
+    return parseSshConfigHosts(await fs.readFile(file, 'utf8'), forges)
   } catch {
     return new Map()
   }
 }
 
 /**
- * Normalize a git remote URL to a GitHub `owner/name`, or null. Accepts
- * http(s)/ssh/git URLs and scp-like `[user@]host:owner/repo`; `sshHosts` (from
- * readSshHostAliases) maps SSH host aliases such as `github-work` to GitHub.
+ * The forge and repository of a git remote URL, `{ forge, owner, name, slug }`,
+ * or null. Accepts http(s)/ssh/git URLs and scp-like `[user@]host:path`. The
+ * first forge of `forges` whose `remoteHosts` name the host owns the remote
+ * (an SSH remote also matches its `ssh` hosts) and parses the path as its
+ * slug. `sshHosts` (from readSshHostAliases) maps SSH host aliases such as
+ * `github-work` to a forge's host.
  */
-export function remoteToRepo(value, sshHosts) {
+export function remoteToRepo(value, sshHosts, forges = FORGE_LAUNCH) {
   if (typeof value !== 'string') return null
   const text = value.trim()
   const aliases = sshHosts instanceof Map ? sshHosts : new Map()
@@ -93,7 +100,7 @@ export function remoteToRepo(value, sshHosts) {
     try {
       const url = new URL(text)
       host = url.hostname
-      repoPath = decodeURIComponent(url.pathname).replace(/^\/+/, '')
+      repoPath = decodeURIComponent(url.pathname)
       viaSsh = url.protocol === 'ssh:' || url.protocol === 'git+ssh:'
     } catch {
       return null
@@ -101,10 +108,8 @@ export function remoteToRepo(value, sshHosts) {
   }
   host = host.toLowerCase()
   if (viaSsh && aliases.has(host)) host = aliases.get(host)
-  if (host !== 'github.com' && host !== 'www.github.com' && !(viaSsh && host === 'ssh.github.com')) return null
-  repoPath = repoPath.replace(/\.git$/i, '').replace(/\/+$/, '')
-  const segments = repoPath.split('/').filter((segment) => segment.length > 0)
-  if (segments.length !== 2) return null
-  if (!REPO_PATTERN.test(segments[0] + '/' + segments[1])) return null
-  return { owner: segments[0], name: segments[1], slug: segments[0] + '/' + segments[1] }
+  const forge = forges.find(({ remoteHosts }) => remoteHosts.any.includes(host) || (viaSsh && remoteHosts.ssh.includes(host)))
+  if (forge === undefined) return null
+  const repo = forge.parseSlug(repoPath.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, ''))
+  return repo === null ? null : { forge: forge.id, ...repo }
 }

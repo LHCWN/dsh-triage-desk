@@ -36,7 +36,7 @@ import {
   sshRepositoryScan,
   configuredSshHosts,
   SSH_ALIAS,
-  REPO_PATTERN,
+  parseRepoKey,
   scenarioTitle,
 } from './launcher.js'
 import { createAgents, probeRemoteAgents } from './host/agents.js'
@@ -487,9 +487,10 @@ export function apply(ctx, config = {}) {
         const result = await runProcess(sshRepositoryScan(server), { timeoutMs: 30_000 })
         if (result.code !== 0 || result.timedOut) throw new Error('remote repository scan failed')
         const clones = []
+        // `<repository key>\t<path>` per working copy and remote (ssh-repositories.sh).
         for (const line of new Set(result.stdout.split('\n'))) {
           const [repo, path] = line.split('\t')
-          if (REPO_PATTERN.test(repo) && path?.startsWith('/')) clones.push({ repo, path })
+          if (parseRepoKey(repo) !== null && path?.startsWith('/')) clones.push({ repo, path })
         }
         sendJson(res, 200, { ok: true, clones })
         return
@@ -544,7 +545,8 @@ export function apply(ctx, config = {}) {
       // `remote.<name>.url <url>` per line in config order (verified with
       // git 2.56; `--local` reads the repository config, including a
       // linked worktree's common config). chooseCloneRepo prefers
-      // upstream, then origin, then the first GitHub remote.
+      // upstream, then origin, then the first remote of a known forge, and
+      // answers its repository key.
       const listed = await runProcess(
         [git, '-C', selected, 'config', '--local', '--get-regexp', '^remote\\..*\\.url$'],
         { cwd: selected, timeoutMs: 8000 },
@@ -558,7 +560,7 @@ export function apply(ctx, config = {}) {
       }
       const repo = chooseCloneRepo(remotes, await readSshHostAliases())
       if (repo === null) {
-        throw new LaunchError('not-a-github-clone', 'the selected folder is not a GitHub clone')
+        throw new LaunchError('not-a-github-clone', 'the selected folder has no remote of a known forge')
       }
       sendJson(res, 200, { ok: true, path: selected, repo })
     } catch (error) {

@@ -18,7 +18,8 @@ import {
   MAX_REPO_PATHS,
   MAX_SCENARIOS,
   PROMPT_DELIVERY_MODES,
-  REPO_PATTERN,
+  FORGE_LAUNCH,
+  parseRepoKey,
   SCENARIO_REASON_LABELS,
   SCENARIO_SECTION_LABELS,
   SCENARIOS_VERSION,
@@ -236,7 +237,11 @@ function sanitizeCloneDirs(input) {
   return dirs
 }
 
-function sanitizeRepoPaths(input) {
+/**
+ * Manual clone paths by repository key: a bare `owner/repo` is GitHub's,
+ * `<forge>:owner/repo` the key of another of `forges` (`parseRepoKey`).
+ */
+function sanitizeRepoPaths(input, forges) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     throw new BadRequest('repoPaths must be an object of "owner/repo" to absolute path')
   }
@@ -244,7 +249,7 @@ function sanitizeRepoPaths(input) {
   const seen = new Set()
   for (const key of Object.keys(input)) {
     if (seen.size >= MAX_REPO_PATHS) throw new BadRequest(`at most ${MAX_REPO_PATHS} manual clone paths are supported`)
-    if (!REPO_PATTERN.test(key)) throw new BadRequest(`invalid repository key "${key}"`)
+    if (parseRepoKey(key, forges) === null) throw new BadRequest(`invalid repository key "${key}"`)
     const normalized = key.toLowerCase()
     if (seen.has(normalized)) throw new BadRequest(`duplicate repository override "${key}"`)
     const expanded = expandHome(typeof input[key] === 'string' ? input[key] : '')
@@ -287,9 +292,10 @@ function sanitizeForges(input, forgeSettings) {
 /**
  * A POST /triage-desk/config body as a profile patch. `forgeSettings` are
  * the registered forges' settings modules; the patch's `forges` is applied
- * by `mergeSavedConfig`.
+ * by `mergeSavedConfig`. `forges` are the forges a launch knows
+ * (`FORGE_LAUNCH`), which decide the valid `repoPaths` keys.
  */
-export function sanitizePatch(input, currentLauncher, forgeSettings = FORGE_SETTINGS) {
+export function sanitizePatch(input, currentLauncher, forgeSettings = FORGE_SETTINGS, forges = FORGE_LAUNCH) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     throw new BadRequest('config patch must be a JSON object')
   }
@@ -351,7 +357,7 @@ export function sanitizePatch(input, currentLauncher, forgeSettings = FORGE_SETT
     }
   }
   if (input.cloneDirs !== undefined) patch.cloneDirs = sanitizeCloneDirs(input.cloneDirs)
-  if (input.repoPaths !== undefined) patch.repoPaths = sanitizeRepoPaths(input.repoPaths)
+  if (input.repoPaths !== undefined) patch.repoPaths = sanitizeRepoPaths(input.repoPaths, forges)
   if (input.scenarios !== undefined) {
     const agents = patch.agents !== undefined ? patch.agents : currentLauncher.agents
     patch.scenarios = sanitizeScenarios(input.scenarios, agents)
