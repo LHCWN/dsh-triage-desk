@@ -86,7 +86,8 @@
     "smoke:ssh": "node dev/smoke-ssh.mjs",
     "smoke:paste": "node dev/smoke-paste.mjs",
     "smoke:windows": "node dev/smoke-windows.mjs",
-    "smoke:host": "node dev/smoke-host.mjs"
+    "smoke:host": "node dev/smoke-host.mjs",
+    "smoke:host:gitcode": "node dev/smoke-host-gitcode.mjs"
   },
   "devDependencies": {
     "eslint": "^10.14.0",

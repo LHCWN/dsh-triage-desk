@@ -20,8 +20,12 @@ files `npm pack` ships and fails on a missing one.
 - `index.js` — `apply(ctx, config)`: settings normalization, wiring of the
   `host/` factories and the forges the snapshot store reads (`githubForge`:
   `{ id, inputs, create }` over the adapter options, transport
-  `ctx.subprocess` looked up per call, clock `systemClock`), the exact web routes, the `triage_desk` tool and the
-  system-prompt section. It keeps its public exports (`apply`, `inject`,
+  `ctx.subprocess` looked up per call, clock `systemClock`; `gitcodeForge`
+  over the fetch transport and the plugin's GitCode account), the exact web routes, the `triage_desk` tool and the
+  system-prompt section. The GitCode account (`createGitcodeAccount`) is made
+  once per `apply` and outlives saves: its credential, request budget and
+  connection state. Its first lookup starts at `apply`; the snapshot route
+  and the tool wait for it, so GitCode is not skipped while it runs. It keeps its public exports (`apply`, `inject`,
   `name`, `createSnapshotCache`, `shouldCacheSnapshot`, `hasTransientWarnings`).
   `wire(config, previous)` builds the settings and the `host/` factories,
   keeping the parts whose inputs a save left unchanged. An `internal/update`
@@ -99,7 +103,7 @@ files `npm pack` ships and fails on a missing one.
   adapter's `errorPrefix` and the failure's reason (`gh-unauthenticated`).
   It holds no forge logic.
 - `settings.js` — `FORGE_SETTINGS` (the registered forges' settings modules,
-  GitHub's only for now), `normalizeSettings` (`forges.<id>`, each registered
+  GitHub's and GitCode's), `normalizeSettings` (`forges.<id>`, each registered
   forge's block, plus the shared refresh, cache time and pull request rules),
   `REFRESH_SECONDS` and `TTL_MS`.
 - `forges/github/` — the GitHub adapter: `index.js` (`createGithubAdapter`,
@@ -149,6 +153,24 @@ files `npm pack` ships and fails on a missing one.
   `scanGithub` throws. Searches use the viewer login only; `meLogins` classify ownership, requests and activity on
   the PRs found and do not expand discovery. Cost estimates per query are in
   the comments next to the query texts.
+- `forges/gitcode/` — the GitCode adapter, review requests only (capability
+  `review`): `index.js` (`createGitcodeAdapter`, `createGitcodeAccount`,
+  `gitcodeForge`), `credential.js` (`lookupGitcodeCredential`: `GC_TOKEN`,
+  `GITCODE_TOKEN`, `ATOMGIT_TOKEN` in the plugin's environment, then the
+  login shell (`shellProbe`) or the Windows user and machine environment
+  (`windowsProbe`), then the `gc` login file; `GC_HOST`; a `fingerprint`,
+  never the token), `http.js` (`createFetchTransport`: Bearer header,
+  `User-Agent`, `redirect: 'error'`, request timeout), `api.js`
+  (`createGitcodeClient`, `createRequestLimiter` under half of the documented
+  per-user limits, `gitcodeError` over GitCode's error shapes, `Retry-After`),
+  `scan.js` (`scanGitcode`: `/user`, the two review scopes of `/user/pulls`,
+  the organization filter before the `MAX_PULLS` cap, detail reads
+  `DETAIL_CONCURRENCY` at a time), `facts.js` (`pullFact`, `utcIso`;
+  identity fields only, never an email), `connection.js` (the Settings
+  card's state: `checkGitcodeConnection`, `noteGitcodeRead`), `settings.js`
+  (`gitcodeSettings`), `links.js` (`parseGitcodeUrl`, both web hosts) and
+  `slug.js` (nested owners). It has no launch module yet, so it is not in
+  `FORGE_LAUNCH`.
 - `classify.js` — the forge-neutral classifier, shared by every forge.
   `classify(facts, settings, now)` turns facts into the sorted inbox sections.
   It is pure: no network, no clock (`now` is milliseconds since the epoch), and
@@ -298,7 +320,10 @@ Useful route boundaries: `GET /triage-desk/snapshot`, `POST /triage-desk/launch`
 `POST /triage-desk/prompt`, `POST /triage-desk/agents/find`,
 `GET|POST /triage-desk/config`, `GET /triage-desk/clones`,
 `POST /triage-desk/pick-directory`, `POST /triage-desk/pick-clone`,
-`GET /triage-desk/auth`, `POST /triage-desk/auth/login`. Custom routes are fenced
+`GET /triage-desk/auth`, `POST /triage-desk/auth/login`,
+`GET|POST /triage-desk/connections/gitcode` (the GitCode card: GET answers the
+known state, checking once when there is none; POST looks the token up again
+and checks it). Custom routes are fenced
 with `ctx.connection.requestRejection`.
 
 ## Forge adapters
@@ -331,7 +356,7 @@ TypeScript and no build step.
 - **Forge ID.** `id` names a connection, not a product: it is opaque and never
   parsed, and nothing shared assumes one host per adapter type (GitCode
   already has self-hosted deployments). v1 has one connection per adapter
-  type (`github`).
+  type (`github`, `gitcode`).
 - **Repository identity.** `{ owner, name, slug }`, where `owner` may contain
   `/` (nested namespaces) and `name` never does. Each adapter validates its own
   slugs with `parseSlug` (GitHub's are two segments); shared code keeps a slug
@@ -405,7 +430,9 @@ whose read gives the top-level `user`, `orgs`, `settings`, `error`,
   global timers, so tests fire them by moving a manual clock.
 - **Accounts.** A forge whose `credential()` is null is `skipped` and its
   rows are dropped. Cached rows and failures of another credential are
-  dropped, also after a read joined across the switch.
+  dropped, also after a read joined across the switch. A credential found,
+  switched or removed since a build makes the composed snapshot stale, so
+  the next plain read rebuilds it, reading only the due forges.
 - **Outcomes.** `meta.forges[id]` is `{ label, outcome, user, readAt, ttlMs,
   rateLimit, error }`, with `outcome` one of `skipped`, `complete` (limit
   warnings only), `incomplete` (a non-limit warning or the soft deadline)
@@ -519,7 +546,8 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   error code the forge can produce, and valid and invalid slugs.
 - [ ] **Error-code mapping**: every API and transport failure mapped onto
   `ERROR_CODES`, with the forge's own `reason`.
-- [ ] **Launch module**: `forges/<kind>/launch.js` exporting the forge's
+- [ ] **Launch module** (GitCode: #75; until then its rows' launch buttons
+  are disabled, since `launchForges` does not list it): `forges/<kind>/launch.js` exporting the forge's
   `ForgeLaunch`, added to `FORGE_LAUNCH` in `launcher/forges.js`
   ([Launching](#launching)), with:
   - **URL parsing**: `parseUrl` for row URLs of the forge's web hosts (pull
@@ -537,7 +565,9 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   added to `FORGE_SETTINGS`, the block in the forge's `inputs` (its account
   and source fields in `rowInputs`), and a case in
   `test/forge-settings.test.js` for its validation.
-- [ ] **Connections card entry**: the forge's card in Settings.
+- [ ] **Connections card entry**: the forge's card in Settings, behind its
+  own `publicConfig` capability flag (GitCode: `supportsGitcodeConnection`),
+  with `smoke:render` states.
 - [ ] **Package files and lint globs**: covered by `package.json` `files`
   and the ESLint `files` list; `npm run check:package` passes.
 - [ ] **EN/ZH strings and README rows**: dictionaries, `README.md` and
@@ -602,6 +632,10 @@ whole file.
   section chips and the
   *Snoozed* chip count the visible rows (source filter and search);
 - `PanelIcon` for `sidebar.panellist`;
+- with sources of two or more forges (`severalForges`), `Page` passes
+  `forgeLabels` to the rows, which show a forge mark (`forgeMonogram`, named
+  `row.forge` for screen readers), and the personal source is named with its
+  login (`source.personalOf`);
 - `Page` for the `main` slot, with `Section` and memoized `Row`; `Page` owns the
   minute tick (`now` prop for relative times) and the Settings leave guard
   (`leaveSettings`, Discard / Keep editing, fed by `SettingsView`'s `dirtyRef`).
@@ -615,7 +649,11 @@ whole file.
 - `SettingsView` for the settings form, the launch-scenario editor
   (`renderScenarios`) with a live prompt preview (`scenarioPreviewText`), the
   agent editor with the **Find agents** scan, `config.invalidAgents` loaded as
-  editable rows flagged invalid (with a summary warning), and the GitHub connection card; native picker
+  editable rows flagged invalid (with a summary warning), and the Connections
+  cards: GitHub's and, from a host with `supportsGitcodeConnection`,
+  GitCode's (`renderGitcode` over the store's `gitcode` state and
+  `loadGitcode(check)`; organizations and the personal toggle are the form's
+  `gitcodeOrgs` / `gitcodeIncludePersonal`, sent as `forges.gitcode`); native picker
   completions merge through functional form updates, and manual clone mapping
   syntax is validated before a save request is sent;
 - `launchDsh` in the row/section menus asks `POST /triage-desk/prompt` for the
@@ -657,8 +695,13 @@ shared rules (refresh interval, green checks, bot reviews) stay top-level.
 
 `publicConfig` also advertises client-facing capabilities (`supportsPrompt`,
 `supportsAgentDiscovery`, `supportsRunOn`, `supportsForgeSettings`,
-`supportsForgeRepoKeys`); every new client-to-host route should be gated the same
+`supportsForgeRepoKeys`, `supportsGitcodeConnection`); every new client-to-host route should be gated the same
 way so an older running host never receives a request it cannot answer.
+`supportsGitcodeConnection` gates the Connections heading, the GitCode card,
+its route and the `forges.gitcode` block of a save. `launchForges` lists the
+forges whose rows can launch an agent (`FORGE_LAUNCH`); a row of another
+forge gets a disabled launch button and stays out of section groups, and
+without the list the client keeps its older rule (rows with GitHub URLs).
 `supportsForgeRepoKeys` gates `repoPaths` keys with a forge prefix: an older
 host's key check rejects `:`.
 `supportsForgeSettings` gates the `forges` key of a save: the client sends
@@ -693,6 +736,9 @@ binding persist.
 - `npm run check` — deterministic default gate. Development needs Node 22 (the
   CI version) or later.
 - `npm run smoke:host` — live GitHub/network, opt-in; never wire it into CI.
+  `npm run smoke:host:gitcode` is GitCode's (GET only, needs a token).
+- Smokes that apply the host import `dev/fixtures/no-gitcode-env.mjs` first,
+  so a developer's own GitCode token never makes them reach GitCode.
 - `test/` — the `node:test` suite, run by `npm run test:unit` and inside
   `npm run check`. Only `test/**/*.test.js` files run as tests (the script
   passes that quoted pattern, which Node expands on every platform); modules
@@ -732,7 +778,17 @@ binding persist.
     one `{ request, status, headers, body }` file per request; its
     `README.md` lists them and how they were sanitized.
     `test/gitcode-fixtures.test.js` asserts the API facts the GitCode
-    adapter builds on.
+    adapter builds on. `test/fixtures/fake-gitcode.js` answers the adapter's
+    requests from them (rejecting a wrong token, an unknown scope or route),
+    with recorded repository list rows standing in for `/user/pulls` rows
+    and the viewer put into recorded detail roles.
+  - `test/gitcode-contract.test.js` runs `adapterContract` for GitCode;
+    `test/gitcode-adapter.test.js` covers the review requests (accepted
+    roles, the filter before the cap, detail concurrency, the 429 wait, the
+    request budget, no token or email in any output);
+    `test/gitcode-credential.test.js` the token lookup order and the
+    transport against local HTTP servers (Bearer only, a redirect refused
+    without reaching its target).
   - `test/fixture-privacy.test.js` — fails when any JSON file under
     `test/fixtures/` holds a credential, an email, an avatar URL or a person
     whose login or name is not a placeholder; the rules are in the test.

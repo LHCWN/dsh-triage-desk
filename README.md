@@ -32,6 +32,7 @@ a named SSH host. The inbox reads GitHub through the signed-in local CLI.
 - **Agent tool**: `triage_desk` gives a DSH agent the same snapshot and can open a terminal on request.
 - **Sources and languages**: personal repositories plus up to 10 organizations; the panel follows the DSH language (English or Chinese).
 - **Large organizations**: organizations as big as `llvm` load in a lighter mode instead of failing ([details](docs/REFERENCE.md#large-sources)).
+- **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review** next to GitHub's ([setup](#gitcode-atomgit)).
 
 <img src="docs/screenshots/reviews.png" width="900" alt="Reviews tab showing a PR with new commits since my review and feedback on my own PRs">
 
@@ -43,7 +44,8 @@ Each feature is described in full in the [reference](docs/REFERENCE.md#inbox).
 ## Requirements
 
 - DeepSeek Harness `0.2.2-rc.2` or newer.
-- **GitHub only**: GitLab, Bitbucket, Gitea, and other code hosts are not supported.
+- **GitHub**, plus optional review requests from **GitCode (AtomGit)**. GitLab,
+  Bitbucket, Gitea, and other code hosts are not supported.
 - The GitHub CLI installed and signed in (`gh auth login`). Private repositories
   need the `repo` scope that `gh auth login` normally grants. Settings shows the
   connection and has a **Sign in to GitHub** button.
@@ -239,6 +241,37 @@ Settings ([flags per agent](docs/REFERENCE.md#agents)).
 
 Details: [terminal launcher reference](docs/REFERENCE.md#terminal-launcher).
 
+## GitCode (AtomGit)
+
+gitcode.com and atomgit.com are one platform. Connecting it adds its review
+requests to **Awaiting my review**; GitHub keeps working as before, and a
+GitHub-only setup shows nothing new apart from a collapsed GitCode line in
+Settings.
+
+1. Create a personal access token on GitCode (AtomGit) with read access to
+   your user, organizations and pull requests ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).
+2. Make it available where DSH starts, in one of these ways:
+   - export `GITCODE_TOKEN` (or `GC_TOKEN`, or `ATOMGIT_TOKEN`) in your shell
+     profile, such as `~/.zshrc`; DSH finds it even when started from the dock
+     or start menu;
+   - on Windows, `setx GITCODE_TOKEN "<token>"`;
+   - or sign in with the [`gc` CLI](https://gitcode.com/atomgit-cli/cli): `gc auth login`.
+3. Open Settings → **Connections** → **GitCode (AtomGit)** and press **Check
+   again**. No restart is needed.
+
+The variables are checked in the order `GC_TOKEN`, `GITCODE_TOKEN`,
+`ATOMGIT_TOKEN`, as the `gc` CLI does, so the inbox and `gc` use the same
+account; the card shows which one was used. The token stays on your
+computer: DSH never saves it, and it is sent only to the GitCode API.
+
+Once connected, the card shows the account, where the token came from, an
+organization filter (none checked means every organization) and the personal
+repositories toggle. It tells a missing token, a rejected or expired token, a
+missing permission, a rate limit and an unreachable GitCode apart. With
+sources of both forges, source chips read "GitCode · cann", rows show a small
+forge mark, and agents can't yet be launched from GitCode rows. Details and
+limits: [reference](docs/REFERENCE.md#gitcode-atomgit).
+
 ## Settings
 
 The gear in the panel header opens Settings. A save usually applies to the
@@ -254,7 +287,7 @@ for the old sources. The most used fields:
 |---|---|---|
 | `orgs` | `[]` | Organizations to scan (at most 10); empty auto-detects them |
 | `includePersonal` | `true` | Include your personal repositories |
-| `forges` | `{}` | Settings of other forges, one block per forge (`forges.<id>`); GitHub's fields stay top-level. No other forge is supported yet |
+| `forges` | `{}` | Settings of other forges, one block per forge (`forges.<id>`); GitHub's fields stay top-level. `forges.gitcode`: `orgs` (GitCode organizations to include; empty: all) and `includePersonal` (default `true`). Never a token |
 | `refreshSeconds` | `1200` | Auto-refresh interval, 15–3600 s |
 | `requireGreenChecks` | `true` | Turn off to allow otherwise eligible PRs with pending or failing checks in *Ready to merge*. PRs GitHub marks `BLOCKED` are excluded with either setting. |
 | `defaultAgent` | `dsh` | Default for **This computer**. Choose `dsh` for a new DSH chat or a local agent ID. Each SSH host has its own preference. |
@@ -273,8 +306,9 @@ npm install     # dev dependencies and the pre-commit hook
 npm run check   # lint, docs links, the node:test suite, and all offline smokes
 ```
 
-`npm run smoke:host` is a live check against GitHub that spends quota, so it is
-not part of `npm run check`. Smokes, layout, and releasing:
+`npm run smoke:host` is a live check against GitHub that spends quota, and
+`npm run smoke:host:gitcode` one against GitCode (GET only, needs a token), so
+neither is part of `npm run check`. Smokes, layout, and releasing:
 [reference](docs/REFERENCE.md#development); module map:
 [architecture](docs/ARCHITECTURE.md).
 
