@@ -66,7 +66,7 @@ export default [
     rules: RULES,
   },
   {
-    files: ['index.js', 'github.js', 'launcher.js', 'launcher/**/*.js', 'host/**/*.js', 'dev/**/*.mjs', 'test/**/*.js'],
+    files: ['index.js', 'github.js', 'classify.js', 'launcher.js', 'launcher/**/*.js', 'host/**/*.js', 'dev/**/*.mjs', 'test/**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
