@@ -1342,7 +1342,7 @@ await check('a refresh that loses every source keeps the previous snapshot as st
   assert.equal(third.status, 'ok', 'the good snapshot is still cached')
 })
 
-await check('a GitHub settings save whose first build fails serves the previous snapshot as stale', async () => {
+await check('a GitHub sources save whose first build fails never serves the rows read for the old sources', async () => {
   let failing = false
   const prs = [pull({ number: 8, headOid: 'i8', headAt: '2026-01-01T09:00:00Z', requested: true })]
   const fake = fakeCtx({ search: () => (failing ? rateLimited() : ok(searchData({ prs }))) })
@@ -1355,21 +1355,29 @@ await check('a GitHub settings save whose first build fails serves the previous 
   const rules = await captured.tool.execute({})
   assert.equal(rules.status, 'ok', 'a rules-only save does not read GitHub')
   assert.equal(rules.counts.review, 1)
-  // A GitHub settings save rewires the GitHub part live (a new snapshot store); no restart.
-  captured.update({ cwd: process.cwd(), includeBotReviews: true, meLogins: ['me-alt'] }, () => assert.fail('the save must not restart'))
+  // A refresh interval save changes the cache time, not the sources: a new
+  // snapshot store whose failed first build falls back to the same rows.
+  captured.update({ cwd: process.cwd(), includeBotReviews: true, refreshSeconds: 1800 }, () => assert.fail('the save must not restart'))
+  const interval = await captured.tool.execute({})
+  assert.equal(interval.status, 'stale', 'the same sources: the previous rows, marked stale')
+  assert.match(interval.text, /PR 8/)
+  // A sources save rewires the GitHub part live (a new snapshot store); no restart.
+  captured.update({ cwd: process.cwd(), includeBotReviews: true, refreshSeconds: 1800, orgs: ['acme'] }, () => assert.fail('the save must not restart'))
   const saved = await captured.tool.execute({})
-  assert.equal(saved.status, 'stale', 'the new store falls back to the replaced store\'s snapshot')
-  assert.equal(saved.counts.review, 1)
-  assert.match(saved.text, /PR 8/)
+  assert.equal(saved.status, 'error', 'the rows were read for other sources')
+  assert.equal(saved.counts.total, 0)
+  assert.doesNotMatch(saved.text, /PR 8/)
   const served = await (await captured.routes.get('/triage-desk/snapshot').resource({
     headers: new Headers(),
     url: 'http://127.0.0.1/triage-desk/snapshot',
   })).json()
-  assert.equal(served.status, 'stale')
-  assert.equal(served.settings.includeBotReviews, true, 'the stale fallback reports the saved settings')
+  assert.equal(served.status, 'error')
+  assert.deepEqual(served.sections.flatMap((section) => section.items), [], 'the panel gets no rows of the old sources either')
+  assert.deepEqual(served.settings.orgs, ['acme'], 'the error reports the saved settings')
   failing = false
   const rebuilt = await captured.tool.execute({})
-  assert.equal(rebuilt.status, 'ok', 'the first successful build replaces the fallback')
+  assert.equal(rebuilt.status, 'ok', 'the first successful build for the new settings is served')
+  assert.match(rebuilt.text, /PR 8/)
 })
 
 await check('the snapshot store keeps lighter pull levels across refreshes until a GitHub settings save', async () => {

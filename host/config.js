@@ -39,13 +39,17 @@ import {
   validateDefaultScenario,
   validateScenario,
 } from '../launcher.js'
-import { MAX_ORGS } from '../forges/github/settings.js'
-import { REFRESH_SECONDS } from '../settings.js'
+import { githubSettings, githubSettingsSummary } from '../forges/github/settings.js'
+import { FORGE_SETTINGS, isBlock, REFRESH_SECONDS, savedBlock } from '../settings.js'
 import { BadRequest } from './errors.js'
 
+/**
+ * The top-level keys a save may send. GitHub's fields come first: a client
+ * that predates `forges` sends them top-level.
+ */
 export const EDITABLE_FIELDS = [
-  'orgs',
-  'includePersonal',
+  ...githubSettings.fields,
+  'forges',
   'refreshSeconds',
   'requireGreenChecks',
   'includeBotReviews',
@@ -100,12 +104,11 @@ function shownAgents(launcher, detected) {
  * found on this machine: `terminals` (detectTerminals) and `promptPaste`
  * (whether the paste wrapper can run, and why not).
  */
-export function publicConfig(settings, runtime, launcher, detected, environment = {}) {
+export function publicConfig(settings, runtime, launcher, detected, environment = {}, forgeSettings = FORGE_SETTINGS) {
   const platform = environment.platform || process.platform
   return {
-    orgs: settings.orgs,
-    includePersonal: settings.includePersonal,
-    sourcesAuto: settings.orgs.length === 0,
+    // GitHub's settings also stay top-level for a client that predates `forges`.
+    ...githubSettingsSummary(settings.forges.github),
     sources: runtime.sources,
     refreshSeconds: settings.refreshSeconds,
     requireGreenChecks: settings.requireGreenChecks,
@@ -118,6 +121,10 @@ export function publicConfig(settings, runtime, launcher, detected, environment 
     sshServers: launcher.sshServers,
     sshAgents: SSH_AGENTS,
     sshHosts: environment.sshHosts || [],
+    // Each forge's settings as the client edits them; a client sends `forges`
+    // in a save only to a host that advertises `supportsForgeSettings`.
+    forges: Object.fromEntries(forgeSettings.map((module) => [module.id, module.summary(settings.forges[module.id])])),
+    supportsForgeSettings: true,
     supportsEditablePrompt: true,
     supportsRunOn: true,
     supportsTerminalTarget: true,
@@ -250,7 +257,39 @@ function sanitizeRepoPaths(input) {
   return paths
 }
 
-export function sanitizePatch(input, currentLauncher) {
+/** `block` validated by `module`; `prefix` names the block in error messages. */
+function validated(module, block, prefix) {
+  const result = module.validate(block)
+  if (!result.ok) throw new BadRequest(prefix === '' ? result.error : `${prefix}: ${result.error}`)
+  return result.value
+}
+
+/**
+ * The `forges` of a save: `{ <id>: block }`, each block for a registered
+ * forge, with only the keys its module lets a save set (so a credential is
+ * never saved by mistake), validated by that module.
+ */
+function sanitizeForges(input, forgeSettings) {
+  if (!isBlock(input)) throw new BadRequest('forges must be an object of forge settings blocks')
+  const forges = {}
+  for (const [id, block] of Object.entries(input)) {
+    const module = forgeSettings.find((entry) => entry.id === id)
+    if (module === undefined) throw new BadRequest(`unknown forge "${id}"`)
+    if (!isBlock(block)) throw new BadRequest(`forges.${id} must be an object`)
+    for (const key of Object.keys(block)) {
+      if (!module.fields.includes(key)) throw new BadRequest(`unknown setting "forges.${id}.${key}"`)
+    }
+    forges[id] = validated(module, block, `forges.${id}`)
+  }
+  return forges
+}
+
+/**
+ * A POST /triage-desk/config body as a profile patch. `forgeSettings` are
+ * the registered forges' settings modules; the patch's `forges` is applied
+ * by `mergeSavedConfig`.
+ */
+export function sanitizePatch(input, currentLauncher, forgeSettings = FORGE_SETTINGS) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     throw new BadRequest('config patch must be a JSON object')
   }
@@ -258,22 +297,16 @@ export function sanitizePatch(input, currentLauncher) {
   for (const key of Object.keys(input)) {
     if (!EDITABLE_FIELDS.includes(key)) throw new BadRequest(`unknown setting "${key}"`)
   }
-  if (input.orgs !== undefined) {
-    if (!Array.isArray(input.orgs)) throw new BadRequest('orgs must be an array of organization logins')
-    const logins = []
-    for (const entry of input.orgs) {
-      if (typeof entry !== 'string') throw new BadRequest('orgs must be an array of organization logins')
-      const login = entry.trim()
-      if (login === '') continue
-      if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(login)) {
-        throw new BadRequest(`invalid organization login "${login}"`)
-      }
-      if (!logins.includes(login)) logins.push(login)
+  // GitHub's fields from a client that predates `forges`, validated as GitHub's block.
+  const legacy = githubSettings.fields.filter((key) => input[key] !== undefined)
+  if (legacy.length > 0) {
+    if (isBlock(input.forges) && input.forges.github !== undefined) {
+      throw new BadRequest("send GitHub's settings either top-level or under forges.github")
     }
-    if (logins.length > MAX_ORGS) throw new BadRequest(`at most ${MAX_ORGS} organizations are supported`)
-    patch.orgs = logins
+    Object.assign(patch, validated(githubSettings, Object.fromEntries(legacy.map((key) => [key, input[key]])), ''))
   }
-  for (const key of ['includePersonal', 'requireGreenChecks', 'includeBotReviews']) {
+  if (input.forges !== undefined) patch.forges = sanitizeForges(input.forges, forgeSettings)
+  for (const key of ['requireGreenChecks', 'includeBotReviews']) {
     if (input[key] === undefined) continue
     if (typeof input[key] !== 'boolean') throw new BadRequest(`${key} must be a boolean`)
     patch[key] = input[key]
@@ -341,4 +374,32 @@ export function sanitizePatch(input, currentLauncher) {
     }
   }
   return patch
+}
+
+/**
+ * The saved config after a save of `patch` (from `sanitizePatch`); `saved`
+ * is not changed. A sent forge block replaces the fields a save may set for
+ * that forge (one the block leaves out reads as its default), keeps the ones
+ * only the profile sets, and leaves every other forge's block as saved.
+ * GitHub's block is written to the top-level fields; other blocks to
+ * `forges.<id>`. The other keys of `patch` replace their saved values.
+ */
+export function mergeSavedConfig(saved, patch, forgeSettings = FORGE_SETTINGS) {
+  const current = isBlock(saved) ? saved : {}
+  const { forges, ...fields } = patch
+  const next = { ...current, ...fields }
+  if (forges === undefined) return next
+  const blocks = isBlock(current.forges) ? { ...current.forges } : {}
+  for (const [id, block] of Object.entries(forges)) {
+    const module = forgeSettings.find((entry) => entry.id === id)
+    if (module.topLevel) {
+      for (const key of module.fields) delete next[key]
+      Object.assign(next, block)
+      continue
+    }
+    const old = savedBlock(current, module)
+    blocks[id] = { ...Object.fromEntries(Object.entries(old).filter(([key]) => !module.fields.includes(key))), ...block }
+  }
+  if (Object.keys(blocks).length > 0 || current.forges !== undefined) next.forges = blocks
+  return next
 }

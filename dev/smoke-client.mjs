@@ -360,6 +360,28 @@ for (const outcome of ['success', 'failure']) {
   harness.dispose()
 }
 
+{
+  // A save of GitHub's forges block confirms that block, and GitHub's
+  // top-level fields with it, before the config is read back; other blocks stay.
+  const harness = lifecycleHarness()
+  harness.store.set({ config: {
+    orgs: ['old-org'], includePersonal: true, refreshSeconds: 1200,
+    forges: { github: { orgs: ['old-org'], includePersonal: true, sourcesAuto: false }, other: { orgs: ['team'] } },
+  }, configStatus: 'ready' })
+  await harness.store.saveConfig({ forges: { github: { orgs: ['new-org'], includePersonal: false } }, refreshSeconds: 60 })
+  const confirmed = harness.store.get().config
+  assert.deepEqual([confirmed.orgs, confirmed.includePersonal, confirmed.sourcesAuto, confirmed.refreshSeconds], [['new-org'], false, false, 60])
+  // Objects the client made come from its own realm: compare their JSON.
+  assert.deepEqual(JSON.parse(JSON.stringify(confirmed.forges)), {
+    github: { orgs: ['new-org'], includePersonal: false, sourcesAuto: false },
+    other: { orgs: ['team'] },
+  })
+  harness.rejectConfig(new Error('host still restarting'))
+  await flush()
+  assert.equal(harness.store.get().config, confirmed, 'a failed read-back keeps the confirmed forges block')
+  harness.dispose()
+}
+
 for (const host of ['current', 'older']) {
   // A rejected save keeps the host's error detail for the settings form: the
   // current host names the invalid agent, an older one only sends a message.

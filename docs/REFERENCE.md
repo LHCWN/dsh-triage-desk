@@ -596,6 +596,7 @@ Fields:
 | `timeoutMs` | `30000` | Timeout of one `gh` invocation |
 | `meLogins` | `[]` | Extra self logins: decide ownership, direct review requests, your activity, and recent branch authors on the items the signed-in account's searches find. PRs that involve only an alias are not found; aliases add no sources or team memberships |
 | `teams` | `[]` | Reviewer teams, if `gh` cannot read team membership |
+| `forges` | `{}` | Settings of forges other than GitHub, one block per forge ID (`forges.<id>`). GitHub's fields above stay top-level. No other forge is supported yet, so a save rejects any block but `github`. A save replaces only the forge block it sends: a field the block leaves out returns to its default (unlike GitHub's top-level fields, which a save sets one by one), and other forges' blocks stay. Keys a forge does not define, such as a token, are rejected; tokens are never saved here |
 
 There is intentionally no `export const Config`: the row config is validated by
 the settings endpoint and read with defaults in code, so the bundle needs no
@@ -667,7 +668,9 @@ This section was checked against DSH 0.2.2-rc.5; the plugin supports
   answered (with the settings it started under). A save that leaves the GitHub
   settings (sources, refresh interval, green checks, bot reviews) unchanged
   keeps the cached snapshot; otherwise the next read builds a new one, and if
-  that first build fails the previous snapshot is served marked stale. A config
+  that first build fails the previous snapshot is served marked stale, unless
+  the save changed the sources (`orgs`, `includePersonal`, `meLogins`,
+  `teams`): rows read for the old sources are never served. A config
   that cannot be applied live falls back to a plugin restart. The host answers
   only after the profile write and the loader applied the config, and only then
   does the panel show **Saved** and read the snapshot: a read already running
@@ -864,7 +867,7 @@ Checks:
   `PullSearch`, `IssueSearch`, `PullSearchPage`, `BranchScan`) and rejects
   queries with unused or undeclared variables: section classification, search
   pagination and truncation, branch CI, quota stops, partial and failed sources,
-  the previous snapshot kept as stale (also across a GitHub settings save), and
+  the previous snapshot kept as stale (also across a refresh interval save, not across a sources save), and
   a cancelled tool call not cancelling the build.
 - `npm run smoke:paste`: end-to-end check of the paste wrapper against a fake
   agent (the Python pty wrapper on macOS and Linux, the ConPTY host on Windows):

@@ -182,3 +182,37 @@ export function createFakeForge({ id = 'fake', label = 'Fake', ...initial } = {}
   }
   return forge
 }
+
+// Owners may have several segments, and `_`/`.` are allowed (GitHub's
+// organization pattern rejects both).
+const FAKE_OWNER = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/
+
+/**
+ * The fake forge's settings module (the `ForgeSettings` shape in
+ * `forges/contract.js`): saved under `forges.fake`, with `orgs` (nested
+ * owners allowed) and `includePersonal`.
+ */
+export const fakeForgeSettings = {
+  id: 'fake',
+  fields: ['orgs', 'includePersonal'],
+  normalize: (block) => ({
+    orgs: Array.isArray(block.orgs) ? block.orgs.filter((entry) => typeof entry === 'string' && entry.length > 0) : [],
+    includePersonal: block.includePersonal !== false,
+  }),
+  validate(block) {
+    const value = {}
+    if (block.orgs !== undefined) {
+      if (!Array.isArray(block.orgs)) return { ok: false, error: 'orgs must be an array of owners' }
+      for (const entry of block.orgs) {
+        if (typeof entry !== 'string' || !FAKE_OWNER.test(entry.trim())) return { ok: false, error: `invalid owner "${entry}"` }
+      }
+      value.orgs = block.orgs.map((entry) => entry.trim())
+    }
+    if (block.includePersonal !== undefined) {
+      if (typeof block.includePersonal !== 'boolean') return { ok: false, error: 'includePersonal must be a boolean' }
+      value.includePersonal = block.includePersonal
+    }
+    return { ok: true, value }
+  },
+  summary: (settings) => ({ orgs: settings.orgs, includePersonal: settings.includePersonal }),
+}

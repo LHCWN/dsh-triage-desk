@@ -1636,6 +1636,24 @@ window.__ModuleLoader__.load({
       return Array.isArray(value) ? value : []
     }
 
+    /**
+     * The confirmed config after the host saved `patch`, until the config is
+     * read back: a sent forge block replaces that forge's block, the other
+     * blocks stay. GitHub's block also sets the top-level fields and
+     * `sourcesAuto`, as the host reports them.
+     */
+    function savedConfig(config, patch) {
+      const next = Object.assign({}, config, patch)
+      if (patch.forges === undefined) return next
+      next.forges = Object.assign({}, config && config.forges, patch.forges)
+      const github = patch.forges.github
+      if (github !== undefined) {
+        next.forges.github = Object.assign({}, github, { sourcesAuto: Array.isArray(github.orgs) && github.orgs.length === 0 })
+        Object.assign(next, next.forges.github)
+      }
+      return next
+    }
+
     /* ------------------------------------------------ snooze and attention */
 
     /** Sections whose items need the user's action; `issues` is triage only. */
@@ -2656,7 +2674,7 @@ window.__ModuleLoader__.load({
             configRevision += 1
             set({
               configStatus: 'saved',
-              config: Object.assign({}, state.config, patch),
+              config: savedConfig(state.config, patch),
               ...(Number.isFinite(seconds) && seconds >= 15 ? { pollSeconds: seconds } : {}),
             })
             // 200 arrives after the host wrote and applied the config: read the
@@ -4357,11 +4375,20 @@ window.__ModuleLoader__.load({
       return typeof agent._rejectedCommand === 'string' && String(agent.command || '').trim() === agent._rejectedCommand
     }
 
+    /**
+     * GitHub's settings as the host reports them: its `forges.github` block,
+     * else the top-level fields of a host that predates `forges`.
+     */
+    function githubConfig(config) {
+      return config.forges && config.forges.github ? config.forges.github : config
+    }
+
     /** Derives the editable settings form from the public config. */
     function initialSettingsForm(config) {
+      const github = githubConfig(config)
       const form = {
-        orgs: Array.isArray(config.orgs) ? config.orgs.join(', ') : typeof config.org === 'string' ? config.org : '',
-        includePersonal: config.includePersonal !== false,
+        orgs: Array.isArray(github.orgs) ? github.orgs.join(', ') : typeof config.org === 'string' ? config.org : '',
+        includePersonal: github.includePersonal !== false,
         refreshSeconds: String(config.refreshSeconds || 1200),
         requireGreenChecks: config.requireGreenChecks !== false,
         includeBotReviews: config.includeBotReviews === true,
@@ -4878,13 +4905,17 @@ window.__ModuleLoader__.load({
             repoPaths[repo] = path
           }
         }
+        const github = {
+          orgs: form.orgs
+            .split(',')
+            .map((entry) => entry.trim())
+            .filter((entry) => entry.length > 0),
+          includePersonal: form.includePersonal === true,
+        }
         store
           .saveConfig({
-            orgs: form.orgs
-              .split(',')
-              .map((entry) => entry.trim())
-              .filter((entry) => entry.length > 0),
-            includePersonal: form.includePersonal === true,
+            // An older host answers an unknown `forges` key with 400.
+            ...(config.supportsForgeSettings === true ? { forges: { github } } : github),
             refreshSeconds: Number(form.refreshSeconds),
             requireGreenChecks: form.requireGreenChecks === true,
             includeBotReviews: form.includeBotReviews === true,

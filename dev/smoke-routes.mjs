@@ -1059,7 +1059,7 @@ function startFiber(initialConfig, hookConfig = (config) => config) {
     const res = await callHandler('/triage-desk/config', method, body, routes)
     return { status: res.statusCode, body: JSON.parse(res.body) }
   }
-  return { call, tools, stats }
+  return { call, tools, stats, saved: () => config }
 }
 
 await recordAsync('a saved invalid agent is reported, then repaired by saving the fixed command', async () => {
@@ -1138,6 +1138,42 @@ await recordAsync('a launcher-only or rules-only save keeps GitHub\'s cached rea
   await report()
   assert.ok(host.stats.githubCalls > built, 'a GitHub settings change reads GitHub again')
   assert.equal(host.stats.restarts, 0)
+})
+
+await recordAsync('a forges save replaces only the sent block; unknown keys and forges are rejected before saving', async () => {
+  const host = startFiber({ agents: [claude, codex], defaultAgent: 'claude', orgs: ['acme'], ghCommand: '/opt/gh', forges: { retired: { orgs: ['kept'] } } })
+  const before = await host.call('GET')
+  assert.equal(before.body.config.supportsForgeSettings, true)
+  assert.deepEqual(before.body.config.forges, { github: { orgs: ['acme'], includePersonal: true, sourcesAuto: false } })
+
+  const saved = await host.call('POST', { forges: { github: { orgs: ['globex'], includePersonal: false } }, refreshSeconds: 900 })
+  assert.equal(saved.status, 200, JSON.stringify(saved.body))
+  assert.deepEqual(saved.body.saved.forges, { github: { orgs: ['globex'], includePersonal: false } })
+  const stored = host.saved()
+  assert.deepEqual([stored.orgs, stored.includePersonal, stored.ghCommand], [['globex'], false, '/opt/gh'], 'GitHub\'s block is saved top-level')
+  assert.deepEqual(stored.forges, { retired: { orgs: ['kept'] } }, 'another forge\'s saved block is unchanged')
+  const after = (await host.call('GET')).body.config
+  assert.deepEqual(after.forges.github, { orgs: ['globex'], includePersonal: false, sourcesAuto: false })
+  assert.deepEqual([after.orgs, after.includePersonal, after.refreshSeconds], [['globex'], false, 900])
+
+  const legacy = await host.call('POST', { includePersonal: true })
+  assert.equal(legacy.status, 200, JSON.stringify(legacy.body))
+  assert.deepEqual([host.saved().orgs, host.saved().includePersonal], [['globex'], true], 'an older client\'s top-level save still merges')
+
+  const saves = host.stats.saves
+  for (const [body, message] of [
+    [{ forges: { github: { orgs: [], token: 'secret' } } }, /^unknown setting "forges\.github\.token"$/],
+    [{ forges: { gitcode: { orgs: ['group/sub'] } } }, /^unknown forge "gitcode"$/],
+    [{ forges: { github: { orgs: ['my_group'] } } }, /^forges\.github: invalid organization login "my_group"$/],
+    [{ orgs: ['acme'], forges: { github: { orgs: ['acme'] } } }, /either top-level or under forges\.github/],
+  ]) {
+    const rejected = await host.call('POST', body)
+    assert.equal(rejected.status, 400, JSON.stringify(body))
+    assert.equal(rejected.body.error.code, 'invalid-config')
+    assert.match(rejected.body.error.message, message)
+  }
+  assert.equal(host.stats.saves, saves, 'a rejected save writes nothing')
+  assert.equal(JSON.stringify(host.saved()).includes('secret'), false)
 })
 
 await recordAsync('a settings save that cannot be applied live falls back to a restart', async () => {

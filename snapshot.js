@@ -35,8 +35,9 @@ export function readOutcome(result) {
  * @property {import('./forges/contract.js').ForgeResult | null} result  the rows to show: this
  *   read, or for a failed forge its last good read for the same account and settings
  * @property {import('./forges/contract.js').ForgeResult | null} [handover]  a failed forge's
- *   last good read from before a save changed its settings: shown only when every
- *   connected forge failed, and only without a `result`
+ *   last good read from before a save changed its settings but not its account or
+ *   sources (its row inputs): shown only when every connected forge failed, and only
+ *   without a `result`
  * @property {number | null} at  when `result` (else `handover`) was read, in milliseconds
  * @property {{ code: string, message: string, retryAt?: string | null } | null} error
  *   why the read failed; `code` is the `ForgeError` reason, or `internal`

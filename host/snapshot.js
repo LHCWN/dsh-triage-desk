@@ -55,11 +55,20 @@ async function readWithDeadline(adapter, clock, { softMs, graceMs }) {
   return { result: { ...settled.result, warnings: [...settled.result.warnings, warning] }, outcome: 'incomplete' }
 }
 
+/** The saved values a forge's rows depend on: its `rowInputs`, else all its `inputs`. */
+const rowInputsOf = (spec) => (spec.rowInputs === undefined ? spec.inputs : spec.rowInputs)
+
+/** Whether the replaced store's entry `kept` read rows for other row inputs than `spec`'s. */
+const rowsChanged = (kept, spec) => kept !== undefined && !isDeepStrictEqual(kept.rowInputs, rowInputsOf(spec))
+
 /**
  * Each forge's state for a new store: the replaced store's entry when the
- * forge's inputs are unchanged, else a new one with a new adapter that keeps
- * the last good read as `handover`. Outside the store so that its closures
- * never hold the replaced store.
+ * forge's inputs are unchanged, else a new one with a new adapter. The new
+ * one keeps the last good read as `handover` only while the row inputs are
+ * unchanged, so rows read for other sources or another account are never
+ * shown, and keeps a rate limit (a failure with a retry time), which is the
+ * account's. Outside the store so that its closures never hold the replaced
+ * store.
  */
 function carryEntries(forges, previous) {
   return forges.map((spec) => {
@@ -67,16 +76,17 @@ function carryEntries(forges, previous) {
     if (kept !== undefined && isDeepStrictEqual(kept.inputs, spec.inputs)) return kept
     // `good`: the last read that returned ({ result, outcome, at, credential, retry });
     // `failure`: the last read's error while it keeps failing; `handover`: the
-    // last good read before a save changed the inputs; `reading`: the read in
-    // flight ({ credential, promise }); `lingering`: a read the hard cutoff
-    // stopped waiting for, still running.
+    // last good read before a save changed the inputs but not the row inputs;
+    // `reading`: the read in flight ({ credential, promise }); `lingering`: a
+    // read the hard cutoff stopped waiting for, still running.
     return {
       id: spec.id,
       inputs: spec.inputs,
+      rowInputs: rowInputsOf(spec),
       adapter: spec.create(),
       good: null,
-      failure: null,
-      handover: kept === undefined ? null : kept.good || kept.handover,
+      failure: kept !== undefined && kept.failure !== null && kept.failure.retryAt !== null ? kept.failure : null,
+      handover: kept === undefined || rowsChanged(kept, spec) ? null : kept.good || kept.handover,
       reading: null,
       lingering: null,
     }
@@ -84,23 +94,28 @@ function carryEntries(forges, previous) {
 }
 
 /**
- * The snapshot store over `forges`, `[{ id, inputs, create }]` in order (the
- * first is the primary forge, GitHub): `create()` makes the forge's adapter,
- * and `inputs` are the saved values its read depends on.
+ * The snapshot store over `forges`, `[{ id, inputs, rowInputs, create }]` in
+ * order (the first is the primary forge, GitHub): `create()` makes the
+ * forge's adapter, `inputs` are the saved values its read depends on, and
+ * `rowInputs` (by default all of `inputs`) the part that decides which rows
+ * it returns: the account and the sources, not the cache time or how the
+ * forge is reached.
  *
  * `previous` is the store a settings save replaced. A forge whose `inputs`
  * equal its entry there keeps that entry: its adapter, its cached read and its
  * failure, so the save reads it no sooner than its cache time says. A forge
  * whose inputs changed gets a new adapter; its last good read is kept only
- * for a full outage. Until this store caches its first build, the replaced
- * store's snapshot is what row lookups read.
+ * for a full outage, and only when its row inputs are unchanged. Until this
+ * store caches its first build, the replaced store's snapshot is what row
+ * lookups read, unless a forge's row inputs changed.
  *
  * `clock` gives the time and the deadline signals (`timeout`); `deadline` is
  * `READ_DEADLINE` unless a test passes another.
  */
 export function createSnapshotStore({ forges, settings, log: safeLog, previous, clock = systemClock, deadline = READ_DEADLINE }) {
   let lastSnapshot = null
-  let inherited = previous === undefined ? null : previous.fallbackSnapshot()
+  const rowsKept = previous !== undefined && !forges.some((spec) => rowsChanged(previous.forgeEntry(spec.id), spec))
+  let inherited = rowsKept ? previous.fallbackSnapshot() : null
   const entries = carryEntries(forges, previous)
 
   /**

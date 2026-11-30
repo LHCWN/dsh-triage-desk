@@ -721,7 +721,16 @@ function settingsHarness({
     reply(status, payload) {
       const request = pending.shift()
       // A 200 means the (fake) host persisted and normalized the patch.
-      if (status === 200) Object.assign(config, request.body, request.body.agents ? { invalidAgents: [] } : {})
+      if (status === 200) {
+        const { forges, ...fields } = request.body
+        Object.assign(config, fields, request.body.agents ? { invalidAgents: [] } : {})
+        // Like the host: a sent forge block replaces that forge's block, and
+        // GitHub's also sets the top-level fields.
+        if (forges !== undefined) {
+          config.forges = { ...config.forges, ...forges }
+          Object.assign(config, forges.github)
+        }
+      }
       request.resolve(response(status, payload))
     },
     dispose() {
@@ -751,6 +760,7 @@ async function editSettings(harness) {
   harness.click(save)
   assert.equal(harness.pending.length, 1, 'clicking Save sends one real store request')
   assert.deepEqual(harness.pending[0].body.orgs, ['edited-org'])
+  assert.ok(!('forges' in harness.pending[0].body), 'a host without supportsForgeSettings never receives forges')
   assert.ok(!('agents' in harness.pending[0].body), 'the agent list is not saved unless edited')
   assert.ok(harness.text().includes('settings.saving'), 'pending persistence shows Saving')
   assert.ok(!harness.text().includes('settings.saved'), 'pending persistence must never show Saved')
@@ -770,6 +780,35 @@ async function editSettings(harness) {
   assert.equal(harness.store.get().pollSeconds, 60, 'confirmed refresh setting updates polling immediately')
   assert.ok([...harness.timers.values()].some((timer) => timer.delay === 60_000), 'confirmed refresh setting schedules its new timer')
   assert.ok(![...harness.timers.values()].some((timer) => timer.delay === 1_200_000), 'confirmed refresh setting cancels its old timer')
+  harness.dispose()
+}
+
+{
+  // A host that advertises supportsForgeSettings gets GitHub's block under
+  // forges.github instead of the top-level fields; the form reads that block.
+  const harness = settingsHarness({ configExtra: {
+    orgs: ['old-top-level'],
+    includePersonal: true,
+    supportsForgeSettings: true,
+    forges: { github: { orgs: ['acme'], includePersonal: false, sourcesAuto: false } },
+  } })
+  await harness.flush()
+  harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'page.settings'))
+  await harness.flush()
+  const organization = harness.nodes().find((node) => node.props?.placeholder === 'settings.orgsPlaceholder')
+  assert.equal(organization.props.value, 'acme', 'the form reads forges.github')
+  harness.change(organization, 'edited-org, my-org')
+  harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.children.includes('settings.save')))
+  assert.equal(harness.pending.length, 1)
+  const body = harness.pending[0].body
+  assert.deepEqual(body.forges, { github: { orgs: ['edited-org', 'my-org'], includePersonal: false } })
+  assert.ok(!('orgs' in body) && !('includePersonal' in body), 'GitHub\'s fields are not also sent top-level')
+  assert.equal(body.refreshSeconds, 1200, 'the shared rules stay top-level')
+  harness.reply(200, { ok: true })
+  await harness.flush()
+  assert.ok(harness.text().includes('settings.saved'))
+  const config = harness.store.get().config
+  assert.deepEqual(config.forges.github.orgs, ['edited-org', 'my-org'], 'the confirmed config has the saved block')
   harness.dispose()
 }
 
