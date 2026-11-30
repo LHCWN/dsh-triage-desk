@@ -1,0 +1,188 @@
+{
+  "request": "GET /api/v5/repos/openHiTLS/openhitls/pulls/1881",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "id": 9189894,
+    "html_url": "https://gitcode.com/openHiTLS/openhitls/merge_requests/1881",
+    "number": 1881,
+    "state": "open",
+    "title": "<redacted>",
+    "url": "https://api.gitcode.com/api/v5/repos/openHiTLS/openhitls/pulls/1881",
+    "issue_url": "https://api.gitcode.com/api/v5/repos/openHiTLS/openhitls/pulls/1881/issues",
+    "body": "<redacted>",
+    "assignees_number": 3,
+    "assignees": [
+      {
+        "id": "00000000000000000000000f",
+        "login": "user-i",
+        "name": "user-i",
+        "html_url": "https://gitcode.com/user-i",
+        "assignee": true,
+        "code_owner": false,
+        "accept": false
+      },
+      {
+        "id": "00000000000000000000000c",
+        "login": "user-g",
+        "name": "user-g",
+        "html_url": "https://gitcode.com/user-g",
+        "assignee": true,
+        "code_owner": false,
+        "accept": false
+      },
+      {
+        "id": "000000000000000000000010",
+        "login": "user-j",
+        "name": "user-j",
+        "html_url": "https://gitcode.com/user-j",
+        "assignee": true,
+        "code_owner": false,
+        "accept": false
+      }
+    ],
+    "testers": [],
+    "approval_reviewers": [],
+    "labels": [
+      {
+        "id": 13234816,
+        "color": "#0075ca",
+        "name": "area:bsl",
+        "repository_id": 4195561,
+        "created_at": "2026-04-14T21:15:13+08:00",
+        "updated_at": "2026-09-14T17:56:07+08:00"
+      },
+      {
+        "id": 13234815,
+        "color": "#0075ca",
+        "name": "area:crypto",
+        "repository_id": 4195561,
+        "created_at": "2026-04-14T21:14:57+08:00",
+        "updated_at": "2026-09-14T17:56:07+08:00"
+      },
+      {
+        "id": 13234817,
+        "color": "#0075ca",
+        "name": "area:pki",
+        "repository_id": 4195561,
+        "created_at": "2026-04-14T21:15:30+08:00",
+        "updated_at": "2026-09-14T17:56:07+08:00"
+      },
+      {
+        "id": 13123948,
+        "color": "#0e8a16",
+        "name": "CI:successful",
+        "repository_id": 4195561,
+        "created_at": "2025-09-11T11:47:52+08:00",
+        "updated_at": "2026-10-09T14:50:40+08:00"
+      },
+      {
+        "id": 12740820,
+        "color": "#0e8a16",
+        "name": "CLA:signed",
+        "repository_id": 4195561,
+        "created_at": "2024-10-23T09:34:42+08:00",
+        "updated_at": "2026-09-14T17:56:01+08:00"
+      }
+    ],
+    "created_at": "2026-09-14T17:55:57+08:00",
+    "updated_at": "2026-10-15T15:55:01+08:00",
+    "closed_at": "",
+    "merged_at": "",
+    "draft": false,
+    "can_merge_check": false,
+    "prune_branch": false,
+    "mergeable": false,
+    "user": {
+      "id": "00000000000000000000000a",
+      "login": "user-f",
+      "name": "user-f",
+      "html_url": "https://gitcode.com/user-f"
+    },
+    "head": {
+      "ref": "fix1",
+      "sha": "d7831248b3c85bd75f6748e99eafae3884974848",
+      "label": "fix1",
+      "repo": {
+        "path": "openhitls",
+        "name": "openhitls",
+        "namespace": {
+          "path": "user-f"
+        },
+        "full_name": "user-f/openhitls",
+        "html_url": "https://gitcode.com/user-f/openhitls.git"
+      },
+      "user": {
+        "id": "00000000000000000000000a",
+        "login": "user-f",
+        "name": "user-f",
+        "html_url": "https://gitcode.com/user-f"
+      }
+    },
+    "base": {
+      "ref": "main",
+      "sha": "ace87e3ed13832f21890768d040fb64a681b1063",
+      "label": "main",
+      "repo": {
+        "path": "openhitls",
+        "name": "openHiTLS",
+        "namespace": {
+          "path": "openHiTLS"
+        },
+        "full_name": "openHiTLS/openhitls",
+        "html_url": "https://gitcode.com/openHiTLS/openhitls.git"
+      }
+    },
+    "mergeable_state": {
+      "merge_request_id": 9189894,
+      "state": false,
+      "status_without_user_auth": false,
+      "conflict_passed": false,
+      "branch_missing_passed": true,
+      "non_ff_passed": false,
+      "mr_state_passed": true,
+      "merged_by_user_passed": false,
+      "work_in_progress_passed": true,
+      "resolve_discussion_passed": false,
+      "ci_state_passed": true,
+      "merge_by_self_passed": true,
+      "can_force_merge": false,
+      "approval_reviewers_required_passed": false,
+      "approval_approvers_required_passed": false,
+      "approval_testers_required_passed": true,
+      "merge_request_switch": {
+        "review_mode": "approval",
+        "merge_method": "ff",
+        "only_allow_merge_if_all_discussions_are_resolved": true,
+        "disable_merge_by_self": true,
+        "only_allow_merge_if_pipeline_succeeds": true,
+        "disable_squash_merge": false,
+        "squash_merge_with_no_merge_commit": true,
+        "approval_required_reviewers_count": 2,
+        "approval_required_reviewers_branch": "*",
+        "add_notes_after_merged": true,
+        "mark_auto_merged_mr_as_closed": false,
+        "can_force_merge": true,
+        "can_reopen": true
+      },
+      "reason": {
+        "merged_by_user_passed": "You are in project members list, but do not have PUSH permission, please check it."
+      },
+      "check_tasks_num": 3,
+      "all_depend_merge_request_merged_passed": true,
+      "approval_approvers_result": 1,
+      "approval_testers_result": 2
+    },
+    "kanban_values": [
+      {
+        "kanban_id": 1848630180260257794,
+        "name": "openHiTLS Project",
+        "description": "",
+        "values": []
+      }
+    ],
+    "visibility_reason": "public",
+    "close_related_issue": false,
+    "squash_merge": true
+  }
+}

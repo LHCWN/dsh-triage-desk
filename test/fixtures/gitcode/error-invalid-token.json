@@ -1,0 +1,11 @@
+{
+  "request": "GET /api/v5/user (Authorization: Bearer <fake token>)",
+  "status": 401,
+  "headers": {},
+  "body": {
+    "error_code": 401,
+    "error_code_name": "UNAUTHORIZED",
+    "error_message": "401, token not found",
+    "trace_id": "2594e60191b6f71fe00014477c5db3e4"
+  }
+}

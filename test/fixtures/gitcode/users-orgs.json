@@ -1,0 +1,29 @@
+{
+  "request": "GET /api/v5/users/orgs?per_page=20",
+  "status": 200,
+  "headers": {
+    "total_count": "1",
+    "total_page": "1"
+  },
+  "body": [
+    {
+      "description": "<redacted>",
+      "id": 100002,
+      "login": "my-org",
+      "path": "my-org",
+      "name": "my-org",
+      "url": "https://gitcode.com/my-org",
+      "my_role": {
+        "id": 2837038,
+        "access_level": 50,
+        "source_id": 15469756,
+        "source_type": "Namespace",
+        "user_id": 12416903,
+        "notification_level": 3,
+        "created_at": "11/26/26, 2:08 PM",
+        "updated_at": "11/26/26, 2:08 PM",
+        "limited": false
+      }
+    }
+  ]
+}

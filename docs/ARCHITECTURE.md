@@ -727,6 +727,17 @@ binding persist.
     tooling notes and mixed groups ([Launching](#launching)).
     `dev/smoke-ssh.mjs` runs the same forges through the remote scan and
     remembered choices.
+  - `test/fixtures/gitcode/` — sanitized GitCode API answers recorded live
+    (`{ request, status, headers, body }`; its `README.md` lists each file's
+    request and what it shows). `test/gitcode-fixtures.test.js` asserts the
+    API facts the GitCode adapter builds on: list rows without merge gates
+    or request roles, the gates, pipeline runs, comment order, operate logs,
+    error shapes, timestamp formats and ID types.
+  - `test/fixture-privacy.test.js` — fails when any JSON file under
+    `test/fixtures/` has an email, a token-like string, an avatar URL, a
+    forbidden key (`email`, `iam_id`, `object_id`, `avatar_url`, …) or a
+    person whose login or name is not a placeholder (`me`, `my-org`,
+    `user-*`, `ci-bot-*`, `robot-*`).
   - `test/launch-prompts.test.js` — characterization of the prompts a GitHub
     row and group render, pinned in `test/pinned/github-*-prompts.json`.
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written

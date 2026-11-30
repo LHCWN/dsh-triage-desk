@@ -1,0 +1,84 @@
+# GitCode fixtures
+
+Answers recorded from the live GitCode API on 2026-11-30 for the #70 spike.
+Each file is one request:
+
+```json
+{ "request": "GET /api/v5/…", "status": 200, "headers": { … }, "body": … }
+```
+
+`headers` keeps only the paging headers (`total_count`, `total_page`) unless
+the file says otherwise. `test/gitcode-fixtures.test.js` asserts the facts the
+GitCode adapter relies on. `test/fixture-privacy.test.js` checks every fixture
+for leaked personal data.
+
+## How they were recorded
+
+- Host `api.gitcode.com`, read-only token of the recording account, sent as
+  `Authorization: Bearer`, GET only. `api.atomgit.com` returned the same data,
+  with links on its own host.
+- The recording account has no pull requests, review requests, assigned issues
+  or mentions, so its own lists are empty. Populated shapes come from public
+  repositories: `atomgit-cli/cli` (the `gc` CLI, which uses GitCode Actions),
+  `openHiTLS/openhitls`, `cann/ops-nn`, `cann/cann-local-lm`,
+  `mindspore/hyper-parallel` and `hf_mirrors/Qwen/Qwen3-0.6B`.
+- Long lists are cut to a few rows, and long reviewer lists to a few people.
+  `headers.total_count` still shows the full count.
+
+## Sanitizing
+
+- `email`, `iam_id`, `object_id`, `avatar_url` and `photo` are removed.
+- The recording account is `me`, its organization `my-org`. Other people are
+  `user-a`, `user-b`, …. Bot accounts are `ci-bot-*` or `robot-*`, keeping the
+  `bot`/`robot` part of the real login. A bot with no such part in its login
+  stays `user-*`; its display name keeps the `（机器人）` ("robot") suffix
+  where GitCode shows one. People's display names equal their placeholder.
+- User IDs are replaced with counters of the same type. Pull request, comment,
+  repository and run IDs, commit SHAs and trace IDs are kept.
+- Titles, descriptions, commit messages and comment bodies are `<redacted>`.
+  Slash-command comments (`/lgtm`, `/approve`, `/compile`) are kept, since bots
+  act on them.
+- In `user.json`, only identity fields are kept, and its dates and counts are
+  replaced. Personal profile fields are dropped. In
+  `user-pulls-need_my_review.json`, all headers are kept, with the user ID,
+  trace ID, date and cookies replaced.
+
+## Files
+
+| File | Request | Shows |
+| --- | --- | --- |
+| `user.json` | `GET /api/v5/user` | The viewer. Headers `x-oauth-scopes` and `gitcode-authentication-token-expiration`. |
+| `users-orgs.json` | `GET /api/v5/users/orgs` | `created_at`/`updated_at` as `11/26/26, 2:08 PM`, with no zone. |
+| `user-pulls-<scope>.json` | `GET /api/v5/user/pulls?state=open&sort=updated&direction=desc&scope=<scope>` | All four scopes accepted, empty for the recording account. `need_my_review` keeps every header: there are no rate-limit headers. |
+| `org-pull-requests.json` | `GET /api/v5/org/{org}/pull_requests` | Empty. Unlike `/user/pulls`, no paging headers. |
+| `user-issues-open.json` | `GET /api/v5/user/issues?filter=assigned&state=open` | Empty. |
+| `user-issues-progressing.json` | `… &state=progressing` | 400: `progressing` is documented but rejected. |
+| `notifications-mention.json` | `GET /api/v5/notifications?type=mention` | `{ total, list }`, empty. |
+| `notifications-all.json` | `GET /api/v5/notifications?state=all` | Entry fields: `id`, `type`, `unread`, `html_url`, `content`, `actor`, `created_at`. No `repository` on these entries. |
+| `repo-pulls.json` | `GET /api/v5/repos/atomgit-cli/cli/pulls` | List rows (fork PRs): `mergeable`, `can_merge_check`, `notes`, `diff_refs`, `source_git_url`, no `mergeable_state`. |
+| `repo-pulls-roles-missing.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls` | The row for #1968: `assignees: []` and `assignees_number: 0`, while the detail read names four assignees. |
+| `repo-pulls-stale-mergeable.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls?sort=updated&direction=asc` | The row for #1881 says `mergeable: true`. |
+| `pull-detail-conflict.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls/1881` | Same PR, same `updated_at`: `mergeable: false`, `conflict_passed: false`. |
+| `pull-detail-open.json` | `GET /api/v5/repos/atomgit-cli/cli/pulls/646` | Every gate except the viewer's `merged_by_user_passed` passes, so `status_without_user_auth: true` and `state: false`. The pipeline is not required, and `ci_state_passed` is true. |
+| `pull-detail-approval-required.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls/1968` | Pipeline and two approvals required. Assignees and approval reviewers with `accept`/`accept_status`. |
+| `pull-detail-draft.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls/1586` | Draft: `work_in_progress_passed: false`. Required pipeline failing: `ci_state_passed: false`. |
+| `pull-detail-roles.json` | `GET /api/v5/repos/cann/ops-nn/pulls/17258` | Approval reviewers and assignees, all pending. |
+| `pull-detail-merged.json` | `GET /api/v5/repos/atomgit-cli/cli/pulls/654` | Merged: every gate passes and `can_merge_check: true`. |
+| `pull-comments.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls/2118/comments?per_page=5` | Page 1 of 2, oldest first. Bot comments, and a `diff_comment` with `resolved`. |
+| `pull-comments-desc.json` | `… &direction=desc` | Newest first. |
+| `pull-comments-commands.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/comments` | Slash commands from people, CI notices from a bot. Comment users carry no bot flag. |
+| `pull-operate-logs.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/operate_logs` | Newest first: pushes (`commit`, with the new commit ID), reviewers and approvers added (`mr_change`), labels, `merged`. Comments aren't logged. |
+| `pull-operate-logs-ci-labels.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls/1968/operate_logs` | An external CI bot reporting through `CI:*` labels. |
+| `pull-commits.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/commits` | One commit after force pushes. Author date only, with no committer date. |
+| `pull-reviews-not-found.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls/2118/reviews` | 404 with a third error shape `{ timestamp, status, error, path }`. |
+| `actions-runs-pull.json` | `GET /api/v8/repos/atomgit-cli/cli/actions/runs?pull_request_id=646` | The run of the PR's head commit. `head_sha` equals the detail's `head.sha`. |
+| `actions-runs-mr.json` | `GET /api/v8/repos/atomgit-cli/cli/actions/runs?event=MR` | Runs of several PRs in one read. Status `COMPLETED`/`FAILED`, times in epoch milliseconds, `pull_request_id` as a string. |
+| `repo-issues.json` | `GET /api/v5/repos/cann/cann-local-lm/issues?state=open` | `number` as a string. `issue_state` is a workflow state (`已完成` "done", `待办的` "to do") and is separate from `state`. |
+| `repo-issues-state-progressing.json` | `GET /api/v5/repos/atomgit-cli/cli/issues?state=progressing` | 400 as well. |
+| `org-repos.json` | `GET /api/v5/orgs/cann/repos` | `full_name` is a display name (`CANN / cann-local-lm`). Use `path` and `namespace.path`. |
+| `repo-nested-owner.json` | `GET /api/v5/repos/hf_mirrors%2FQwen/Qwen3-0.6B` | A three-segment repository. The owner is one `%2F`-encoded segment. |
+| `error-no-token.json` | `GET /api/v5/user` without a token | 401 `{ message, docs_url }`. |
+| `error-invalid-token.json` | `GET /api/v5/user` with a made-up token | 401 `{ error_code, error_code_name: "UNAUTHORIZED", error_message, trace_id }`. |
+| `error-forbidden.json` | `GET /api/v8/orgs/mindspore/actions/runner-groups` | 403, same shape. |
+| `error-repo-not-found.json`, `error-pull-not-found.json` | Unknown repository, unknown PR number | 404, same shape. |
+| `error-bad-enum.json` | `GET /api/v5/user/pulls?scope=bogus` | 400, same shape. |

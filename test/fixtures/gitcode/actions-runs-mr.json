@@ -1,0 +1,76 @@
+{
+  "request": "GET /api/v8/repos/atomgit-cli/cli/actions/runs?event=MR&per_page=20",
+  "status": 200,
+  "headers": {
+    "total_count": "606",
+    "total_page": "31"
+  },
+  "body": {
+    "total_count": 606,
+    "workflow_runs": [
+      {
+        "workflow_run_id": "3c34d7411d674d3084dbef1fc7c6ba27",
+        "workflow_id": "4004116ea4ca4ac89f18869bbf9ac9a5",
+        "workflow_name": "CI",
+        "file_path": ".gitcode/workflows/ci.yml",
+        "title": "<redacted>",
+        "status": "FAILED",
+        "event": "MR",
+        "run_number": 637,
+        "head_branch": "fix/issue-677",
+        "head_sha": "67e8ca62b3e96d1234f18ed814a5d4fdc6cf744a",
+        "pull_request_id": "648",
+        "actor": {
+          "id": "000000000000000000000007",
+          "login": "user-d",
+          "name": "user-d"
+        },
+        "start_time": 1794908260000,
+        "end_time": 1794908582000,
+        "pause_time": 0
+      },
+      {
+        "workflow_run_id": "964ec0752cfe4696b4c3fee6905e59e6",
+        "workflow_id": "4004116ea4ca4ac89f18869bbf9ac9a5",
+        "workflow_name": "CI",
+        "file_path": ".gitcode/workflows/ci.yml",
+        "title": "<redacted>",
+        "status": "COMPLETED",
+        "event": "MR",
+        "run_number": 640,
+        "head_branch": "fix/issue-677",
+        "head_sha": "7d1b68d2d0138ed92b3113b1836a7539028a7ea4",
+        "pull_request_id": "648",
+        "actor": {
+          "id": "000000000000000000000007",
+          "login": "user-d",
+          "name": "user-d"
+        },
+        "start_time": 1794916170000,
+        "end_time": 1794916483000,
+        "pause_time": 0
+      },
+      {
+        "workflow_run_id": "198f26fb61ab4c0fadfbefaaeca8f01a",
+        "workflow_id": "4004116ea4ca4ac89f18869bbf9ac9a5",
+        "workflow_name": "CI",
+        "file_path": ".gitcode/workflows/ci.yml",
+        "title": "<redacted>",
+        "status": "COMPLETED",
+        "event": "MR",
+        "run_number": 662,
+        "head_branch": "fix/repo-contents-crud",
+        "head_sha": "4828698842a247fa5c68dc02cebb025bffd6ec4b",
+        "pull_request_id": "654",
+        "actor": {
+          "id": "000000000000000000000018",
+          "login": "user-r",
+          "name": "user-r"
+        },
+        "start_time": 1795828296000,
+        "end_time": 1795828630000,
+        "pause_time": 0
+      }
+    ]
+  }
+}

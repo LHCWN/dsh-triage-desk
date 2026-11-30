@@ -1,0 +1,160 @@
+{
+  "request": "GET /api/v5/repos/openHiTLS/openhitls/pulls?state=open&sort=updated&direction=desc&per_page=20",
+  "status": 200,
+  "headers": {
+    "total_count": "64",
+    "total_page": "4"
+  },
+  "body": [
+    {
+      "number": 1968,
+      "html_url": "https://gitcode.com/openHiTLS/openhitls/merge_requests/1968",
+      "url": "https://gitcode.com/api/v5/repos/openHiTLS/openhitls/pulls/1968",
+      "close_related_issue": 0,
+      "prune_branch": false,
+      "draft": false,
+      "labels": [
+        {
+          "id": 13123948,
+          "color": "#0e8a16",
+          "name": "CI:successful",
+          "title": "<redacted>",
+          "repository_id": 4195561,
+          "created_at": "2025-09-11T11:47:52+08:00",
+          "updated_at": "2026-10-28T19:37:14+08:00"
+        },
+        {
+          "id": 12740820,
+          "color": "#0e8a16",
+          "name": "CLA:signed",
+          "title": "<redacted>",
+          "repository_id": 4195561,
+          "created_at": "2024-10-23T09:34:42+08:00",
+          "updated_at": "2026-10-28T15:41:41+08:00"
+        }
+      ],
+      "user": {
+        "id": "00000000000000000000000d",
+        "user_id": "00000000000000000000000e",
+        "login": "user-h",
+        "name": "user-h",
+        "state": "active",
+        "name_cn": "",
+        "html_url": "https://gitcode.com/user-h"
+      },
+      "assignees": [],
+      "testers": [],
+      "head": {
+        "label": "feat/tls13-stateful-ticket",
+        "ref": "feat/tls13-stateful-ticket",
+        "sha": "f5f76f05c019fb8d0d2992493ccddad833a525b5",
+        "user": {
+          "id": "00000000000000000000000d",
+          "login": "user-h",
+          "name": "user-h",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/user-h"
+        },
+        "repo": {
+          "id": 9631314,
+          "full_path": "user-h/openhitls",
+          "full_name": "user-h/openhitls",
+          "human_name": "user-h / openHiTLS",
+          "name": "openHiTLS",
+          "path": "openhitls",
+          "description": "<redacted>",
+          "owner": {
+            "id": "00000000000000000000000d",
+            "login": "user-h",
+            "name": "user-h",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-h"
+          },
+          "assigner": {
+            "id": "00000000000000000000000d",
+            "login": "user-h",
+            "name": "user-h",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-h"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/user-h/openhitls.git"
+        }
+      },
+      "base": {
+        "label": "main",
+        "ref": "main",
+        "sha": "ace87e3ed13832f21890768d040fb64a681b1063",
+        "user": {
+          "id": "00000000000000000000000c",
+          "login": "user-g",
+          "name": "user-g",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/user-g"
+        },
+        "repo": {
+          "id": 4195561,
+          "full_path": "openHiTLS/openhitls",
+          "full_name": "openHiTLS/openhitls",
+          "human_name": "openHiTLS / openHiTLS",
+          "name": "openHiTLS",
+          "path": "openhitls",
+          "description": "<redacted>",
+          "owner": {
+            "id": "00000000000000000000000c",
+            "login": "user-g",
+            "name": "user-g",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-g"
+          },
+          "assigner": {
+            "id": "00000000000000000000000c",
+            "login": "user-g",
+            "name": "user-g",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-g"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/openHiTLS/openhitls.git"
+        }
+      },
+      "id": 9434081,
+      "iid": 1968,
+      "project_id": 4195561,
+      "title": "<redacted>",
+      "body": "<redacted>",
+      "state": "open",
+      "assignees_number": 0,
+      "testers_number": 0,
+      "created_at": "2026-10-28T15:41:35+08:00",
+      "updated_at": "2026-11-24T20:09:46+08:00",
+      "merged_at": "",
+      "closed_at": "",
+      "target_branch": "main",
+      "source_branch": "feat/tls13-stateful-ticket",
+      "source_project_id": 9631314,
+      "force_remove_source_branch": false,
+      "web_url": "https://gitcode.com/openHiTLS/openhitls/merge_requests/1968",
+      "merge_request_type": "MergeRequest",
+      "added_lines": 414,
+      "removed_lines": 21,
+      "diff_refs": {
+        "base_sha": "c290b17061f8d2fe67a040feb44959297765637f",
+        "head_sha": "f5f76f05c019fb8d0d2992493ccddad833a525b5",
+        "start_sha": "48e5cc163bd62061a578000c1612e893b035c2e4"
+      },
+      "notes": 1,
+      "source_git_url": "git@gitcode.com:user-h/openhitls.git",
+      "can_merge_check": false,
+      "mergeable": false,
+      "locked": false,
+      "visibility_reason": "public"
+    }
+  ]
+}

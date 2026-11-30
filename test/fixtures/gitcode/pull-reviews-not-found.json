@@ -1,0 +1,11 @@
+{
+  "request": "GET /api/v5/repos/mindspore/hyper-parallel/pulls/2118/reviews?per_page=5",
+  "status": 404,
+  "headers": {},
+  "body": {
+    "timestamp": "2026-11-30T21:50:08.512+00:00",
+    "status": 404,
+    "error": "Not Found",
+    "path": "/api/v5/repos/mindspore/hyper-parallel/pulls/2118/reviews"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "request": "GET /api/v5/user",
+  "status": 200,
+  "headers": {
+    "x-oauth-scopes": "all_user,all_key,all_groups,all_group_kanban,all_group_discussion,all_projects,all_pr,all_issue,all_note,all_hook,all_repository,all_action,all_project_discussion,all_enterprises",
+    "gitcode-authentication-token-expiration": "2026-12-31T00:00:00.000+08:00"
+  },
+  "body": {
+    "id": "000000000000000000000001",
+    "login": "me",
+    "name": "me",
+    "type": "User",
+    "html_url": "https://gitcode.com/me",
+    "url": "https://api.gitcode.com/api/v5/users/me",
+    "followers_url": "https://api.gitcode.com/api/v5/users/me/followers",
+    "created_at": "2026-01-01T00:00:00+08:00",
+    "updated_at": "2026-01-01T00:00:00+08:00",
+    "followers": 0,
+    "following": 0
+  }
+}

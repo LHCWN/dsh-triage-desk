@@ -1,0 +1,130 @@
+{
+  "request": "GET /api/v5/repos/openHiTLS/openhitls/pulls/1968/operate_logs?per_page=50",
+  "status": 200,
+  "headers": {
+    "total_count": "29",
+    "total_page": "1"
+  },
+  "body": [
+    {
+      "content": "Add reviewers: reviewer-1; ",
+      "id": 203512313,
+      "action": "mr_change",
+      "merge_request_id": 9434081,
+      "created_at": "2026-11-24T20:10:25+08:00",
+      "updated_at": "2026-11-24T20:10:25+08:00",
+      "discussion_id": "a909afe45c29416be9be4d83af488d4d103f5d8e",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000011",
+        "name": "user-k",
+        "login": "user-k",
+        "nick_name": "user-k",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-k"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "add label CI:successful",
+      "id": 196609965,
+      "action": "label",
+      "merge_request_id": 9434081,
+      "created_at": "2026-10-28T19:37:14+08:00",
+      "updated_at": "2026-10-28T19:37:14+08:00",
+      "discussion_id": "9fcb08c5d07d11c016cc3fa1f5036a8379514173",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000021",
+        "name": "ci-bot-d",
+        "login": "ci-bot-d",
+        "nick_name": "ci-bot-d",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/ci-bot-d"
+      },
+      "action_type": "label"
+    },
+    {
+      "content": "delete label CI:running",
+      "id": 196609957,
+      "action": "label",
+      "merge_request_id": 9434081,
+      "created_at": "2026-10-28T19:37:12+08:00",
+      "updated_at": "2026-10-28T19:37:12+08:00",
+      "discussion_id": "565f87887a7bccb084574017c2ee30cdb120187d",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000021",
+        "name": "ci-bot-d",
+        "login": "ci-bot-d",
+        "nick_name": "ci-bot-d",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/ci-bot-d"
+      },
+      "action_type": "label"
+    },
+    {
+      "content": "add label CI:running",
+      "id": 196609553,
+      "action": "label",
+      "merge_request_id": 9434081,
+      "created_at": "2026-10-28T19:35:07+08:00",
+      "updated_at": "2026-10-28T19:35:07+08:00",
+      "discussion_id": "ab4ef760cf2617586e895b142611e7119022c39e",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000021",
+        "name": "ci-bot-d",
+        "login": "ci-bot-d",
+        "nick_name": "ci-bot-d",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/ci-bot-d"
+      },
+      "action_type": "label"
+    },
+    {
+      "content": "delete label CI:successful",
+      "id": 196609550,
+      "action": "label",
+      "merge_request_id": 9434081,
+      "created_at": "2026-10-28T19:35:04+08:00",
+      "updated_at": "2026-10-28T19:35:04+08:00",
+      "discussion_id": "19596cc99d465230770d275651eeeb4d76a42214",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000021",
+        "name": "ci-bot-d",
+        "login": "ci-bot-d",
+        "nick_name": "ci-bot-d",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/ci-bot-d"
+      },
+      "action_type": "label"
+    },
+    {
+      "content": "update merge request[project id: 4195561, iid: 1968, commit_id: 93efab224cd071941d87b0907c2a604cb63da3c4] virtual merging success",
+      "id": 196609419,
+      "action": "commit",
+      "merge_request_id": 9434081,
+      "created_at": "2026-10-28T19:34:31+08:00",
+      "updated_at": "2026-10-28T19:34:31+08:00",
+      "discussion_id": "6fd5eda489bfc1c47b54bcad84f17d87a9fdc1b8",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "00000000000000000000000d",
+        "name": "user-h",
+        "login": "user-h",
+        "nick_name": "user-h",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-h"
+      },
+      "action_type": "commit"
+    }
+  ]
+}

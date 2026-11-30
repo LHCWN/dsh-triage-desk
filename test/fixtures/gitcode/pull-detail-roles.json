@@ -1,0 +1,170 @@
+{
+  "request": "GET /api/v5/repos/cann/ops-nn/pulls/17258",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "id": 9727691,
+    "html_url": "https://gitcode.com/cann/ops-nn/merge_requests/17258",
+    "number": 17258,
+    "state": "open",
+    "title": "<redacted>",
+    "url": "https://api.gitcode.com/api/v5/repos/cann/ops-nn/pulls/17258",
+    "issue_url": "https://api.gitcode.com/api/v5/repos/cann/ops-nn/pulls/17258/issues",
+    "body": "<redacted>",
+    "assignees_number": 14,
+    "assignees": [
+      {
+        "id": "000000000000000000000013",
+        "login": "user-m",
+        "name": "user-m",
+        "html_url": "https://gitcode.com/user-m",
+        "assignee": true,
+        "code_owner": false,
+        "accept": false
+      },
+      {
+        "id": "000000000000000000000014",
+        "login": "user-n",
+        "name": "user-n",
+        "html_url": "https://gitcode.com/user-n",
+        "assignee": true,
+        "code_owner": false,
+        "accept": false
+      }
+    ],
+    "testers": [],
+    "approval_reviewers": [
+      {
+        "id": "000000000000000000000013",
+        "login": "user-m",
+        "name": "user-m",
+        "html_url": "https://gitcode.com/user-m",
+        "assignee": true,
+        "code_owner": false,
+        "accept": false,
+        "accept_status": "pending"
+      },
+      {
+        "id": "000000000000000000000014",
+        "login": "user-n",
+        "name": "user-n",
+        "html_url": "https://gitcode.com/user-n",
+        "assignee": true,
+        "code_owner": false,
+        "accept": false,
+        "accept_status": "pending"
+      },
+      {
+        "id": "000000000000000000000015",
+        "login": "user-o",
+        "name": "user-o",
+        "html_url": "https://gitcode.com/user-o",
+        "assignee": false,
+        "code_owner": false,
+        "accept": false,
+        "accept_status": "pending"
+      }
+    ],
+    "labels": [
+      {
+        "id": 4929,
+        "color": "#2865E0",
+        "name": "cann-cla/yes",
+        "repository_id": 7665709,
+        "created_at": "2025-06-21T10:53:09+08:00",
+        "updated_at": "2026-11-30T20:36:51+08:00"
+      }
+    ],
+    "created_at": "2026-11-30T20:36:37+08:00",
+    "updated_at": "2026-12-01T05:37:25+08:00",
+    "closed_at": "",
+    "merged_at": "",
+    "draft": false,
+    "can_merge_check": false,
+    "prune_branch": false,
+    "mergeable": true,
+    "user": {
+      "id": "000000000000000000000016",
+      "login": "user-p",
+      "name": "user-p",
+      "html_url": "https://gitcode.com/user-p"
+    },
+    "head": {
+      "ref": "fix/rms-norm-grad-host-infer-20261130",
+      "sha": "97896513519d37bceac28df6787834ef3a3ce7be",
+      "label": "fix/rms-norm-grad-host-infer-20261130",
+      "repo": {
+        "path": "ops-nn",
+        "name": "ops-nn",
+        "namespace": {
+          "path": "user-p"
+        },
+        "full_name": "user-p/ops-nn",
+        "html_url": "https://gitcode.com/user-p/ops-nn.git"
+      },
+      "user": {
+        "id": "000000000000000000000016",
+        "login": "user-p",
+        "name": "user-p",
+        "html_url": "https://gitcode.com/user-p"
+      }
+    },
+    "base": {
+      "ref": "master",
+      "sha": "f87eef21a54ffc39596d1c4cf654febb68bf4729",
+      "label": "master",
+      "repo": {
+        "path": "ops-nn",
+        "name": "ops-nn",
+        "namespace": {
+          "path": "cann"
+        },
+        "full_name": "cann/ops-nn",
+        "html_url": "https://gitcode.com/cann/ops-nn.git"
+      }
+    },
+    "mergeable_state": {
+      "merge_request_id": 9727691,
+      "state": false,
+      "status_without_user_auth": false,
+      "conflict_passed": true,
+      "branch_missing_passed": true,
+      "non_ff_passed": true,
+      "mr_state_passed": true,
+      "merged_by_user_passed": false,
+      "work_in_progress_passed": true,
+      "resolve_discussion_passed": false,
+      "ci_state_passed": true,
+      "merge_by_self_passed": true,
+      "can_force_merge": false,
+      "approval_reviewers_required_passed": true,
+      "approval_approvers_required_passed": true,
+      "approval_testers_required_passed": true,
+      "merge_request_switch": {
+        "review_mode": "approval",
+        "merge_method": "merge",
+        "only_allow_merge_if_all_discussions_are_resolved": true,
+        "disable_merge_by_self": false,
+        "only_allow_merge_if_pipeline_succeeds": false,
+        "disable_squash_merge": false,
+        "squash_merge_with_no_merge_commit": true,
+        "approval_required_reviewers_count": 0,
+        "approval_required_reviewers_branch": "*",
+        "add_notes_after_merged": true,
+        "mark_auto_merged_mr_as_closed": false,
+        "can_force_merge": false,
+        "can_reopen": true
+      },
+      "reason": {
+        "merged_by_user_passed": "You are in project members list, but do not have PUSH permission, please check it."
+      },
+      "check_tasks_num": 0,
+      "all_depend_merge_request_merged_passed": true,
+      "approval_approvers_result": 2,
+      "approval_testers_result": 2
+    },
+    "visibility_reason": "public",
+    "close_related_issue": true,
+    "squash_merge": true
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "request": "GET /api/v5/notifications?type=mention&per_page=20",
+  "status": 200,
+  "headers": {
+    "total_count": "0",
+    "total_page": "0"
+  },
+  "body": {
+    "total": 0,
+    "list": []
+  }
+}

@@ -1,0 +1,271 @@
+{
+  "request": "GET /api/v5/repos/atomgit-cli/cli/pulls?state=all&per_page=20",
+  "status": 200,
+  "headers": {
+    "total_count": "654",
+    "total_page": "33"
+  },
+  "body": [
+    {
+      "number": 646,
+      "html_url": "https://gitcode.com/atomgit-cli/cli/merge_requests/646",
+      "url": "https://gitcode.com/api/v5/repos/atomgit-cli/cli/pulls/646",
+      "close_related_issue": 0,
+      "prune_branch": false,
+      "draft": false,
+      "labels": [],
+      "user": {
+        "id": "000000000000000000000005",
+        "user_id": "000000000000000000000006",
+        "login": "user-c",
+        "name": "user-c",
+        "state": "active",
+        "name_cn": "",
+        "html_url": "https://gitcode.com/user-c"
+      },
+      "assignees": [],
+      "testers": [],
+      "head": {
+        "label": "bugfix/harmonyos-elf-sign",
+        "ref": "bugfix/harmonyos-elf-sign",
+        "sha": "64e5eb3455f4523a1f0d59914c4fc5a6f972c6c7",
+        "user": {
+          "id": "000000000000000000000005",
+          "login": "user-c",
+          "name": "user-c",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/user-c"
+        },
+        "repo": {
+          "id": 11403333,
+          "full_path": "user-c/cli",
+          "full_name": "user-c/cli",
+          "human_name": "user-c / cli",
+          "name": "cli",
+          "path": "cli",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000005",
+            "login": "user-c",
+            "name": "user-c",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-c"
+          },
+          "assigner": {
+            "id": "000000000000000000000005",
+            "login": "user-c",
+            "name": "user-c",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-c"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/user-c/cli.git"
+        }
+      },
+      "base": {
+        "label": "main",
+        "ref": "main",
+        "sha": "fc5a6c348e2f0b4f02262cb92d5c6b7f9647322e",
+        "user": {
+          "id": "000000000000000000000007",
+          "login": "user-d",
+          "name": "user-d",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/user-d"
+        },
+        "repo": {
+          "id": 9483585,
+          "full_path": "atomgit-cli/cli",
+          "full_name": "atomgit-cli/cli",
+          "human_name": "atomgit-cli / cli",
+          "name": "cli",
+          "path": "cli",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000007",
+            "login": "user-d",
+            "name": "user-d",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-d"
+          },
+          "assigner": {
+            "id": "000000000000000000000007",
+            "login": "user-d",
+            "name": "user-d",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-d"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/atomgit-cli/cli.git"
+        }
+      },
+      "id": 9585250,
+      "iid": 646,
+      "project_id": 9483585,
+      "title": "<redacted>",
+      "body": "<redacted>",
+      "state": "open",
+      "assignees_number": 0,
+      "testers_number": 0,
+      "created_at": "2026-11-16T18:50:01+08:00",
+      "updated_at": "2026-11-28T10:56:02+08:00",
+      "merged_at": "",
+      "closed_at": "",
+      "target_branch": "main",
+      "source_branch": "bugfix/harmonyos-elf-sign",
+      "source_project_id": 11403333,
+      "force_remove_source_branch": false,
+      "web_url": "https://gitcode.com/atomgit-cli/cli/merge_requests/646",
+      "merge_request_type": "MergeRequest",
+      "added_lines": 319,
+      "removed_lines": 17,
+      "diff_refs": {
+        "base_sha": "00a3942b3923c70f2cf66ffc44328fe953584457",
+        "head_sha": "64e5eb3455f4523a1f0d59914c4fc5a6f972c6c7",
+        "start_sha": "d73a16ca2908ba13bdf7cafbbd2813c8e7dd9bd5"
+      },
+      "notes": 7,
+      "source_git_url": "git@gitcode.com:user-c/cli.git",
+      "can_merge_check": false,
+      "mergeable": true,
+      "locked": false,
+      "visibility_reason": "public"
+    },
+    {
+      "number": 642,
+      "html_url": "https://gitcode.com/atomgit-cli/cli/merge_requests/642",
+      "url": "https://gitcode.com/api/v5/repos/atomgit-cli/cli/pulls/642",
+      "close_related_issue": 0,
+      "prune_branch": false,
+      "draft": false,
+      "labels": [],
+      "user": {
+        "id": "000000000000000000000008",
+        "user_id": "000000000000000000000009",
+        "login": "user-e",
+        "name": "user-e",
+        "state": "active",
+        "name_cn": "",
+        "html_url": "https://gitcode.com/user-e"
+      },
+      "assignees": [],
+      "testers": [],
+      "head": {
+        "label": "agent/fix-pr-double-get-06fbc4d2f060",
+        "ref": "agent/fix-pr-double-get-06fbc4d2f060",
+        "sha": "c098d9741234a031058e254aaa73bd936e234b0e",
+        "user": {
+          "id": "000000000000000000000008",
+          "login": "user-e",
+          "name": "user-e",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/user-e"
+        },
+        "repo": {
+          "id": 11402285,
+          "full_path": "user-e/cli",
+          "full_name": "user-e/cli",
+          "human_name": "user-e / cli",
+          "name": "cli",
+          "path": "cli",
+          "owner": {
+            "id": "000000000000000000000008",
+            "login": "user-e",
+            "name": "user-e",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-e"
+          },
+          "assigner": {
+            "id": "000000000000000000000008",
+            "login": "user-e",
+            "name": "user-e",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-e"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/user-e/cli.git"
+        }
+      },
+      "base": {
+        "label": "main",
+        "ref": "main",
+        "sha": "fc5a6c348e2f0b4f02262cb92d5c6b7f9647322e",
+        "user": {
+          "id": "000000000000000000000007",
+          "login": "user-d",
+          "name": "user-d",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/user-d"
+        },
+        "repo": {
+          "id": 9483585,
+          "full_path": "atomgit-cli/cli",
+          "full_name": "atomgit-cli/cli",
+          "human_name": "atomgit-cli / cli",
+          "name": "cli",
+          "path": "cli",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000007",
+            "login": "user-d",
+            "name": "user-d",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-d"
+          },
+          "assigner": {
+            "id": "000000000000000000000007",
+            "login": "user-d",
+            "name": "user-d",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-d"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/atomgit-cli/cli.git"
+        }
+      },
+      "id": 9581712,
+      "iid": 642,
+      "project_id": 9483585,
+      "title": "<redacted>",
+      "body": "<redacted>",
+      "state": "open",
+      "assignees_number": 0,
+      "testers_number": 0,
+      "created_at": "2026-11-16T14:31:50+08:00",
+      "updated_at": "2026-11-16T14:50:59+08:00",
+      "merged_at": "",
+      "closed_at": "",
+      "target_branch": "main",
+      "source_branch": "agent/fix-pr-double-get-06fbc4d2f060",
+      "source_project_id": 11402285,
+      "force_remove_source_branch": false,
+      "web_url": "https://gitcode.com/atomgit-cli/cli/merge_requests/642",
+      "merge_request_type": "MergeRequest",
+      "added_lines": 109,
+      "removed_lines": 60,
+      "diff_refs": {
+        "base_sha": "f4e2547146024f171322ca2f0db9cedec69a5d6d",
+        "head_sha": "c098d9741234a031058e254aaa73bd936e234b0e",
+        "start_sha": "9333dcd8b4bfce8ab4fedd6f4282b5ade7d96275"
+      },
+      "notes": 2,
+      "source_git_url": "git@gitcode.com:user-e/cli.git",
+      "can_merge_check": false,
+      "mergeable": true,
+      "locked": false,
+      "visibility_reason": "public"
+    }
+  ]
+}

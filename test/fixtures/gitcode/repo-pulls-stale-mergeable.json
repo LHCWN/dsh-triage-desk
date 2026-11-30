@@ -1,0 +1,187 @@
+{
+  "request": "GET /api/v5/repos/openHiTLS/openhitls/pulls?state=open&sort=updated&direction=asc&per_page=8",
+  "status": 200,
+  "headers": {
+    "total_count": "64",
+    "total_page": "8"
+  },
+  "body": [
+    {
+      "number": 1881,
+      "html_url": "https://gitcode.com/openHiTLS/openhitls/merge_requests/1881",
+      "url": "https://gitcode.com/api/v5/repos/openHiTLS/openhitls/pulls/1881",
+      "close_related_issue": 0,
+      "prune_branch": false,
+      "draft": false,
+      "labels": [
+        {
+          "id": 13234816,
+          "color": "#0075ca",
+          "name": "area:bsl",
+          "title": "<redacted>",
+          "repository_id": 4195561,
+          "created_at": "2026-04-14T21:15:13+08:00",
+          "updated_at": "2026-09-14T17:56:07+08:00"
+        },
+        {
+          "id": 13234815,
+          "color": "#0075ca",
+          "name": "area:crypto",
+          "title": "<redacted>",
+          "repository_id": 4195561,
+          "created_at": "2026-04-14T21:14:57+08:00",
+          "updated_at": "2026-09-14T17:56:07+08:00"
+        },
+        {
+          "id": 13234817,
+          "color": "#0075ca",
+          "name": "area:pki",
+          "title": "<redacted>",
+          "repository_id": 4195561,
+          "created_at": "2026-04-14T21:15:30+08:00",
+          "updated_at": "2026-09-14T17:56:07+08:00"
+        },
+        {
+          "id": 13123948,
+          "color": "#0e8a16",
+          "name": "CI:successful",
+          "title": "<redacted>",
+          "repository_id": 4195561,
+          "created_at": "2025-09-11T11:47:52+08:00",
+          "updated_at": "2026-10-09T14:50:40+08:00"
+        },
+        {
+          "id": 12740820,
+          "color": "#0e8a16",
+          "name": "CLA:signed",
+          "title": "<redacted>",
+          "repository_id": 4195561,
+          "created_at": "2024-10-23T09:34:42+08:00",
+          "updated_at": "2026-09-14T17:56:01+08:00"
+        }
+      ],
+      "user": {
+        "id": "00000000000000000000000a",
+        "user_id": "00000000000000000000000b",
+        "login": "user-f",
+        "name": "user-f",
+        "state": "active",
+        "name_cn": "",
+        "html_url": "https://gitcode.com/user-f"
+      },
+      "assignees": [],
+      "testers": [],
+      "head": {
+        "label": "fix1",
+        "ref": "fix1",
+        "sha": "d7831248b3c85bd75f6748e99eafae3884974848",
+        "user": {
+          "id": "00000000000000000000000a",
+          "login": "user-f",
+          "name": "user-f",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/user-f"
+        },
+        "repo": {
+          "id": 4231817,
+          "full_path": "user-f/openhitls",
+          "full_name": "user-f/openhitls",
+          "human_name": "user-f / openhitls",
+          "name": "openhitls",
+          "path": "openhitls",
+          "description": "<redacted>",
+          "owner": {
+            "id": "00000000000000000000000a",
+            "login": "user-f",
+            "name": "user-f",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-f"
+          },
+          "assigner": {
+            "id": "00000000000000000000000a",
+            "login": "user-f",
+            "name": "user-f",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-f"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/user-f/openhitls.git"
+        }
+      },
+      "base": {
+        "label": "main",
+        "ref": "main",
+        "sha": "ace87e3ed13832f21890768d040fb64a681b1063",
+        "user": {
+          "id": "00000000000000000000000c",
+          "login": "user-g",
+          "name": "user-g",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/user-g"
+        },
+        "repo": {
+          "id": 4195561,
+          "full_path": "openHiTLS/openhitls",
+          "full_name": "openHiTLS/openhitls",
+          "human_name": "openHiTLS / openHiTLS",
+          "name": "openHiTLS",
+          "path": "openhitls",
+          "description": "<redacted>",
+          "owner": {
+            "id": "00000000000000000000000c",
+            "login": "user-g",
+            "name": "user-g",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-g"
+          },
+          "assigner": {
+            "id": "00000000000000000000000c",
+            "login": "user-g",
+            "name": "user-g",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/user-g"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/openHiTLS/openhitls.git"
+        }
+      },
+      "id": 9189894,
+      "iid": 1881,
+      "project_id": 4195561,
+      "title": "<redacted>",
+      "body": "<redacted>",
+      "state": "open",
+      "assignees_number": 0,
+      "testers_number": 0,
+      "created_at": "2026-09-14T17:55:57+08:00",
+      "updated_at": "2026-10-15T15:55:01+08:00",
+      "merged_at": "",
+      "closed_at": "",
+      "target_branch": "main",
+      "source_branch": "fix1",
+      "source_project_id": 4231817,
+      "force_remove_source_branch": false,
+      "web_url": "https://gitcode.com/openHiTLS/openhitls/merge_requests/1881",
+      "merge_request_type": "MergeRequest",
+      "added_lines": 429,
+      "removed_lines": 33,
+      "diff_refs": {
+        "base_sha": "b6cb0f9e054922547ce0609b9811d7f68567e084",
+        "head_sha": "d7831248b3c85bd75f6748e99eafae3884974848",
+        "start_sha": "8a489d9a8229e67632bbc63103421131f45c6496"
+      },
+      "notes": 6,
+      "source_git_url": "git@gitcode.com:user-f/openhitls.git",
+      "can_merge_check": false,
+      "mergeable": true,
+      "locked": false,
+      "visibility_reason": "public"
+    }
+  ]
+}

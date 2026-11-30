@@ -1,0 +1,11 @@
+{
+  "request": "GET /api/v5/user/issues?filter=assigned&state=progressing&per_page=20",
+  "status": 400,
+  "headers": {},
+  "body": {
+    "error_code": 400,
+    "error_code_name": "UN_KNOW",
+    "error_message": "Orchestration error: Invalid query parameter: state, enum value required",
+    "trace_id": "c450911747ef5736088bd11fbda7be9c"
+  }
+}

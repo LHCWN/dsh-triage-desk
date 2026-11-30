@@ -1,0 +1,192 @@
+{
+  "request": "GET /api/v5/repos/cann/ops-nn/pulls/16771/comments?per_page=20",
+  "status": 200,
+  "headers": {
+    "total_count": "13",
+    "total_page": "1"
+  },
+  "body": [
+    {
+      "id": 204991687,
+      "discussion_id": "a40ca4c822f8172f6ba01d0c29aae9a9d82c91d6",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T18:40:12+08:00",
+      "updated_at": "2026-12-01T02:57:30+08:00",
+      "user": {
+        "id": "00000000000000000000001c",
+        "login": "robot-c",
+        "name": "robot-c",
+        "html_url": "https://gitcode.com/robot-c"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204991730,
+      "discussion_id": "585d555dc1910e1711dd29ac223ea779e7887884",
+      "body": "/compile",
+      "created_at": "2026-11-28T18:40:26+08:00",
+      "updated_at": "2026-11-28T18:40:26+08:00",
+      "user": {
+        "id": "00000000000000000000001d",
+        "login": "user-t",
+        "name": "user-t",
+        "html_url": "https://gitcode.com/user-t"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204994015,
+      "discussion_id": "e185f5ef939f140770940b282a72ef94c658bce3",
+      "body": "/compile",
+      "created_at": "2026-11-28T18:49:04+08:00",
+      "updated_at": "2026-11-28T18:49:04+08:00",
+      "user": {
+        "id": "00000000000000000000001d",
+        "login": "user-t",
+        "name": "user-t",
+        "html_url": "https://gitcode.com/user-t"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204995505,
+      "discussion_id": "de1279aaaebe7b2bbda522c85179740804394f52",
+      "body": "/compile",
+      "created_at": "2026-11-28T18:57:22+08:00",
+      "updated_at": "2026-11-28T18:57:22+08:00",
+      "user": {
+        "id": "00000000000000000000001d",
+        "login": "user-t",
+        "name": "user-t",
+        "html_url": "https://gitcode.com/user-t"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204997590,
+      "discussion_id": "10713ba55b3057d1b743ac38066e5c16c1d92da1",
+      "body": "/compile",
+      "created_at": "2026-11-28T19:07:04+08:00",
+      "updated_at": "2026-11-28T19:07:04+08:00",
+      "user": {
+        "id": "00000000000000000000001d",
+        "login": "user-t",
+        "name": "user-t",
+        "html_url": "https://gitcode.com/user-t"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204998363,
+      "discussion_id": "d7c7a83e64af66a3e4f7a8e22222f4324d97db87",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T19:11:55+08:00",
+      "updated_at": "2026-11-28T19:11:55+08:00",
+      "user": {
+        "id": "00000000000000000000001c",
+        "login": "robot-c",
+        "name": "robot-c",
+        "html_url": "https://gitcode.com/robot-c"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204999076,
+      "discussion_id": "32c8e2413fa6f86933c84f5bb0eb03edc3a91f61",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T19:16:07+08:00",
+      "updated_at": "2026-11-28T19:16:07+08:00",
+      "user": {
+        "id": "00000000000000000000001c",
+        "login": "robot-c",
+        "name": "robot-c",
+        "html_url": "https://gitcode.com/robot-c"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204999229,
+      "discussion_id": "9ee050b6214c7bb2019ebc27175829befac3c854",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T19:17:04+08:00",
+      "updated_at": "2026-11-28T19:17:04+08:00",
+      "user": {
+        "id": "00000000000000000000001c",
+        "login": "robot-c",
+        "name": "robot-c",
+        "html_url": "https://gitcode.com/robot-c"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204999815,
+      "discussion_id": "c3fdfad077ca84b057f4ad73372dee613b91f62e",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T19:21:13+08:00",
+      "updated_at": "2026-11-28T19:21:13+08:00",
+      "user": {
+        "id": "00000000000000000000001c",
+        "login": "robot-c",
+        "name": "robot-c",
+        "html_url": "https://gitcode.com/robot-c"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 205005016,
+      "discussion_id": "15943ea0a84be68dcadb7368863567e09bcd64ec",
+      "body": "/approve\n/lgtm",
+      "created_at": "2026-11-28T19:57:49+08:00",
+      "updated_at": "2026-11-28T19:57:49+08:00",
+      "user": {
+        "id": "00000000000000000000001e",
+        "login": "user-u",
+        "name": "user-u",
+        "html_url": "https://gitcode.com/user-u"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 205006161,
+      "discussion_id": "8e0e05a15621fc21a6eea1a48bd60c3778ccd141",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T20:05:29+08:00",
+      "updated_at": "2026-11-28T20:05:29+08:00",
+      "user": {
+        "id": "00000000000000000000001f",
+        "login": "user-v",
+        "name": "user-v",
+        "html_url": "https://gitcode.com/user-v"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 205009286,
+      "discussion_id": "7ec3dc3e78d50aa71824375d26166b3031b683d7",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T20:33:28+08:00",
+      "updated_at": "2026-11-28T20:33:28+08:00",
+      "user": {
+        "id": "00000000000000000000001f",
+        "login": "user-v",
+        "name": "user-v",
+        "html_url": "https://gitcode.com/user-v"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 205554030,
+      "discussion_id": "fa4ae61d2cb048ebe4c00692371007804567d68b",
+      "body": "/lgtm\n/approve\nby agent",
+      "created_at": "2026-12-01T02:57:25+08:00",
+      "updated_at": "2026-12-01T02:57:25+08:00",
+      "user": {
+        "id": "000000000000000000000020",
+        "login": "user-w",
+        "name": "user-w",
+        "html_url": "https://gitcode.com/user-w"
+      },
+      "comment_type": "pr_comment"
+    }
+  ]
+}
