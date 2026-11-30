@@ -60,6 +60,8 @@ Use read-only checks before changing the profile:
 `npm run check` is the deterministic gate. It does not exercise a live DSH host,
 a real terminal, or clicking the panel:
 
+- `test:unit` runs the `node:test` suite, which pins today's snapshot output
+  against a fake `gh` ([ARCHITECTURE.md](ARCHITECTURE.md#verification));
 - `smoke:render` renders the real client with a fixture and exercises settings
   callbacks through a deterministic hook runner; it is not a browser/DOM test;
 - `smoke:client` tests subscriber lifetimes, visibility changes and polling with

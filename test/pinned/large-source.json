@@ -1,0 +1,338 @@
+{
+  "snapshot": {
+    "ok": true,
+    "status": "ok",
+    "generatedAt": "2026-01-08T12:00:00.000Z",
+    "sources": [
+      {
+        "kind": "user",
+        "login": "me",
+        "label": "me",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "llvm",
+        "label": "llvm",
+        "repos": 2,
+        "large": true
+      }
+    ],
+    "orgs": [
+      "llvm"
+    ],
+    "org": "llvm",
+    "user": {
+      "login": "me",
+      "name": "Me",
+      "avatarUrl": null
+    },
+    "settings": {
+      "orgs": [],
+      "includePersonal": true,
+      "sourcesAuto": true,
+      "refreshSeconds": 1200,
+      "requireGreenChecks": true,
+      "includeBotReviews": false
+    },
+    "counts": {
+      "review": 1,
+      "rereview": 0,
+      "feedback": 0,
+      "merge": 0,
+      "respond": 0,
+      "ci": 2,
+      "issues": 1,
+      "total": 4
+    },
+    "sections": [
+      {
+        "id": "review",
+        "items": [
+          {
+            "id": "llvm/llvm-project#310",
+            "kind": "pull",
+            "source": {
+              "kind": "org",
+              "login": "llvm",
+              "label": "llvm"
+            },
+            "repo": "llvm/llvm-project",
+            "number": 310,
+            "title": "PR 310",
+            "url": "https://github.com/llvm/llvm-project/pull/310",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-310",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "review",
+            "reason": "review-requested",
+            "reasonDetail": "direct review request",
+            "optional": false,
+            "waitingOn": [
+              "you"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "rereview",
+        "items": []
+      },
+      {
+        "id": "feedback",
+        "items": []
+      },
+      {
+        "id": "merge",
+        "items": []
+      },
+      {
+        "id": "respond",
+        "items": []
+      },
+      {
+        "id": "ci",
+        "items": [
+          {
+            "id": "llvm/llvm-project#311",
+            "kind": "pull",
+            "source": {
+              "kind": "org",
+              "login": "llvm",
+              "label": "llvm"
+            },
+            "repo": "llvm/llvm-project",
+            "number": 311,
+            "title": "PR 311",
+            "url": "https://github.com/llvm/llvm-project/pull/311",
+            "author": {
+              "login": "me",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-311",
+            "checks": {
+              "state": "failure",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "ci",
+            "reason": "checks-failing",
+            "reasonDetail": "0 failing check(s) on the pull request head"
+          },
+          {
+            "id": "llvm@llvm/llvm-project@users/me/fix-crash",
+            "kind": "branch",
+            "source": {
+              "kind": "org",
+              "login": "llvm",
+              "label": "llvm"
+            },
+            "section": "ci",
+            "repo": "llvm/llvm-project",
+            "ref": "users/me/fix-crash",
+            "defaultBranch": false,
+            "commit": "b-users/me/fix-crash",
+            "title": "users/me/fix-crash — llvm/llvm-project",
+            "url": "https://github.com/llvm/llvm-project/tree/users/me/fix-crash",
+            "author": {
+              "login": "me",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": null,
+            "updatedAt": "2026-01-07T09:00:00Z",
+            "reason": "branch-checks-failing",
+            "reasonDetail": "branch you pushed in the last week",
+            "checks": {
+              "state": "failure",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": []
+          }
+        ]
+      },
+      {
+        "id": "issues",
+        "items": [
+          {
+            "id": "me/app#503",
+            "kind": "issue",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "section": "issues",
+            "repo": "me/app",
+            "number": 503,
+            "title": "Issue 503",
+            "url": "https://github.com/me/app/issues/503",
+            "author": {
+              "login": "reporter",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": null,
+            "checks": null,
+            "labels": [],
+            "assignees": [],
+            "reason": "new-unassigned",
+            "reasonDetail": "opened in the last 30 days and unassigned",
+            "lastActivity": null
+          }
+        ]
+      }
+    ],
+    "warnings": [
+      {
+        "code": "source-degraded",
+        "kind": "limit",
+        "source": "llvm",
+        "params": {
+          "max": 25
+        },
+        "message": "llvm: too large for GitHub to search in full; each pull request list shows the 25 most recently updated"
+      },
+      {
+        "code": "branch-scan-narrowed",
+        "kind": "limit",
+        "source": "llvm",
+        "params": {
+          "login": "me",
+          "scanned": 2,
+          "total": 2
+        },
+        "message": "llvm: branch CI checks only branches with \"me\" in their name, in the 2 repositories you work in"
+      },
+      {
+        "code": "new-issues-skipped",
+        "kind": "limit",
+        "source": "llvm",
+        "params": {
+          "count": 3,
+          "days": 30
+        },
+        "message": "llvm: 3 new unassigned issues in the last 30 days are not listed, too many to triage here"
+      }
+    ],
+    "meta": {
+      "calls": [
+        {
+          "call": "ViewerSources",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "search-page:reviewRequested:org:llvm",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "search-page:reviewedBy:org:llvm",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "search-page:authored:org:llvm",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:llvm",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "contributions:org:llvm",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches-repo:org:llvm",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches-repo:org:llvm",
+          "cost": 1,
+          "remaining": 4000
+        }
+      ],
+      "rateLimit": {
+        "cost": 11,
+        "remaining": 4000,
+        "resetAt": "2026-01-01T11:00:00Z"
+      }
+    }
+  },
+  "sourceKeys": {
+    "user:me": {
+      "level": 0,
+      "large": false
+    },
+    "org:llvm": {
+      "level": 2,
+      "large": true
+    }
+  }
+}

@@ -1,0 +1,386 @@
+{
+  "snapshot": {
+    "ok": true,
+    "status": "partial",
+    "generatedAt": "2026-01-08T12:00:00.000Z",
+    "sources": [
+      {
+        "kind": "user",
+        "login": "me",
+        "label": "me",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "acme",
+        "label": "acme",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "globex",
+        "label": "globex",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "initech",
+        "label": "initech",
+        "repos": 0,
+        "large": false
+      }
+    ],
+    "orgs": [
+      "acme",
+      "globex",
+      "initech"
+    ],
+    "org": "acme",
+    "user": {
+      "login": "me",
+      "name": "Me",
+      "avatarUrl": null
+    },
+    "settings": {
+      "orgs": [],
+      "includePersonal": true,
+      "sourcesAuto": true,
+      "refreshSeconds": 1200,
+      "requireGreenChecks": true,
+      "includeBotReviews": false
+    },
+    "counts": {
+      "review": 2,
+      "rereview": 0,
+      "feedback": 0,
+      "merge": 0,
+      "respond": 3,
+      "ci": 0,
+      "issues": 0,
+      "total": 5
+    },
+    "sections": [
+      {
+        "id": "review",
+        "items": [
+          {
+            "id": "acme/app#7",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "acme/app",
+            "number": 7,
+            "title": "PR 7",
+            "url": "https://github.com/acme/app/pull/7",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-7",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "review",
+            "reason": "review-requested",
+            "reasonDetail": "direct review request",
+            "optional": false,
+            "waitingOn": [
+              "you"
+            ]
+          },
+          {
+            "id": "globex/app#81",
+            "kind": "pull",
+            "source": {
+              "kind": "org",
+              "login": "globex",
+              "label": "globex"
+            },
+            "repo": "globex/app",
+            "number": 81,
+            "title": "PR 81",
+            "url": "https://github.com/globex/app/pull/81",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-81",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "review",
+            "reason": "review-requested",
+            "reasonDetail": "direct review request",
+            "optional": false,
+            "waitingOn": [
+              "you"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "rereview",
+        "items": []
+      },
+      {
+        "id": "feedback",
+        "items": []
+      },
+      {
+        "id": "merge",
+        "items": []
+      },
+      {
+        "id": "respond",
+        "items": [
+          {
+            "id": "acme/app#230",
+            "kind": "issue",
+            "source": {
+              "kind": "org",
+              "login": "acme",
+              "label": "acme"
+            },
+            "section": "respond",
+            "repo": "acme/app",
+            "number": 230,
+            "title": "Issue 230",
+            "url": "https://github.com/acme/app/issues/230",
+            "author": {
+              "login": "teammate",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-05T08:00:00Z",
+            "updatedAt": "2026-01-06T08:00:00Z",
+            "checks": null,
+            "labels": [],
+            "assignees": [
+              "me"
+            ],
+            "reason": "assigned-to-you",
+            "reasonDetail": "assigned to you",
+            "lastActivity": null
+          },
+          {
+            "id": "globex/app#230",
+            "kind": "issue",
+            "source": {
+              "kind": "org",
+              "login": "globex",
+              "label": "globex"
+            },
+            "section": "respond",
+            "repo": "globex/app",
+            "number": 230,
+            "title": "Issue 230",
+            "url": "https://github.com/globex/app/issues/230",
+            "author": {
+              "login": "teammate",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-05T08:00:00Z",
+            "updatedAt": "2026-01-06T08:00:00Z",
+            "checks": null,
+            "labels": [],
+            "assignees": [
+              "me"
+            ],
+            "reason": "assigned-to-you",
+            "reasonDetail": "assigned to you",
+            "lastActivity": null
+          },
+          {
+            "id": "initech/app#230",
+            "kind": "issue",
+            "source": {
+              "kind": "org",
+              "login": "initech",
+              "label": "initech"
+            },
+            "section": "respond",
+            "repo": "initech/app",
+            "number": 230,
+            "title": "Issue 230",
+            "url": "https://github.com/initech/app/issues/230",
+            "author": {
+              "login": "teammate",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-05T08:00:00Z",
+            "updatedAt": "2026-01-06T08:00:00Z",
+            "checks": null,
+            "labels": [],
+            "assignees": [
+              "me"
+            ],
+            "reason": "assigned-to-you",
+            "reasonDetail": "assigned to you",
+            "lastActivity": null
+          }
+        ]
+      },
+      {
+        "id": "ci",
+        "items": []
+      },
+      {
+        "id": "issues",
+        "items": []
+      }
+    ],
+    "warnings": [
+      {
+        "code": "graphql-viewer",
+        "message": "Organization memberships are hidden"
+      },
+      {
+        "code": "search-unavailable",
+        "message": "me: issue search failed: {\"data\":null,\"errors\":[{\"message\":\"Something went wrong while executing your query.\"}]}"
+      },
+      {
+        "code": "source-unavailable",
+        "message": "org:acme: pull request search failed: gh: Could not resolve to an Organization"
+      },
+      {
+        "code": "graphql-search",
+        "message": "org:globex: Resource not accessible by integration"
+      },
+      {
+        "code": "graphql-source",
+        "message": "org:initech: Could not resolve to a RepositoryOwner"
+      },
+      {
+        "code": "source-empty",
+        "message": "org:initech: no repositories were returned"
+      }
+    ],
+    "meta": {
+      "calls": [
+        {
+          "call": "ViewerSources",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:acme",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:globex",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:globex",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:initech",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:initech",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:acme",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:globex",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:initech",
+          "cost": 1,
+          "remaining": 4000
+        }
+      ],
+      "rateLimit": {
+        "cost": 11,
+        "remaining": 4000,
+        "resetAt": "2026-01-01T11:00:00Z"
+      }
+    }
+  },
+  "sourceKeys": {
+    "user:me": {
+      "level": 0,
+      "large": false
+    },
+    "org:acme": {
+      "level": 0,
+      "large": false
+    },
+    "org:globex": {
+      "level": 0,
+      "large": false
+    },
+    "org:initech": {
+      "level": 0,
+      "large": false
+    }
+  }
+}

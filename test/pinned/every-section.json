@@ -1,0 +1,782 @@
+{
+  "snapshot": {
+    "ok": true,
+    "status": "ok",
+    "generatedAt": "2026-01-08T12:00:00.000Z",
+    "sources": [
+      {
+        "kind": "user",
+        "login": "me",
+        "label": "me",
+        "repos": 1,
+        "large": false
+      },
+      {
+        "kind": "org",
+        "login": "acme",
+        "label": "acme",
+        "repos": 1,
+        "large": false
+      }
+    ],
+    "orgs": [
+      "acme"
+    ],
+    "org": "acme",
+    "user": {
+      "login": "me",
+      "name": "Me",
+      "avatarUrl": null
+    },
+    "settings": {
+      "orgs": [],
+      "includePersonal": true,
+      "sourcesAuto": true,
+      "refreshSeconds": 1200,
+      "requireGreenChecks": true,
+      "includeBotReviews": false
+    },
+    "counts": {
+      "review": 2,
+      "rereview": 3,
+      "feedback": 1,
+      "merge": 2,
+      "respond": 3,
+      "ci": 3,
+      "issues": 1,
+      "total": 15
+    },
+    "sections": [
+      {
+        "id": "review",
+        "items": [
+          {
+            "id": "acme/app#1",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "acme/app",
+            "number": 1,
+            "title": "PR 1",
+            "url": "https://github.com/acme/app/pull/1",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-1",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "review",
+            "reason": "review-requested",
+            "reasonDetail": "direct review request",
+            "optional": false,
+            "waitingOn": [
+              "you"
+            ]
+          },
+          {
+            "id": "acme/app#21",
+            "kind": "pull",
+            "source": {
+              "kind": "org",
+              "login": "acme",
+              "label": "acme"
+            },
+            "repo": "acme/app",
+            "number": 21,
+            "title": "PR 21",
+            "url": "https://github.com/acme/app/pull/21",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-21",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "review",
+            "reason": "team-review-requested",
+            "reasonDetail": "team platform request (you are a member)",
+            "optional": false,
+            "waitingOn": [
+              "team:platform"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "rereview",
+        "items": [
+          {
+            "id": "acme/app#2",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "acme/app",
+            "number": 2,
+            "title": "PR 2",
+            "url": "https://github.com/acme/app/pull/2",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": "APPROVED",
+            "approvedBy": [
+              {
+                "login": "review-app",
+                "bot": true
+              },
+              {
+                "login": "colleague",
+                "bot": false
+              }
+            ],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-2",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": {
+              "state": "COMMENTED",
+              "submittedAt": "2026-01-06T10:30:00Z"
+            },
+            "lastActivity": {
+              "kind": "review",
+              "author": "colleague",
+              "at": "2026-01-06T12:30:00Z",
+              "mine": false
+            },
+            "section": "rereview",
+            "optional": false,
+            "rereviewCause": "new-head",
+            "reason": "changes-after-my-review",
+            "reasonDetail": "new head b2 committed 2026-01-06T11:00:00Z; your last action was 2026-01-06T10:30:00Z"
+          },
+          {
+            "id": "acme/app#3",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "acme/app",
+            "number": 3,
+            "title": "PR 3",
+            "url": "https://github.com/acme/app/pull/3",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-3",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": {
+              "state": "COMMENTED",
+              "submittedAt": "2026-01-06T10:30:00Z"
+            },
+            "lastActivity": {
+              "kind": "review",
+              "author": "me",
+              "at": "2026-01-06T10:30:00Z",
+              "mine": true
+            },
+            "section": "rereview",
+            "optional": false,
+            "rereviewCause": "re-requested",
+            "reason": "re-review-requested",
+            "reasonDetail": "the author re-requested your review; your last action was 2026-01-06T10:30:00Z"
+          },
+          {
+            "id": "acme/app#4",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "acme/app",
+            "number": 4,
+            "title": "PR 4",
+            "url": "https://github.com/acme/app/pull/4",
+            "author": {
+              "login": "author",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": null,
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": null,
+            "headRefName": "feature-4",
+            "checks": {
+              "state": "none",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": {
+              "state": "COMMENTED",
+              "submittedAt": "2026-01-06T10:00:00Z"
+            },
+            "lastActivity": {
+              "kind": "comment",
+              "author": null,
+              "at": "2026-01-06T11:00:00Z",
+              "mine": false
+            },
+            "section": "rereview",
+            "optional": false,
+            "rereviewCause": "author-reply",
+            "reason": "author-replied",
+            "reasonDetail": "author replied to you at 2026-01-06T11:00:00Z; your last action was 2026-01-06T10:00:00Z"
+          }
+        ]
+      },
+      {
+        "id": "feedback",
+        "items": [
+          {
+            "id": "me/app#5",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "me/app",
+            "number": 5,
+            "title": "PR 5",
+            "url": "https://github.com/me/app/pull/5",
+            "author": {
+              "login": "me",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": "APPROVED",
+            "approvedBy": [
+              {
+                "login": "reviewer",
+                "bot": false
+              }
+            ],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
+            "headRefName": "feature-5",
+            "checks": {
+              "state": "success",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": {
+              "kind": "comment",
+              "author": null,
+              "at": "2026-01-06T11:00:00Z",
+              "mine": false
+            },
+            "section": "feedback",
+            "reason": "review-feedback",
+            "reasonDetail": "review-feedback"
+          }
+        ]
+      },
+      {
+        "id": "merge",
+        "items": [
+          {
+            "id": "me/app#5",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "me/app",
+            "number": 5,
+            "title": "PR 5",
+            "url": "https://github.com/me/app/pull/5",
+            "author": {
+              "login": "me",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": "APPROVED",
+            "approvedBy": [
+              {
+                "login": "reviewer",
+                "bot": false
+              }
+            ],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
+            "headRefName": "feature-5",
+            "checks": {
+              "state": "success",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": {
+              "kind": "comment",
+              "author": null,
+              "at": "2026-01-06T11:00:00Z",
+              "mine": false
+            },
+            "section": "merge",
+            "reason": "ready-to-merge",
+            "reasonDetail": "review decision approved; checks success"
+          },
+          {
+            "id": "me/app#6",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "me/app",
+            "number": 6,
+            "title": "PR 6",
+            "url": "https://github.com/me/app/pull/6",
+            "author": {
+              "login": "me",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": "APPROVED",
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
+            "headRefName": "feature-6",
+            "checks": {
+              "state": "success",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "merge",
+            "reason": "ready-to-merge",
+            "reasonDetail": "review decision approved; checks success"
+          }
+        ]
+      },
+      {
+        "id": "respond",
+        "items": [
+          {
+            "id": "me/app#7",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "me/app",
+            "number": 7,
+            "title": "PR 7",
+            "url": "https://github.com/me/app/pull/7",
+            "author": {
+              "login": "me",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": "APPROVED",
+            "approvedBy": [],
+            "mergeable": "CONFLICTING",
+            "mergeStateStatus": "CLEAN",
+            "headRefName": "feature-7",
+            "checks": {
+              "state": "success",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "respond",
+            "reason": "conflict",
+            "reasonDetail": "conflict"
+          },
+          {
+            "id": "me/app#31",
+            "kind": "issue",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "section": "respond",
+            "repo": "me/app",
+            "number": 31,
+            "title": "Issue 31",
+            "url": "https://github.com/me/app/issues/31",
+            "author": {
+              "login": "me",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-05T08:00:00Z",
+            "updatedAt": "2026-01-06T08:00:00Z",
+            "reviewDecision": null,
+            "mergeable": null,
+            "checks": null,
+            "labels": [],
+            "assignees": [],
+            "reason": "mentioned",
+            "reasonDetail": "you were @-mentioned and have not replied yet",
+            "lastActivity": {
+              "kind": "comment",
+              "author": null,
+              "at": "2026-01-07T11:00:00Z",
+              "mine": false
+            }
+          },
+          {
+            "id": "me/app#30",
+            "kind": "issue",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "section": "respond",
+            "repo": "me/app",
+            "number": 30,
+            "title": "Issue 30",
+            "url": "https://github.com/me/app/issues/30",
+            "author": {
+              "login": "teammate",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-05T08:00:00Z",
+            "updatedAt": "2026-01-06T08:00:00Z",
+            "checks": null,
+            "labels": [],
+            "assignees": [
+              "me"
+            ],
+            "reason": "assigned-to-you",
+            "reasonDetail": "assigned to you",
+            "lastActivity": null
+          }
+        ]
+      },
+      {
+        "id": "ci",
+        "items": [
+          {
+            "id": "me/app#8",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "repo": "me/app",
+            "number": 8,
+            "title": "PR 8",
+            "url": "https://github.com/me/app/pull/8",
+            "author": {
+              "login": "me",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-01T08:00:00Z",
+            "updatedAt": "2026-01-01T12:00:00Z",
+            "draft": false,
+            "reviewDecision": "APPROVED",
+            "approvedBy": [],
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "UNSTABLE",
+            "headRefName": "feature-8",
+            "checks": {
+              "state": "failure",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": [],
+            "myReview": null,
+            "lastActivity": null,
+            "section": "ci",
+            "reason": "checks-failing",
+            "reasonDetail": "0 failing check(s) on the pull request head"
+          },
+          {
+            "id": "me@me/app@main",
+            "kind": "branch",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "section": "ci",
+            "repo": "me/app",
+            "ref": "main",
+            "defaultBranch": true,
+            "commit": "commit-main",
+            "title": "main — me/app",
+            "url": "https://github.com/me/app/tree/main",
+            "author": {
+              "login": "teammate",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": null,
+            "updatedAt": "2025-11-01T00:00:00Z",
+            "reason": "branch-checks-failing",
+            "reasonDetail": "default branch of a repository you administer",
+            "checks": {
+              "state": "failure",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": []
+          },
+          {
+            "id": "me@me/app@six-days",
+            "kind": "branch",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "section": "ci",
+            "repo": "me/app",
+            "ref": "six-days",
+            "defaultBranch": false,
+            "commit": "commit-six-days",
+            "title": "six-days — me/app",
+            "url": "https://github.com/me/app/tree/six-days",
+            "author": {
+              "login": "me",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": null,
+            "updatedAt": "2026-01-02T12:00:00Z",
+            "reason": "branch-checks-failing",
+            "reasonDetail": "branch you pushed in the last week",
+            "checks": {
+              "state": "failure",
+              "failing": [],
+              "pending": 0,
+              "total": 0,
+              "truncated": false
+            },
+            "labels": [],
+            "assignees": []
+          }
+        ]
+      },
+      {
+        "id": "issues",
+        "items": [
+          {
+            "id": "me/app#32",
+            "kind": "issue",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me"
+            },
+            "section": "issues",
+            "repo": "me/app",
+            "number": 32,
+            "title": "Issue 32",
+            "url": "https://github.com/me/app/issues/32",
+            "author": {
+              "login": "reporter",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-04T08:00:00Z",
+            "updatedAt": null,
+            "checks": null,
+            "labels": [],
+            "assignees": [],
+            "reason": "new-unassigned",
+            "reasonDetail": "opened in the last 30 days and unassigned",
+            "lastActivity": null
+          }
+        ]
+      }
+    ],
+    "warnings": [],
+    "meta": {
+      "calls": [
+        {
+          "call": "ViewerSources",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "pulls:org:acme",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "issues:org:acme",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:user:me",
+          "cost": 1,
+          "remaining": 4000
+        },
+        {
+          "call": "branches:org:acme",
+          "cost": 1,
+          "remaining": 4000
+        }
+      ],
+      "rateLimit": {
+        "cost": 7,
+        "remaining": 4000,
+        "resetAt": "2026-01-01T11:00:00Z"
+      }
+    }
+  },
+  "sourceKeys": {
+    "user:me": {
+      "level": 0,
+      "large": false
+    },
+    "org:acme": {
+      "level": 0,
+      "large": false
+    }
+  }
+}
