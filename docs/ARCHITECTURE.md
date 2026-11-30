@@ -281,8 +281,7 @@ files `npm pack` ships and fails on a missing one.
     `parseSshConfigHosts` / `readSshHostAliases` (literal `Host` aliases
     whose `HostName` is one of those hosts), `chooseCloneRepo` (upstream,
     origin, first remote of a forge; a repository key), `matchClone` and
-    `lookupRepoPath` (by repository key, case-insensitive apart from the
-    forge ID);
+    `lookupRepoPath` (by repository key, case-insensitive);
   - `posix-scripts.js`, `windows-scripts.js`, `terminal-plan.js` — POSIX and
     PowerShell 5.1 launcher/login scripts (draft, paste, clipboard and login
     variants), `openTerminalPlan(platform, capabilities)` (macOS `app`:
@@ -483,8 +482,10 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
 - **Repository keys.** Every clone lookup is keyed by forge and slug: a bare
   `owner/repo` is GitHub's (so saved `repoPaths` and SSH choices keep their
   meaning), other forges use `<forge>:owner/repo`. Keys compare
-  case-insensitively, the forge ID exactly. `parseRepoKey` accepts a key
-  only for a registered forge whose `parseSlug` accepts the slug.
+  case-insensitively (`sameRepoKey`). `parseRepoKey` accepts a key of at
+  most `MAX_REPO_KEY` characters only for a registered forge whose
+  `parseSlug` accepts the slug, and gives its one spelling: the forge ID in
+  lower case, `github:` as no prefix; saves and normalization store that.
   `publicConfig` advertises `supportsForgeRepoKeys`; the client sends a
   prefixed key only to such a host.
 - **Remotes.** `remoteHosts.any` matches remotes of every transport,

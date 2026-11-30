@@ -17,6 +17,7 @@ import {
   BUILTIN_SCENARIOS,
   FORGE_LAUNCH,
   FORGE_ID,
+  MAX_RENDERED_PROMPT,
   chooseCloneRepo,
   lookupRepoPath,
   matchClone,
@@ -126,6 +127,11 @@ test('a built-in without the forge\'s own text, and an edited prompt, get the fo
   const config = { scenarios: [{ id: 'mine', label: 'Mine', scope: 'item', sections: ['review'], prompt: 'Look at {repo}!{number}: {url}' }] }
   assert.equal(launchFor({ config }).renderScenarioPrompt({ url: FAKE_MR, scenario: 'mine' }).prompt, `Look at group/sub/app!12: ${FAKE_MR}\n\n` + NOTE('posix'))
   assert.equal(launchFor({ config }).renderScenarioPrompt({ url: GITHUB_PR, scenario: 'mine' }).prompt, `Look at acme/widgets!288: ${GITHUB_PR}`, 'GitHub rows get no note')
+  // Each {links} renders the item's block again: far past the limit.
+  const long = { scenarios: [{ id: 'long', label: 'Long', scope: 'item', sections: ['review'], prompt: '{url}\n' + '{links}\n'.repeat(400) }] }
+  const cut = launchFor({ config: long }).renderScenarioPrompt({ url: FAKE_MR, scenario: 'long' }).prompt
+  assert.equal(Array.from(cut).length, MAX_RENDERED_PROMPT, 'a long prompt is cut to the limit')
+  assert.ok(cut.endsWith('…\n\n' + NOTE('posix')), 'the note survives the cut')
 })
 
 test('a group of one forge renders that forge\'s text; a mixed group lists each forge\'s links under its heading with its note', () => {
@@ -172,6 +178,8 @@ test('clone remotes and SSH aliases are matched against each forge\'s hosts', ()
   assert.equal(repo('https://github.com/acme/app'), 'github acme/app')
   assert.equal(repo('git@github.com:group/sub/app.git'), null, 'GitHub slugs have two segments')
   assert.equal(repo('git@other:acme/app.git'), null)
+  assert.equal(repo('https://github.com/acme//app.git'), 'github acme/app', 'an empty path segment is ignored, as before')
+  assert.equal(repo('git@forge.example:group//sub/app.git'), 'fake group/sub/app')
   assert.equal(chooseCloneRepo([{ name: 'origin', url: 'git@forge.example:acme/app.git' }], aliases, BOTH), 'fake:acme/app', 'the picker answers a repository key')
   assert.equal(chooseCloneRepo([{ name: 'origin', url: 'git@github.com:acme/app.git' }], aliases, BOTH), 'acme/app')
 })
@@ -202,12 +210,15 @@ test('the same owner/repo on both forges matches each forge\'s own checkout; a m
 })
 
 test('manual repository paths: a bare key is GitHub\'s, a prefixed key its forge\'s', () => {
-  const saved = { 'acme/app': '/gh', 'fake:acme/app': '/fake', 'Fake:acme/x': '/bad', 'github:acme/y': '/bad' }
+  const saved = { 'acme/app': '/gh', 'fake:acme/app': '/fake', 'Fake:acme/x': '/x', 'github:acme/y': '/y', 'other:acme/z': '/bad' }
   const paths = normalizeLauncherConfig({ repoPaths: saved }, BOTH).repoPaths
-  assert.deepEqual(paths, { 'acme/app': '/gh', 'fake:acme/app': '/fake' }, 'forge IDs are lower case and GitHub has no prefix')
+  assert.deepEqual(paths, { 'acme/app': '/gh', 'fake:acme/app': '/fake', 'fake:acme/x': '/x', 'acme/y': '/y' },
+    'keys are read in their one spelling: a lower-case forge ID, none for GitHub')
   assert.equal(lookupRepoPath(paths, 'acme/app'), '/gh')
   assert.equal(lookupRepoPath(paths, 'fake:ACME/APP'), '/fake')
-  assert.deepEqual(normalizeLauncherConfig({ repoPaths: saved }).repoPaths, { 'acme/app': '/gh' }, 'an unregistered forge\'s key is dropped')
+  assert.deepEqual(normalizeLauncherConfig({ repoPaths: saved }).repoPaths, { 'acme/app': '/gh', 'acme/y': '/y' }, 'an unregistered forge\'s key is dropped')
+  const long = 'fake:' + 'group/'.repeat(60) + 'app'
+  assert.deepEqual(normalizeLauncherConfig({ repoPaths: { [long]: '/long' } }, BOTH).repoPaths, {}, 'an over-long key is dropped, never cut short')
 })
 
 test('a row, a plain terminal and a manual override each open their own forge\'s checkout', async () => {
@@ -239,9 +250,12 @@ test('a save accepts a prefixed repository key only for a registered forge, and 
   const launcher = normalizeLauncherConfig({}, BOTH)
   const patch = (repoPaths, forges = BOTH) => sanitizePatch({ repoPaths }, launcher, FORGE_SETTINGS, forges).repoPaths
   assert.deepEqual(patch({ 'acme/app': '/a', 'fake:group/sub/app': '/b' }), { 'acme/app': '/a', 'fake:group/sub/app': '/b' })
-  for (const key of ['github:acme/app', 'other:acme/app', 'fake:app', 'acme/sub/app', 'Fake:acme/app']) {
+  assert.deepEqual(patch({ 'Fake:group/app': '/a', 'GitHub:acme/app': '/b' }), { 'fake:group/app': '/a', 'acme/app': '/b' },
+    'a forge ID is saved in its one spelling, and GitHub\'s without a prefix')
+  for (const key of ['other:acme/app', 'fake:app', 'acme/sub/app', ':acme/app', 'fake:' + 'group/'.repeat(60) + 'app']) {
     assert.throws(() => patch({ [key]: '/a' }), (error) => error instanceof BadRequest && /invalid repository key/.test(error.message), key)
   }
+  assert.throws(() => patch({ 'github:acme/app': '/a', 'acme/app': '/b' }), /duplicate/)
   assert.throws(() => patch({ 'fake:acme/app': '/a' }, FORGE_LAUNCH), BadRequest, 'production knows no fake forge')
   assert.throws(() => patch({ 'fake:acme/app': '/a', 'fake:ACME/app': '/b' }), /duplicate/)
   const config = publicConfig(normalizeSettings({}), { sources: [], editable: true }, launcher, {})

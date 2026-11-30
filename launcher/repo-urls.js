@@ -110,6 +110,7 @@ export function remoteToRepo(value, sshHosts, forges = FORGE_LAUNCH) {
   if (viaSsh && aliases.has(host)) host = aliases.get(host)
   const forge = forges.find(({ remoteHosts }) => remoteHosts.any.includes(host) || (viaSsh && remoteHosts.ssh.includes(host)))
   if (forge === undefined) return null
-  const repo = forge.parseSlug(repoPath.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, ''))
+  // Empty path segments (`acme//app`) are ignored, as git hosts do.
+  const repo = forge.parseSlug(repoPath.replace(/\/{2,}/g, '/').replace(/^\/|\/$/g, '').replace(/\.git$/i, ''))
   return repo === null ? null : { forge: forge.id, ...repo }
 }

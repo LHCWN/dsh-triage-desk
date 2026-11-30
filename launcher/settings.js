@@ -51,10 +51,11 @@ function normalizeRepoPaths(value, forges) {
   let count = 0
   for (const key of Object.keys(input)) {
     if (count >= MAX_REPO_PATHS) break
-    if (parseRepoKey(key, forges) === null) continue
+    const parsed = parseRepoKey(key, forges)
+    if (parsed === null || Object.hasOwn(out, parsed.key)) continue
     const clean = normalizeAbsolutePath(input[key])
     if (clean === '') continue
-    out[key.slice(0, 140)] = clean
+    out[parsed.key] = clean
     count += 1
   }
   return out

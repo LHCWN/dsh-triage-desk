@@ -55,18 +55,22 @@ export function sameRepoKey(a, b) {
   return a.toLowerCase() === b.toLowerCase()
 }
 
+/** The longest repository key kept: owners may nest, and a prefix adds the forge ID. */
+export const MAX_REPO_KEY = 300
+
 /**
- * `{ forge, slug }` for a repository key of a registered forge whose slug
- * that forge accepts, else null. A bare key is GitHub's, so keys saved
- * before forges keep their meaning; GitHub's own keys carry no prefix.
+ * `{ forge, slug, key }` for a repository key of a registered forge whose
+ * slug that forge accepts, else null; `key` is its one spelling (`repoKey`).
+ * A bare key is GitHub's, so keys saved before forges keep their meaning.
+ * The forge prefix may be typed in any case, and `github:` reads as no prefix.
  */
 export function parseRepoKey(key, forges = FORGE_LAUNCH) {
-  if (typeof key !== 'string') return null
+  if (typeof key !== 'string' || key.length > MAX_REPO_KEY) return null
   const colon = key.indexOf(':')
-  const forge = colon === -1 ? GITHUB : key.slice(0, colon)
-  if (colon !== -1 && (forge === GITHUB || !FORGE_ID.test(forge))) return null
+  const forge = colon === -1 ? GITHUB : key.slice(0, colon).toLowerCase()
+  if (!FORGE_ID.test(forge)) return null
   const module = forgeLaunch(forge, forges)
   const slug = key.slice(colon + 1)
   if (module === null || module.parseSlug(slug) === null) return null
-  return { forge, slug }
+  return { forge, slug, key: repoKey(forge, slug) }
 }

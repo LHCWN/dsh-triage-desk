@@ -187,11 +187,11 @@ function codePointLength(text) {
   return Array.from(text).length
 }
 
-/** Truncates by Unicode code points without splitting surrogate pairs. */
-function truncatePrompt(text) {
+/** Truncates to `limit` Unicode code points without splitting surrogate pairs. */
+function truncatePrompt(text, limit = MAX_RENDERED_PROMPT) {
   const points = Array.from(text)
-  if (points.length <= MAX_RENDERED_PROMPT) return text
-  return points.slice(0, MAX_RENDERED_PROMPT - 1).join('') + '…'
+  if (points.length <= limit) return text
+  return points.slice(0, limit - 1).join('') + '…'
 }
 
 function scenarioSectionLabel(context, items) {
@@ -240,7 +240,10 @@ export function buildScenarioPrompt(scenario, context) {
     let text = rendered.trim()
     if (text === '') text = block
     else if (!template.includes('{url}') && !template.includes('{links}')) text = text + '\n\n' + block
-    return { prompt: truncatePrompt(withNote(text, toolingNote(forge, owner, target))), trimmed: null }
+    // The note is kept whole: a long text is cut before it.
+    const note = toolingNote(forge, owner, target)
+    const room = note === '' ? MAX_RENDERED_PROMPT : MAX_RENDERED_PROMPT - codePointLength(note) - 2
+    return { prompt: withNote(truncatePrompt(text, room), note), trimmed: null }
   }
 
   if (!Array.isArray(input.items)) throw new Error('a section scenario needs an item list')

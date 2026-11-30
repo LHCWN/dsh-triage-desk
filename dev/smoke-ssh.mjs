@@ -248,7 +248,7 @@ async function checkForgeChoices() {
     git(['init', '-q', folder])
     git(['-C', folder, 'remote', 'add', 'origin', url])
   }
-  git(['-C', copies.mirror[0], 'remote', 'add', 'fake', 'git@forge.example:group/sub/mirror.git'])
+  git(['-C', copies.mirror[0], 'remote', 'add', 'fake', 'git@forge.example:group//sub/mirror.git'])
   const real = Object.fromEntries(await Promise.all(Object.entries(copies).map(async ([name, [folder]]) => [name, await fs.realpath(folder)])))
   const env = { ...fixtureEnv, HOME: remote, PATH: bin, RECORD: record, SHELL: path.join(bin, 'fixture-shell') }
   await writeTool('fixture-shell', '#!/bin/sh\ntest "$1" = -i || exit 1\npwd -P > "$RECORD.shell"\nexit 12\n')

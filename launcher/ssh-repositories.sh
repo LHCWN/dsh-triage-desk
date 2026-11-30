@@ -110,8 +110,9 @@ list_remotes() {
         host = substr(url, 1, separator - 1)
         if (hasScheme) sub(/:[0-9]+$/, "", host)
         slug = tolower(substr(url, separator + 1))
-        sub(/^\/+/, "", slug)
-        sub(/\/+$/, "", slug)
+        gsub(/\/+/, "/", slug)
+        sub(/^\//, "", slug)
+        sub(/\/$/, "", slug)
         sub(/\.git$/, "", slug)
         if (slug !~ /^[a-z0-9_.-]+(\/[a-z0-9_.-]+)+$/) exit
         hostname = tolower(host)
