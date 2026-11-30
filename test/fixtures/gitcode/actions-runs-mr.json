@@ -22,8 +22,8 @@
         "pull_request_id": "648",
         "actor": {
           "id": "000000000000000000000007",
-          "login": "user-d",
-          "name": "user-d"
+          "login": "user-ar",
+          "name": "user-ar"
         },
         "start_time": 1794908260000,
         "end_time": 1794908582000,
@@ -43,8 +43,8 @@
         "pull_request_id": "648",
         "actor": {
           "id": "000000000000000000000007",
-          "login": "user-d",
-          "name": "user-d"
+          "login": "user-ar",
+          "name": "user-ar"
         },
         "start_time": 1794916170000,
         "end_time": 1794916483000,
@@ -64,8 +64,8 @@
         "pull_request_id": "654",
         "actor": {
           "id": "000000000000000000000018",
-          "login": "user-r",
-          "name": "user-r"
+          "login": "user-bb",
+          "name": "user-bb"
         },
         "start_time": 1795828296000,
         "end_time": 1795828630000,

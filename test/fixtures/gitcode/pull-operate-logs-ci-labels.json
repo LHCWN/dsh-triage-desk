@@ -7,7 +7,7 @@
   },
   "body": [
     {
-      "content": "Add reviewers: reviewer-1; ",
+      "content": "Add reviewers: user-an",
       "id": 203512313,
       "action": "mr_change",
       "merge_request_id": 9434081,
@@ -17,12 +17,12 @@
       "project": "openHiTLS/openhitls",
       "user": {
         "id": "000000000000000000000011",
-        "name": "user-k",
-        "login": "user-k",
-        "nick_name": "user-k",
+        "name": "user-an",
+        "login": "user-an",
+        "nick_name": "user-an",
         "state": "active",
         "name_cn": "",
-        "web_url": "https://gitcode.com/user-k"
+        "web_url": "https://gitcode.com/user-an"
       },
       "action_type": "mr_change"
     },
@@ -117,12 +117,12 @@
       "project": "openHiTLS/openhitls",
       "user": {
         "id": "00000000000000000000000d",
-        "name": "user-h",
-        "login": "user-h",
-        "nick_name": "user-h",
+        "name": "user-av",
+        "login": "user-av",
+        "nick_name": "user-av",
         "state": "active",
         "name_cn": "",
-        "web_url": "https://gitcode.com/user-h"
+        "web_url": "https://gitcode.com/user-av"
       },
       "action_type": "commit"
     }

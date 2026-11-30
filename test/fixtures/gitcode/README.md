@@ -23,7 +23,8 @@ for leaked personal data.
   `openHiTLS/openhitls`, `cann/ops-nn`, `cann/cann-local-lm`,
   `mindspore/hyper-parallel` and `hf_mirrors/Qwen/Qwen3-0.6B`.
 - Long lists are cut to a few rows, and long reviewer lists to a few people.
-  `headers.total_count` still shows the full count.
+  `headers.total_count` still shows the full count. `pull-operate-logs.json`
+  is complete, because a test relies on what it lacks.
 
 ## Sanitizing
 
@@ -31,7 +32,10 @@ for leaked personal data.
 
 - `email`, `iam_id`, `object_id`, `avatar_url` and `photo` are removed.
 - The recording account is `me`, its organization `my-org`. Other people are
-  `user-a`, `user-b`, …. Bot accounts are `ci-bot-*` or `robot-*`, keeping the
+  `user-a`, `user-b`, … (`user-aa` after `user-z`), also in links, clone
+  URLs, fork names and the reviewer lists of operate-log entries. Git commit
+  authors are `git-author`. The public organizations recorded from keep
+  their names. Bot accounts are `ci-bot-*` or `robot-*`, keeping the
   `bot`/`robot` part of the real login. A bot with no such part in its login
   stays `user-*`; its display name keeps the `（机器人）` ("robot") suffix
   where GitCode shows one. People's display names equal their placeholder.
@@ -67,9 +71,9 @@ for leaked personal data.
 | `pull-detail-roles.json` | `GET /api/v5/repos/cann/ops-nn/pulls/17258` | Approval reviewers and assignees, all pending. |
 | `pull-detail-merged.json` | `GET /api/v5/repos/atomgit-cli/cli/pulls/654` | Merged: every gate passes and `can_merge_check: true`. |
 | `pull-comments.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls/2118/comments?per_page=5` | Page 1 of 2, oldest first. Bot comments, and a `diff_comment` with `resolved`. |
-| `pull-comments-desc.json` | `… &direction=desc` | Newest first. |
+| `pull-comments-desc.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls/2118/comments?per_page=3&direction=desc` | Newest first. |
 | `pull-comments-commands.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/comments` | Slash commands from people, CI notices from a bot. Comment users carry no bot flag. |
-| `pull-operate-logs.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/operate_logs` | Newest first: pushes (`commit`, with the new commit ID), reviewers and approvers added (`mr_change`), labels, `merged`. Comments aren't logged. |
+| `pull-operate-logs.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/operate_logs?per_page=50` | The whole log, newest first: pushes (`commit`, with the new commit ID), reviewers and approvers added (`mr_change`), labels, `merged`. Comments aren't logged. |
 | `pull-operate-logs-ci-labels.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls/1968/operate_logs` | An external CI bot reporting through `CI:*` labels. |
 | `pull-commits.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/commits` | One commit after force pushes. Author date only, with no committer date. |
 | `pull-reviews-not-found.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls/2118/reviews` | 404 with a third error shape `{ timestamp, status, error, path }`. |

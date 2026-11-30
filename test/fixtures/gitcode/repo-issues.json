@@ -14,10 +14,10 @@
       "title": "<redacted>",
       "body": "<redacted>",
       "user": {
-        "html_url": "https://gitcode.com/user-x",
+        "html_url": "https://gitcode.com/user-bf",
         "id": "000000000000000000000022",
-        "login": "user-x",
-        "name": "user-x"
+        "login": "user-bf",
+        "name": "user-bf"
       },
       "assignees": [],
       "repository": {
@@ -63,10 +63,10 @@
       "title": "<redacted>",
       "body": "<redacted>",
       "user": {
-        "html_url": "https://gitcode.com/user-x",
+        "html_url": "https://gitcode.com/user-bf",
         "id": "000000000000000000000022",
-        "login": "user-x",
-        "name": "user-x"
+        "login": "user-bf",
+        "name": "user-bf"
       },
       "assignees": [],
       "repository": {

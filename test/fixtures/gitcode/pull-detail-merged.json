@@ -55,9 +55,9 @@
     "merged_at": "2026-11-30T15:46:04+08:00",
     "merged_by": {
       "id": "000000000000000000000017",
-      "login": "user-q",
-      "name": "user-q",
-      "html_url": "https://gitcode.com/user-q"
+      "login": "user-ba",
+      "name": "user-ba",
+      "html_url": "https://gitcode.com/user-ba"
     },
     "draft": false,
     "can_merge_check": true,
@@ -65,9 +65,9 @@
     "mergeable": true,
     "user": {
       "id": "000000000000000000000018",
-      "login": "user-r",
-      "name": "user-r",
-      "html_url": "https://gitcode.com/user-r"
+      "login": "user-bb",
+      "name": "user-bb",
+      "html_url": "https://gitcode.com/user-bb"
     },
     "head": {
       "ref": "fix/repo-contents-crud",
@@ -77,16 +77,16 @@
         "path": "cli",
         "name": "cli",
         "namespace": {
-          "path": "user-r"
+          "path": "user-bb"
         },
-        "full_name": "user-r/cli",
-        "html_url": "https://gitcode.com/user-r/cli.git"
+        "full_name": "user-bb/cli",
+        "html_url": "https://gitcode.com/user-bb/cli.git"
       },
       "user": {
         "id": "000000000000000000000018",
-        "login": "user-r",
-        "name": "user-r",
-        "html_url": "https://gitcode.com/user-r"
+        "login": "user-bb",
+        "name": "user-bb",
+        "html_url": "https://gitcode.com/user-bb"
       }
     },
     "base": {

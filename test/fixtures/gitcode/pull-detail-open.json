@@ -26,9 +26,9 @@
     "mergeable": true,
     "user": {
       "id": "000000000000000000000005",
-      "login": "user-c",
-      "name": "user-c",
-      "html_url": "https://gitcode.com/user-c"
+      "login": "user-aq",
+      "name": "user-aq",
+      "html_url": "https://gitcode.com/user-aq"
     },
     "head": {
       "ref": "bugfix/harmonyos-elf-sign",
@@ -38,16 +38,16 @@
         "path": "cli",
         "name": "cli",
         "namespace": {
-          "path": "user-c"
+          "path": "user-aq"
         },
-        "full_name": "user-c/cli",
-        "html_url": "https://gitcode.com/user-c/cli.git"
+        "full_name": "user-aq/cli",
+        "html_url": "https://gitcode.com/user-aq/cli.git"
       },
       "user": {
         "id": "000000000000000000000005",
-        "login": "user-c",
-        "name": "user-c",
-        "html_url": "https://gitcode.com/user-c"
+        "login": "user-aq",
+        "name": "user-aq",
+        "html_url": "https://gitcode.com/user-aq"
       }
     },
     "base": {

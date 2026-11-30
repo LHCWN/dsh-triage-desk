@@ -87,6 +87,266 @@
       "action_type": "enterprise_label"
     },
     {
+      "content": "add label ci-pipeline-passed",
+      "id": 205000396,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:25:39+08:00",
+      "updated_at": "2026-11-28T19:25:39+08:00",
+      "discussion_id": "1dbd51059f5753381825e3329b12f05a7a9ec575",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "delete label ci-pipeline-passed",
+      "id": 205000389,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:25:37+08:00",
+      "updated_at": "2026-11-28T19:25:37+08:00",
+      "discussion_id": "9d490c6707951953383f73390e9df7f7b5105219",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "add label ci-pipeline-passed",
+      "id": 204999848,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:21:22+08:00",
+      "updated_at": "2026-11-28T19:21:22+08:00",
+      "discussion_id": "999dfa14908a73188000f4d0f1c818076cd779c2",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "delete label ci-pipeline-running",
+      "id": 204999839,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:21:20+08:00",
+      "updated_at": "2026-11-28T19:21:20+08:00",
+      "discussion_id": "f65466839df6fa337952ce1d151209328df9c6c4",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "add label ci-pipeline-running",
+      "id": 204999826,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:21:16+08:00",
+      "updated_at": "2026-11-28T19:21:16+08:00",
+      "discussion_id": "745b4195f36024c44c11761f2c87d59ea47dd427",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "delete label ci-pipeline-passed",
+      "id": 204999820,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:21:14+08:00",
+      "updated_at": "2026-11-28T19:21:14+08:00",
+      "discussion_id": "5826372dde907893342e11cf7ef4d50a3403619b",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "add label ci-pipeline-passed",
+      "id": 204999705,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:20:33+08:00",
+      "updated_at": "2026-11-28T19:20:33+08:00",
+      "discussion_id": "10f1803b698c196845422a3624e3d4e86241743b",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "delete label ci-pipeline-running",
+      "id": 204999698,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:20:30+08:00",
+      "updated_at": "2026-11-28T19:20:30+08:00",
+      "discussion_id": "7f40f5f4bdc936cb9a025fa12f4809603e5fde90",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "add label ci-pipeline-running",
+      "id": 204999238,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:17:07+08:00",
+      "updated_at": "2026-11-28T19:17:07+08:00",
+      "discussion_id": "3cf498674226219a4b996e753baa885a9d46487e",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "delete label ci-pipeline-passed",
+      "id": 204999231,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:17:04+08:00",
+      "updated_at": "2026-11-28T19:17:04+08:00",
+      "discussion_id": "4bb3f9656e5a0e1ad97f3c5a5d1ded555378ebe5",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "add label ci-pipeline-passed",
+      "id": 204999115,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:16:23+08:00",
+      "updated_at": "2026-11-28T19:16:23+08:00",
+      "discussion_id": "422b1100556867e240a30a015601fc16166c909f",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "delete label ci-pipeline-running",
+      "id": 204999107,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:16:21+08:00",
+      "updated_at": "2026-11-28T19:16:21+08:00",
+      "discussion_id": "a7ac02b5bca1d423257deff3a3db80bf921137a7",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
+      "content": "add label ci-pipeline-running",
+      "id": 204998368,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T19:11:58+08:00",
+      "updated_at": "2026-11-28T19:11:58+08:00",
+      "discussion_id": "0017186ed1022e39e0a373133986ca9136df73f2",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
       "content": "update merge request[project id: 7665709, iid: 16771, commit_id: af4274a9eb520052656dbdb2d653dba6e1f69166] virtual merging success",
       "id": 204997594,
       "action": "commit",
@@ -97,12 +357,12 @@
       "project": "cann/ops-nn",
       "user": {
         "id": "00000000000000000000001d",
-        "name": "user-t",
-        "login": "user-t",
-        "nick_name": "user-t",
+        "name": "user-bd",
+        "login": "user-bd",
+        "nick_name": "user-bd",
         "state": "active",
         "name_cn": "",
-        "web_url": "https://gitcode.com/user-t"
+        "web_url": "https://gitcode.com/user-bd"
       },
       "action_type": "commit"
     },
@@ -117,12 +377,12 @@
       "project": "cann/ops-nn",
       "user": {
         "id": "00000000000000000000001d",
-        "name": "user-t",
-        "login": "user-t",
-        "nick_name": "user-t",
+        "name": "user-bd",
+        "login": "user-bd",
+        "nick_name": "user-bd",
         "state": "active",
         "name_cn": "",
-        "web_url": "https://gitcode.com/user-t"
+        "web_url": "https://gitcode.com/user-bd"
       },
       "action_type": "commit"
     },
@@ -137,17 +397,37 @@
       "project": "cann/ops-nn",
       "user": {
         "id": "00000000000000000000001d",
-        "name": "user-t",
-        "login": "user-t",
-        "nick_name": "user-t",
+        "name": "user-bd",
+        "login": "user-bd",
+        "nick_name": "user-bd",
         "state": "active",
         "name_cn": "",
-        "web_url": "https://gitcode.com/user-t"
+        "web_url": "https://gitcode.com/user-bd"
       },
       "action_type": "commit"
     },
     {
-      "content": "Add approvers: reviewer-1,reviewer-2,reviewer-3,reviewer-4,reviewer-5,reviewer-6,reviewer-7,reviewer-8,reviewer-9,reviewer-10,reviewer-11,reviewer-12,reviewer-13,reviewer-14,reviewer-15,reviewer-16,reviewer-17,reviewer-18,reviewer-19,reviewer-20,reviewer-21,reviewer-22,reviewer-23,reviewer-24,reviewer-25,reviewer-26,reviewer-27,reviewer-28,reviewer-29,reviewer-30,reviewer-31,reviewer-32,reviewer-33,reviewer-34,reviewer-35,reviewer-36,reviewer-37,reviewer-38,reviewer-39",
+      "content": "update merge request[project id: 7665709, iid: 16771, commit_id: 05e3c2086fd4e93ae5114d295d184289ec295539] virtual merging success",
+      "id": 204991740,
+      "action": "commit",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T18:40:28+08:00",
+      "updated_at": "2026-11-28T18:40:28+08:00",
+      "discussion_id": "3930b778630555ebd93220d77406f6d0f9c7ea42",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001d",
+        "name": "user-bd",
+        "login": "user-bd",
+        "nick_name": "user-bd",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-bd"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "Add approvers: user-a,user-b,user-c,user-d,user-e,user-f,user-g,user-h,user-i,user-j,user-k,user-l,user-m,user-n,user-o,user-p,user-q,user-r,user-s,user-t,user-u,user-v,user-w,user-x,user-y,user-z,user-aa,user-ab,user-ac,user-ad,user-ae,user-af,user-ag,user-ah,user-ai,user-aj,user-ak,user-al,user-am",
       "id": 204991707,
       "action": "mr_change",
       "merge_request_id": 9710704,
@@ -167,7 +447,7 @@
       "action_type": "mr_change"
     },
     {
-      "content": "Add reviewers: reviewer-1,reviewer-2,reviewer-3,reviewer-4,reviewer-5,reviewer-6,reviewer-7,reviewer-8,reviewer-9,reviewer-10,reviewer-11,reviewer-12,reviewer-13,reviewer-14,reviewer-15,reviewer-16,reviewer-17,reviewer-18,reviewer-19,reviewer-20,reviewer-21,reviewer-22,reviewer-23,reviewer-24,reviewer-25,reviewer-26,reviewer-27,reviewer-28,reviewer-29,reviewer-30,reviewer-31,reviewer-32,reviewer-33,reviewer-34,reviewer-35,reviewer-36,reviewer-37,reviewer-38,reviewer-39",
+      "content": "Add reviewers: user-a,user-b,user-c,user-d,user-e,user-f,user-g,user-h,user-i,user-j,user-k,user-l,user-m,user-n,user-o,user-p,user-q,user-r,user-s,user-t,user-u,user-v,user-w,user-x,user-y,user-z,user-aa,user-ab,user-ac,user-ad,user-ae,user-af,user-ag,user-ah,user-ai,user-aj,user-ak,user-al,user-am",
       "id": 204991704,
       "action": "mr_change",
       "merge_request_id": 9710704,
@@ -187,6 +467,26 @@
       "action_type": "mr_change"
     },
     {
+      "content": "add label cann-cla/yes",
+      "id": 204991681,
+      "action": "enterprise_label",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T18:40:11+08:00",
+      "updated_at": "2026-11-28T18:40:11+08:00",
+      "discussion_id": "53a0e1385ef918a91aae580cbbc204c2be9feef6",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001c",
+        "name": "robot-c",
+        "login": "robot-c",
+        "nick_name": "robot-c",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/robot-c"
+      },
+      "action_type": "enterprise_label"
+    },
+    {
       "content": "<redacted>",
       "id": 204991633,
       "action": "add_mr_issue_link",
@@ -197,14 +497,33 @@
       "project": "cann/ops-nn",
       "user": {
         "id": "00000000000000000000001d",
-        "name": "user-t",
-        "login": "user-t",
-        "nick_name": "user-t",
+        "name": "user-bd",
+        "login": "user-bd",
+        "nick_name": "user-bd",
         "state": "active",
         "name_cn": "",
-        "web_url": "https://gitcode.com/user-t"
+        "web_url": "https://gitcode.com/user-bd"
       },
       "action_type": "add_mr_issue_link"
+    },
+    {
+      "content": "create merge request[project id:7665709, iid:16771, commit_id:8ac8abad3bf8e924e3824ccb62836d1fefed9702], virtual merging success",
+      "id": 204991626,
+      "action": "commit",
+      "merge_request_id": 9710704,
+      "created_at": "2026-11-28T18:40:01+08:00",
+      "updated_at": "2026-11-28T18:40:01+08:00",
+      "project": "cann/ops-nn",
+      "user": {
+        "id": "00000000000000000000001d",
+        "name": "user-bd",
+        "login": "user-bd",
+        "nick_name": "user-bd",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-bd"
+      },
+      "action_type": "commit"
     }
   ]
 }

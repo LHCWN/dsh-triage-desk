@@ -41,20 +41,20 @@ test('authenticated answers carry no rate-limit headers, but name the token scop
   assert.match(headers['gitcode-authentication-token-expiration'], ISO_WITH_OFFSET)
 })
 
-test('list rows lack mergeable_state and every request role; the detail read has them', () => {
+test('list rows lack mergeable_state and approval_reviewers, and leave assignees and testers empty; the detail read has them', () => {
   const rows = [...body('repo-pulls'), ...body('repo-pulls-stale-mergeable'), ...body('repo-pulls-roles-missing')]
   for (const row of rows) {
     assert.equal('mergeable_state' in row, false)
     assert.equal('approval_reviewers' in row, false)
+    assert.deepEqual([row.assignees, row.testers, row.assignees_number, row.testers_number], [[], [], 0, 0])
     assert.equal(typeof row.notes, 'number')
     assert.equal(typeof row.can_merge_check, 'boolean')
     assert.match(row.diff_refs.head_sha, SHA)
   }
-  // The same pull request: the list row says nobody is assigned, the detail names four.
+  // The same pull request: the list row says nobody is assigned, the detail names its assignees.
   const [listed] = body('repo-pulls-roles-missing')
   const detail = body('pull-detail-approval-required')
   assert.equal(listed.number, detail.number)
-  assert.deepEqual([listed.assignees, listed.assignees_number], [[], 0])
   assert.ok(detail.assignees.length > 0)
   assert.ok(detail.approval_reviewers.length > 0)
   // The detail read lacks the comment count and diff refs; the head commit is head.sha.
@@ -142,7 +142,8 @@ test('operate logs are newest first and record pushes with their commit, but not
   assert.deepEqual(times, [...times].sort().reverse())
   const actions = new Set(logs.map((log) => log.action))
   for (const action of ['commit', 'mr_change', 'enterprise_label', 'merged']) assert.ok(actions.has(action), action)
-  // The pull request has 13 comments (pull-comments-commands); none is logged.
+  // The whole log of a pull request with 13 comments (pull-comments-commands): none is logged.
+  assert.equal(logs.length, Number(fixture('pull-operate-logs').headers.total_count))
   assert.deepEqual([...actions].filter((action) => /comment|note/.test(action)), [])
   assert.ok(logs.some((log) => /^update merge request\[.*commit_id: [0-9a-f]{40}\]/.test(log.content)))
   assert.ok(body('pull-operate-logs-ci-labels').some((log) => log.action === 'label' && /CI:/.test(log.content)))
