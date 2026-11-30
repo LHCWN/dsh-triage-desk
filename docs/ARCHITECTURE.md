@@ -24,8 +24,9 @@ files `npm pack` ships and fails on a missing one.
   over the fetch transport and the plugin's GitCode account), the exact web routes, the `triage_desk` tool and the
   system-prompt section. The GitCode account (`createGitcodeAccount`) is made
   once per `apply` and outlives saves: its credential, request budget and
-  connection state. Its first lookup starts at `apply`; the snapshot route
-  and the tool wait for it, so GitCode is not skipped while it runs. It keeps its public exports (`apply`, `inject`,
+  connection state. Its first lookup starts at `apply`; GitCode's forge entry
+  offers it as `ready()`, so a build plans GitCode once it ends instead of
+  skipping it, while GitHub is read meanwhile. It keeps its public exports (`apply`, `inject`,
   `name`, `createSnapshotCache`, `shouldCacheSnapshot`, `hasTransientWarnings`).
   `wire(config, previous)` builds the settings and the `host/` factories,
   keeping the parts whose inputs a save left unchanged. An `internal/update`
@@ -40,7 +41,8 @@ files `npm pack` ships and fails on a missing one.
     `hasTransientWarnings`;
   - `snapshot.js` — `createSnapshotStore({ forges, settings, log, previous,
     clock, deadline })`: keeps each forge's last read, reads the due forges
-    at the same time under `READ_DEADLINE`, and composes one snapshot through
+    at the same time under `READ_DEADLINE` (each planned once its optional
+    `ready()` resolves, such as GitCode's first token lookup), and composes one snapshot through
     the shared `composeSnapshot` ([Several forges](#several-forges)). A forge
     whose `inputs` equal its entry in the replaced store keeps that entry
     (adapter, cached read, failure), so a save that leaves a forge's settings

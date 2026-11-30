@@ -6,7 +6,9 @@
  * Request plan (about 1.4 s a request, #70):
  * 1. `GET /user`, the viewer;
  * 2. `GET /user/pulls` for each review scope, newest first, at most
- *    `MAX_PAGES` pages of `PAGE_SIZE`; the answers are merged by pull request;
+ *    `MAX_PAGES` pages of `PAGE_SIZE`; the answers are merged by pull request.
+ *    `/user` and each scope's first page go out together, then every further
+ *    page `total_page` announces;
  * 3. the organization filter and the personal toggle, then the `MAX_PULLS` cap
  *    (`/user/pulls` has no organization parameter, so the cap counts only
  *    pull requests that pass the filter);
@@ -16,7 +18,7 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { pullFact } from './facts.js'
+import { pullFact, pullRepo } from './facts.js'
 
 /**
  * The review scopes of `/user/pulls` and the role each implies for the
@@ -24,7 +26,7 @@ import { pullFact } from './facts.js'
  * and whether a request the viewer accepted stays listed, are to be confirmed
  * from real use (#84): the detail read decides whenever it names the viewer.
  */
-export const REVIEW_SCOPES = Object.freeze([
+const REVIEW_SCOPES = Object.freeze([
   { scope: 'need_my_review', role: 'assignee' },
   { scope: 'need_my_approve', role: 'approver' },
 ])
@@ -32,8 +34,8 @@ export const REVIEW_SCOPES = Object.freeze([
 export const MAX_PULLS = 50
 /** Detail reads in flight at once: about 4 keep 50 reads inside the 45 s read deadline. */
 export const DETAIL_CONCURRENCY = 4
-export const PAGE_SIZE = 50
-export const MAX_PAGES = 4
+const PAGE_SIZE = 50
+const MAX_PAGES = 4
 
 const limitWarning = (code, params, message) => ({ code, message, kind: 'limit', source: null, params })
 const lower = (value) => value.toLowerCase()
@@ -91,45 +93,57 @@ async function eachBounded(items, limit, stop, work) {
 export async function scanGitcode({ settings, client, signal }) {
   const warnings = []
   const aborted = () => signal !== undefined && signal.aborted
-  const user = (await client.get('/user')).body
+  const listPage = (scope, page) =>
+    client.get('/user/pulls', { state: 'open', sort: 'updated', direction: 'desc', scope, per_page: PAGE_SIZE, page })
+  // The viewer and the first page of each scope at once: none needs another's answer.
+  const [userRead, ...firstPages] = await Promise.allSettled([client.get('/user'), ...REVIEW_SCOPES.map(({ scope }) => listPage(scope, 1))])
+  if (userRead.status === 'rejected') throw userRead.reason
+  const user = userRead.value.body
   if (typeof user.login !== 'string' || user.login === '') {
     throw new ForgeError('server', 'GitCode answered /user without a login', { reason: 'bad-response' })
   }
+  if (firstPages.every((read) => read.status === 'rejected')) throw firstPages[0].reason
   const viewer = { login: user.login, name: typeof user.name === 'string' && user.name !== '' ? user.name : null, avatarUrl: null }
   const me = Array.from(new Set([user.login, ...settings.meLogins]))
 
-  // Every review request, merged across scopes by repository and number.
+  // Every review request, merged across scopes by its link.
   const listed = new Map()
-  let listedAny = false
   let stopped = false
-  for (const { scope, role } of REVIEW_SCOPES) {
-    for (let page = 1; page <= MAX_PAGES && !stopped && !aborted(); page += 1) {
-      let answer
-      try {
-        answer = await client.get('/user/pulls', { state: 'open', sort: 'updated', direction: 'desc', scope, per_page: PAGE_SIZE, page })
-      } catch (error) {
-        if (!listedAny) throw error
-        warnings.push(failureWarning(error, `GitCode review requests (${scope})`))
-        if (stopsRequests(error)) stopped = true
-        break
-      }
-      listedAny = true
-      const rows = Array.isArray(answer.body) ? answer.body : []
-      for (const row of rows) {
-        if (row === null || typeof row !== 'object' || row.state !== 'open') continue
-        const key = `${row.html_url}`
-        const entry = listed.get(key) || { row, roles: [] }
-        if (!entry.roles.includes(role)) entry.roles.push(role)
-        listed.set(key, entry)
-      }
-      const pages = Number(answer.headers.total_page)
-      if (rows.length < PAGE_SIZE || (Number.isFinite(pages) && page >= pages)) break
-      if (page === MAX_PAGES) {
-        const total = Number(answer.headers.total_count)
-        warnings.push(limitWarning('prs-truncated', { list: 'reviewRequested', read: MAX_PAGES * PAGE_SIZE, total: Number.isFinite(total) ? total : null },
-          `GitCode ${scope}: only the ${MAX_PAGES * PAGE_SIZE} most recently updated review requests were listed`))
-      }
+  const failed = (error, scope) => {
+    warnings.push(failureWarning(error, `GitCode review requests (${scope})`))
+    if (stopsRequests(error)) stopped = true
+  }
+  const addRows = (answer, role) => {
+    for (const row of Array.isArray(answer.body) ? answer.body : []) {
+      if (row === null || typeof row !== 'object' || row.state !== 'open') continue
+      const entry = listed.get(row.html_url) || { row, roles: [] }
+      if (!entry.roles.includes(role)) entry.roles.push(role)
+      listed.set(row.html_url, entry)
     }
+  }
+  // The further pages `total_page` announces, all at once.
+  const morePages = []
+  REVIEW_SCOPES.forEach(({ scope, role }, index) => {
+    const first = firstPages[index]
+    if (first.status === 'rejected') return failed(first.reason, scope)
+    addRows(first.value, role)
+    const pages = Number(first.value.headers.total_page)
+    const full = Array.isArray(first.value.body) && first.value.body.length >= PAGE_SIZE
+    const last = Number.isFinite(pages) ? Math.min(pages, MAX_PAGES) : full ? MAX_PAGES : 1
+    for (let page = 2; page <= last; page += 1) morePages.push({ scope, role, page })
+    if (pages > MAX_PAGES) {
+      const total = Number(first.value.headers.total_count)
+      warnings.push(limitWarning('prs-truncated', { list: 'reviewRequested', read: MAX_PAGES * PAGE_SIZE, total: Number.isFinite(total) ? total : null },
+        `GitCode ${scope}: only the ${MAX_PAGES * PAGE_SIZE} most recently updated review requests were listed`))
+    }
+  })
+  if (!stopped && !aborted()) {
+    const reads = await Promise.allSettled(morePages.map(({ scope, page }) => listPage(scope, page)))
+    reads.forEach((read, index) => {
+      const { scope, role } = morePages[index]
+      if (read.status === 'fulfilled') addRows(read.value, role)
+      else if (!stopped) failed(read.reason, scope)
+    })
   }
 
   // The filter first, then the cap, so the cap counts only rows that are shown.
@@ -138,7 +152,7 @@ export async function scanGitcode({ settings, client, signal }) {
     const fact = pullFact(entry.row, null, entry.roles, me)
     if (fact === null) continue
     const source = sourceOf(fact.repo, me)
-    if (included(fact.repo, source, settings)) candidates.push({ ...entry, source, updatedAt: fact.updatedAt || '' })
+    if (included(fact.repo, source, settings)) candidates.push({ ...entry, repo: pullRepo(entry.row), source, updatedAt: fact.updatedAt || '' })
   }
   candidates.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
   if (candidates.length > MAX_PULLS) {
@@ -151,11 +165,10 @@ export async function scanGitcode({ settings, client, signal }) {
   const details = new Array(shown.length).fill(null)
   const gone = new Set()
   let failedDetails = 0
-  await eachBounded(shown, DETAIL_CONCURRENCY, () => stopped || aborted(), async ({ row }, index) => {
-    const fact = pullFact(row, null, [], me)
-    const [owner, name] = [fact.repo.slice(0, fact.repo.lastIndexOf('/')), fact.repo.slice(fact.repo.lastIndexOf('/') + 1)]
+  await eachBounded(shown, DETAIL_CONCURRENCY, () => stopped || aborted(), async ({ row, repo }, index) => {
     try {
-      const { body } = await client.get(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${row.number}`)
+      // A nested owner is one `%2F`-encoded segment.
+      const { body } = await client.get(`/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/pulls/${row.number}`)
       // Closed or merged since it was listed.
       if (body.state !== undefined && body.state !== 'open') gone.add(index)
       else details[index] = body
@@ -171,7 +184,7 @@ export async function scanGitcode({ settings, client, signal }) {
         return
       }
       failedDetails += 1
-      if (failedDetails === 1) warnings.push(failureWarning(error, `GitCode pull request ${fact.repo}#${row.number}`))
+      if (failedDetails === 1) warnings.push(failureWarning(error, `GitCode pull request ${repo.slug}#${row.number}`))
     }
   })
 

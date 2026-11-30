@@ -201,3 +201,15 @@ test('an aborted read starts no further request and returns what it read', async
   assert.ok(api.seen.filter((entry) => entry.startsWith('/repos/')).length <= DETAIL_CONCURRENCY)
   assert.equal(review(result).length, 10, 'rows without a detail are still shown')
 })
+
+test('further pages are read as total_page announces them, at most four per scope, with a limit warning past that', async () => {
+  const rows = Array.from({ length: 210 }, (_, index) => syntheticRow(`org${index}/app`, index + 1))
+  const { adapter, api } = await setup({ fake: { requests: requestsOf(rows) } })
+  const result = await adapter.fetch()
+  const pages = api.seen.filter((entry) => entry.includes('scope=need_my_review')).map((entry) => new URLSearchParams(entry.split('?')[1]).get('page'))
+  assert.deepEqual(pages, ['1', '2', '3', '4'])
+  assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params.read, warning.params.total]), [
+    ['prs-truncated', 200, 210],
+    ['prs-truncated', MAX_PULLS, 200],
+  ])
+})

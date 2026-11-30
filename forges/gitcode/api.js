@@ -14,17 +14,14 @@ import { ForgeError } from '../contract.js'
 /** The default API host; a self-hosted `GC_HOST` of `example.com` is read at `api.example.com`. */
 export const DEFAULT_HOST = 'gitcode.com'
 /** At most this many requests per window: under half of GitCode's documented per-user limits. */
-export const REQUEST_BUDGET = Object.freeze({ perMinute: 200, perHour: 2000 })
+const REQUEST_BUDGET = Object.freeze({ perMinute: 200, perHour: 2000 })
 const MINUTE = 60_000
 const HOUR = 3_600_000
 /** How long a 429 without `Retry-After` holds further requests back; the read never retries in a loop. */
 const DEFAULT_RATE_LIMIT_WAIT_MS = MINUTE
 
-/** The API base of web host `host`. */
-export function apiBase(host = DEFAULT_HOST) {
-  const name = host === 'atomgit.com' || host === 'www.atomgit.com' ? 'atomgit.com' : host === 'www.gitcode.com' ? DEFAULT_HOST : host
-  return `https://api.${name}/api/v5`
-}
+/** The API base of web host `host` (as `normalizeHost` spells it): `api.gitcode.com`, `api.atomgit.com` or `api.<GC_HOST>`. */
+const apiBase = (host) => `https://api.${host}/api/v5`
 
 /**
  * The request budget of one GitCode account, shared by every read and
@@ -54,7 +51,6 @@ export function createRequestLimiter({ clock, budget = REQUEST_BUDGET }) {
     block(at) {
       blockedUntil = Math.max(blockedUntil, at)
     },
-    blockedUntil: () => (blockedUntil > clock.now() ? retryIso(blockedUntil) : null),
   }
 }
 
@@ -70,7 +66,7 @@ const PERMISSIONS = [
 ]
 
 /** The permission `path` needs, or null. */
-export function permissionFor(path) {
+function permissionFor(path) {
   const found = PERMISSIONS.find(([pattern]) => pattern.test(path))
   return found ? found[1] : null
 }
@@ -90,7 +86,7 @@ function apiMessage(body) {
 }
 
 /** Seconds or an HTTP date in `Retry-After`, as milliseconds since the epoch; null when absent or unreadable. */
-export function retryAfterAt(header, now) {
+function retryAfterAt(header, now) {
   if (typeof header !== 'string' || header.trim() === '') return null
   const value = header.trim()
   if (/^\d+$/.test(value)) return now + Number(value) * 1000

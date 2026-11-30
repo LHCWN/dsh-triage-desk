@@ -78,8 +78,8 @@ import {
   DISCOVERABLE_AGENTS,
 } from '../launcher.js'
 
-/** A Windows agent probe; the GitCode credential lookup also runs PowerShell, marked `__td_gc__`. */
-const isAgentProbe = (spec) => spec.argv[0] === 'powershell.exe' && !String(spec.argv.at(-1)).includes('__td_gc__')
+/** A Windows agent probe, told by its own `__td__` marker from other PowerShell runs (the GitCode token lookup). */
+const isAgentProbe = (spec) => spec.argv[0] === 'powershell.exe' && String(spec.argv.at(-1)).includes("'__td__")
 
 const checks = []
 function check(name, callback) {

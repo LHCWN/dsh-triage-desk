@@ -2,7 +2,7 @@
  * Triage Desk — the GitCode connection state Settings shows: whether a token
  * was found and where (the variable name or the `gc` login, never the
  * value), the account, the organizations to offer, and why it does not work.
- * A check makes three requests from the shared budget: `/user`,
+ * A check makes three requests at once from the shared budget: `/user`,
  * `/users/orgs` and one `/user/pulls` row, which proves the permission the
  * inbox needs.
  */
@@ -33,7 +33,7 @@ const STATES = {
 }
 
 /** The state a failed request leaves, over `base` (the connection's known fields). */
-export function failedConnection(error, base) {
+function failedConnection(error, base) {
   const code = error instanceof ForgeError ? error.code : 'server'
   return {
     ...base,
@@ -71,26 +71,28 @@ export async function checkGitcodeConnection({ account, transport, clock, refres
     return base
   }
   const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock })
+  // The three reads at once; the first failure in this order names the state.
+  const [user, orgs, pulls] = await Promise.allSettled([
+    client.get('/user'),
+    client.get('/users/orgs', { per_page: 100 }),
+    client.get('/user/pulls', { state: 'open', sort: 'updated', direction: 'desc', scope: 'need_my_review', per_page: 1, page: 1 }),
+  ])
   let status
-  try {
-    const user = await client.get('/user')
+  if (user.status === 'rejected') {
+    status = failedConnection(user.reason, base)
+  } else {
     const known = {
       ...base,
-      login: typeof user.body.login === 'string' ? user.body.login : null,
-      expiresAt: utcIso(user.headers['gitcode-authentication-token-expiration']),
+      login: typeof user.value.body.login === 'string' ? user.value.body.login : null,
+      expiresAt: utcIso(user.value.headers['gitcode-authentication-token-expiration']),
     }
-    try {
-      const orgs = await client.get('/users/orgs', { per_page: 100 })
-      known.orgs = (Array.isArray(orgs.body) ? orgs.body : [])
+    if (orgs.status === 'fulfilled') {
+      known.orgs = (Array.isArray(orgs.value.body) ? orgs.value.body : [])
         .filter((org) => org && typeof org.path === 'string' && org.path !== '')
         .map((org) => ({ path: org.path, name: typeof org.name === 'string' && org.name !== '' ? org.name : org.path }))
-      await client.get('/user/pulls', { state: 'open', sort: 'updated', direction: 'desc', scope: 'need_my_review', per_page: 1, page: 1 })
-      status = { ...known, state: 'connected' }
-    } catch (error) {
-      status = failedConnection(error, known)
     }
-  } catch (error) {
-    status = failedConnection(error, base)
+    const failure = [orgs, pulls].find((read) => read.status === 'rejected')
+    status = failure === undefined ? { ...known, state: 'connected' } : failedConnection(failure.reason, known)
   }
   account.setStatus(status)
   return status

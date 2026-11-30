@@ -23,7 +23,7 @@ const strings = (value) =>
 const isOrg = (value) => value.length <= MAX_ORG && value.split('/').every((segment) => SEGMENT.test(segment))
 
 /** GitCode's saved block with defaults; malformed entries are dropped. */
-export function normalizeGitcodeSettings(block) {
+function normalizeGitcodeSettings(block) {
   return {
     orgs: Array.from(new Set(strings(block.orgs).filter(isOrg))).slice(0, MAX_ORGS),
     includePersonal: block.includePersonal !== false,
@@ -41,7 +41,7 @@ export function gitcodeSettingsSummary(settings) {
  * dropped, at most MAX_ORGS names GitCode allows; `includePersonal` a boolean.
  * @returns {{ ok: true, value: object } | { ok: false, error: string }}
  */
-export function validateGitcodeSettings(block) {
+function validateGitcodeSettings(block) {
   const value = {}
   if (block.orgs !== undefined) {
     if (!Array.isArray(block.orgs) || block.orgs.some((entry) => typeof entry !== 'string')) {

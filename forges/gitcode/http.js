@@ -68,9 +68,9 @@ export function createFetchTransport({ fetch: fetchImpl, timeoutMs = REQUEST_TIM
       const text = await response.text().catch(() => '')
       let body = null
       try {
-        body = text === '' ? null : JSON.parse(text)
+        if (text !== '') body = JSON.parse(text)
       } catch {
-        body = null
+        // Not JSON: the body stays null.
       }
       return { status: response.status, headers, body }
     },

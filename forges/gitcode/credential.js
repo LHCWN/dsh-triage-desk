@@ -65,7 +65,7 @@ export function normalizeHost(value) {
  * empty field. zsh is not installed on the machine that verified this; it
  * gets the flags the executable probe verified with zsh 5.9.
  */
-export function shellProbe(shell) {
+function shellProbe(shell) {
   const base = path.basename(String(shell || ''))
   const interactive = base === 'zsh' || base === 'bash'
   const fields = VARIABLES.map((name) => `"\${${name}-}"`).join(' ')
@@ -81,14 +81,14 @@ export function shellProbe(shell) {
  * (https://learn.microsoft.com/en-us/dotnet/api/system.environment.getenvironmentvariable#system-environment-getenvironmentvariable(system-string-system-environmentvariabletarget)).
  * One line per target: the marker, the target, then each value.
  */
-export function windowsProbe() {
+function windowsProbe() {
   const names = VARIABLES.map((name) => `'${name}'`).join(',')
   const script = `foreach($t in 'User','Machine'){ $v=@(${names}) | ForEach-Object { [string][Environment]::GetEnvironmentVariable($_, $t) }; '${MARKER}' + [char]9 + $t + [char]9 + ($v -join [char]9) }`
   return ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script]
 }
 
 /** The probe's lines as `{ where, values }`, values keyed by variable. Noise from rc files is ignored. */
-export function parseProbe(stdout, where) {
+function parseProbe(stdout, where) {
   const found = []
   for (const line of String(stdout || '').split(/\r?\n/)) {
     const fields = line.split('\t')
@@ -103,7 +103,7 @@ export function parseProbe(stdout, where) {
 }
 
 /** A fingerprint of a credential: a short hash of where it came from, the host and the token. Never the token. */
-export function fingerprint(host, source, token) {
+function fingerprint(host, source, token) {
   return createHash('sha256').update(JSON.stringify([host, source, token])).digest('hex').slice(0, 16)
 }
 
@@ -135,15 +135,13 @@ export async function lookupGitcodeCredential({ env, platform, runProcess, readF
     // The probe could not run: the plugin's environment and the login file still count.
   }
   const first = (name) => layers.map((layer) => layer.values[name]).find((value) => typeof value === 'string' && value !== '') || ''
+  const found = (token, source) => ({ token, host, source, fingerprint: fingerprint(host, source, token) })
   const host = normalizeHost(first('GC_HOST')) || DEFAULT_HOST
   if (PUBLIC_HOSTS.has(host)) {
     for (const layer of layers) {
       for (const variable of TOKEN_VARIABLES) {
         const token = layer.values[variable]
-        if (typeof token === 'string' && token !== '') {
-          const source = { variable, where: layer.where }
-          return { token, host, source, fingerprint: fingerprint(host, source, token) }
-        }
+        if (typeof token === 'string' && token !== '') return found(token, { variable, where: layer.where })
       }
     }
   }
@@ -155,7 +153,5 @@ export async function lookupGitcodeCredential({ env, platform, runProcess, readF
     return null
   }
   const token = loginFileToken(auth, host)
-  if (token === null) return null
-  const source = { file: 'gc' }
-  return { token, host, source, fingerprint: fingerprint(host, source, token) }
+  return token === null ? null : found(token, { file: 'gc' })
 }

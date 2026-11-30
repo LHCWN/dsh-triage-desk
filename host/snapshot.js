@@ -83,6 +83,7 @@ function carryEntries(forges, previous) {
       id: spec.id,
       inputs: spec.inputs,
       rowInputs: rowInputsOf(spec),
+      ready: spec.ready || (() => undefined),
       adapter: spec.create(),
       good: null,
       failure: kept !== undefined && kept.failure !== null && kept.failure.retryAt !== null ? kept.failure : null,
@@ -94,9 +95,10 @@ function carryEntries(forges, previous) {
 }
 
 /**
- * The snapshot store over `forges`, `[{ id, inputs, rowInputs, create }]` in
+ * The snapshot store over `forges`, `[{ id, inputs, rowInputs, create, ready }]` in
  * order (the first is the primary forge, GitHub): `create()` makes the
- * forge's adapter, `inputs` are the saved values its read depends on, and
+ * forge's adapter, `ready()` (optional) resolves once its credential can be
+ * told (GitCode: the first token lookup), `inputs` are the saved values its read depends on, and
  * `rowInputs` (by default all of `inputs`) the part that decides which rows
  * it returns: the account and the sources, not the cache time or how the
  * forge is reached.
@@ -230,8 +232,14 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
 
   const build = async ({ force = false } = {}) => {
     const startedAt = clock.now()
-    const plans = entries.map((entry) => plan(entry, force))
-    await Promise.all(plans.filter((part) => part.due).map((part) => readEntry(part.entry, part.credential)))
+    // Each forge is planned once its own `ready()` resolves, so one forge's
+    // credential lookup never holds another forge's read back.
+    const plans = await Promise.all(entries.map(async (entry) => {
+      await entry.ready()
+      const part = plan(entry, force)
+      if (part.due) await readEntry(part.entry, part.credential)
+      return part
+    }))
     // A read joined across a credential switch may have stored the old account's rows.
     for (const part of plans) if (part.credential !== null) forgetOtherAccount(part.entry, part.credential)
     const now = clock.now()
@@ -243,8 +251,9 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
     return snapshot
   }
 
-  // A credential found, switched or removed since the build (GitCode's "Check
-  // again") makes the snapshot stale at once; the rebuild reads only the due forges.
+  // A credential found, switched or removed since the build (a token added
+  // while the plugin runs) makes the snapshot stale at once; the rebuild
+  // reads only the due forges.
   const freshness = (snapshot) =>
     isDeepStrictEqual(builtWith.get(snapshot), credentials()) ? freshFor.get(snapshot) || 0 : 0
   const cache = createSnapshotCache(build, freshness, shouldCacheSnapshot, clock.now)

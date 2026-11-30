@@ -38,7 +38,8 @@ function person(user) {
  */
 export function pullRepo(pull) {
   const fullPath = pull && pull.base && pull.base.repo && pull.base.repo.full_path
-  if (typeof fullPath === 'string' && parseSlug(fullPath) !== null) return parseSlug(fullPath)
+  const fromPath = parseSlug(fullPath)
+  if (fromPath !== null) return fromPath
   if (typeof pull.html_url !== 'string') return null
   try {
     const match = /^\/(.+?)\/(?:merge_requests|pulls?)\/\d+(?:\/|$)/.exec(new URL(pull.html_url).pathname)

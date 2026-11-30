@@ -3927,7 +3927,7 @@ window.__ModuleLoader__.load({
                 ref: triggerRef,
                 className: 'adx-icon-btn adx-launch-btn',
                 'data-active': menuOpen ? 'true' : 'false',
-                title: launchable ? t('launch.title') : t('launch.forgeUnavailable', { forge: forgeLabels?.[forgeOf(item)] || forgeOf(item) }),
+                title: launchable ? t('launch.title') : t('launch.forgeUnavailable', { forge: forgeLabel || forgeOf(item) }),
                 'aria-label': t('launch.title'),
                 'aria-haspopup': config?.supportsEditablePrompt ? 'dialog' : 'menu',
                 'aria-expanded': menuOpen ? 'true' : 'false',
@@ -5116,7 +5116,7 @@ window.__ModuleLoader__.load({
             // An older host answers an unknown `forges` key with 400, and one
             // without GitCode's card an unknown `forges.gitcode` block.
             ...(config.supportsForgeSettings === true
-              ? { forges: { github, ...(config.supportsGitcodeConnection === true ? { gitcode: { orgs: form.gitcodeOrgs, includePersonal: form.gitcodeIncludePersonal === true } } : {}) } }
+              ? { forges: { github, ...(gitcodeSupported ? { gitcode: { orgs: form.gitcodeOrgs, includePersonal: form.gitcodeIncludePersonal === true } } : {}) } }
               : github),
             refreshSeconds: Number(form.refreshSeconds),
             requireGreenChecks: form.requireGreenChecks === true,
@@ -5333,9 +5333,9 @@ window.__ModuleLoader__.load({
         if (gitcode.state === 'connected') return gitcode.login ? '@' + gitcode.login : ''
         return t('settings.gitcodeStatus.' + gitcode.state)
       }
+      const gitcodeSummaryText = gitcodeSummary()
       const renderGitcode = () => {
         const rows = []
-        const locale = uiLocale(t)
         const checkButton = h('button', {
           type: 'button', className: 'adx-btn adx-btn--outline', key: 'check',
           disabled: state.gitcodeStatus === 'loading', onClick: checkGitcode,
@@ -5365,17 +5365,15 @@ window.__ModuleLoader__.load({
         if (gitcode.state === 'connected') {
           rows.push(h('p', { className: 'adx-auth-line', key: 'connected' }, t('settings.gitcodeConnected', { login: gitcode.login || '' })))
         } else {
-          const text = gitcode.state === 'rejected'
-            ? t('settings.gitcodeRejected', { source: gitcodeSource(gitcode) })
-            : gitcode.state === 'forbidden'
-              ? t('settings.gitcodeForbidden', {
-                  permission: gitcode.permission ? t('settings.gitcodePermission.' + gitcode.permission) : t('settings.gitcodePermissionUnknown'),
-                })
-              : gitcode.state === 'rate-limited'
-                ? t('settings.gitcodeRateLimited', {
-                    time: gitcode.retryAt ? new Date(gitcode.retryAt).toLocaleString(locale) : '…',
-                  })
-                : t(gitcode.state === 'unreachable' ? 'settings.gitcodeUnreachable' : 'settings.gitcodeError', { message: gitcode.message || '' })
+          const brokenText = {
+            rejected: () => t('settings.gitcodeRejected', { source: gitcodeSource(gitcode) }),
+            forbidden: () => t('settings.gitcodeForbidden', {
+              permission: gitcode.permission ? t('settings.gitcodePermission.' + gitcode.permission) : t('settings.gitcodePermissionUnknown'),
+            }),
+            'rate-limited': () => t('settings.gitcodeRateLimited', { time: formatSnoozeTime(t, gitcode.retryAt, Date.now()) || '…' }),
+            unreachable: () => t('settings.gitcodeUnreachable'),
+          }
+          const text = (brokenText[gitcode.state] || (() => t('settings.gitcodeError', { message: gitcode.message || '' })))()
           // The transport's own words (a timeout, a DNS failure) stay one hover away.
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'state', title: gitcode.message || undefined }, text))
         }
@@ -5383,7 +5381,7 @@ window.__ModuleLoader__.load({
         const expires = gitcode.expiresAt ? Date.parse(gitcode.expiresAt) : NaN
         if (expires - Date.now() < GITCODE_EXPIRY_WARNING_MS) {
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'warning', key: 'expires' },
-            t('settings.gitcodeExpiresSoon', { date: new Date(expires).toLocaleDateString(locale) })))
+            t('settings.gitcodeExpiresSoon', { date: snoozeFormat(t, 'date', new Date(expires)) })))
         }
         rows.push(h('div', { className: 'adx-auth-actions', key: 'actions' }, checkButton))
         // The filter: organizations GitCode lists, plus saved ones it no longer does.
@@ -6102,8 +6100,8 @@ window.__ModuleLoader__.load({
               h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
                 event.preventDefault()
                 setGitcodeExpanded(!showGitcode)
-              } }, t('settings.gitcodeTitle'), !showGitcode && gitcodeSummary() !== ''
-                ? h('span', { className: 'adx-account-name', role: gitcodeBroken ? 'status' : undefined }, gitcodeSummary())
+              } }, t('settings.gitcodeTitle'), !showGitcode && gitcodeSummaryText !== ''
+                ? h('span', { className: 'adx-account-name', role: gitcodeBroken ? 'status' : undefined }, gitcodeSummaryText)
                 : null),
               showGitcode ? renderGitcode() : null)
           : null,

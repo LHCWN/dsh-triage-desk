@@ -22,7 +22,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { SECTION_IDS } from './classify.js'
 import { systemClock } from './forges/contract.js'
 import { githubForge } from './forges/github/index.js'
-import { checkGitcodeConnection, noteGitcodeRead } from './forges/gitcode/connection.js'
+import { checkGitcodeConnection } from './forges/gitcode/connection.js'
 import { lookupGitcodeCredential } from './forges/gitcode/credential.js'
 import { createFetchTransport } from './forges/gitcode/http.js'
 import { createGitcodeAccount, gitcodeForge } from './forges/gitcode/index.js'
@@ -131,13 +131,7 @@ export function apply(ctx, config = {}) {
     const transport = { spawn: (spec) => ctx.subprocess.spawn(spec) }
     const forges = [
       githubForge({ settings, transport, clock: systemClock, prepare: gh.resolveGh }),
-      gitcodeForge({
-        settings,
-        transport: gitcodeTransport,
-        clock: systemClock,
-        account: gitcodeAccount,
-        onRead: (result, error) => noteGitcodeRead(gitcodeAccount, result, error),
-      }),
+      gitcodeForge({ settings, transport: gitcodeTransport, clock: systemClock, account: gitcodeAccount }),
     ]
     const snapshots = createSnapshotStore({ forges, settings, log: safeLog, previous })
     return { settings, ...processes, ...gh, ...snapshots }
@@ -198,8 +192,8 @@ export function apply(ctx, config = {}) {
     return { inputs, parts: { github, agents, clones }, launcherSettings, ...github, ...agents, ...clones, ...launch }
   }
   let host = wire(config)
-  // A build waits for the first lookup, so GitCode is not skipped while it runs.
-  const gitcodeLookedUp = gitcodeAccount.refresh().catch(() => false)
+  // The first token lookup starts now; a build plans GitCode once it ends (its forge's `ready`).
+  void gitcodeAccount.ready()
 
   /**
    * Saved settings are applied to this running instance. Restarting it would
@@ -316,7 +310,6 @@ export function apply(ctx, config = {}) {
             force = false
           }
           try {
-            await gitcodeLookedUp
             return jsonResponse(200, await cache.read(force))
           } catch (error) {
             safeLog('warn', 'snapshot route failed: %s', errorMessage(error))
@@ -614,7 +607,7 @@ export function apply(ctx, config = {}) {
    */
   route(GITCODE_CONNECTION_PATH, ['GET', 'POST'], 'triage-desk: GET/POST /triage-desk/connections/gitcode', async (req, res) => {
     try {
-      await gitcodeLookedUp
+      await gitcodeAccount.ready()
       const known = req.method === 'GET' ? gitcodeAccount.status() : null
       sendJson(res, 200, { ok: true, connection: known || await checkGitcode(req.method === 'POST') })
     } catch (error) {
@@ -760,7 +753,6 @@ export function apply(ctx, config = {}) {
       if (input.sections !== undefined && !Array.isArray(input.sections)) {
         throw new Error('sections must be an array of section ids')
       }
-      await gitcodeLookedUp
       const snapshot = await cache.read(input.refresh === true, exec && exec.signal)
       const wanted = Array.isArray(input.sections) ? new Set(input.sections) : null
       return {

@@ -8,6 +8,7 @@
 
 import { ForgeError } from '../contract.js'
 import { createGitcodeClient, createRequestLimiter } from './api.js'
+import { noteGitcodeRead } from './connection.js'
 import { WEB_HOSTS, parseGitcodeUrl } from './links.js'
 import { scanGitcode } from './scan.js'
 import { gitcodeInputs, gitcodeRowInputs, gitcodeSettings, gitcodeSettingsSummary } from './settings.js'
@@ -15,7 +16,7 @@ import { parseSlug } from './slug.js'
 
 const GITCODE_ID = gitcodeSettings.id
 /** The sections v1 fills: *Awaiting my review*. */
-export const GITCODE_SECTIONS = Object.freeze(['review'])
+const GITCODE_SECTIONS = Object.freeze(['review'])
 
 /**
  * The plugin's GitCode account: the credential the last lookup found, the
@@ -27,11 +28,14 @@ export const GITCODE_SECTIONS = Object.freeze(['review'])
 export function createGitcodeAccount({ lookup, clock }) {
   let current = null
   let pending = null
+  let first = null
   let status = null
   const account = {
     limiter: createRequestLimiter({ clock }),
     /** The credential of the last lookup, or null. */
     current: () => current,
+    /** Resolves once the first lookup has ended, starting it when none ran. */
+    ready: () => first || account.refresh(),
     /**
      * Looks the credential up again; concurrent calls share one lookup.
      * Resolves whether the credential changed.
@@ -50,6 +54,7 @@ export function createGitcodeAccount({ lookup, clock }) {
           .finally(() => {
             pending = null
           })
+        if (first === null) first = pending
       }
       return pending
     },
@@ -71,6 +76,8 @@ export function gitcodeForge(options) {
     id: GITCODE_ID,
     inputs: gitcodeInputs(options.settings),
     rowInputs: gitcodeRowInputs(options.settings),
+    // Until the first lookup ends, GitCode's credential is not known yet.
+    ready: () => options.account.ready(),
     create: () => createGitcodeAdapter(options),
   }
 }
@@ -79,11 +86,11 @@ export function gitcodeForge(options) {
  * The GitCode adapter over normalized `settings`: its block
  * `settings.forges.gitcode` and the shared cache time. `transport` is a
  * GitCode transport (`createFetchTransport`), `clock` a `Clock`, `account`
- * the plugin's GitCode account. `onRead(result | null, error | null)` hears
- * each read's end, so Settings can show a rejected token.
+ * the plugin's GitCode account, whose connection state each read updates,
+ * so Settings shows a token that expired since its last check.
  * @returns {import('../contract.js').ForgeAdapter}
  */
-export function createGitcodeAdapter({ settings, transport, clock, account, onRead = () => {} }) {
+export function createGitcodeAdapter({ settings, transport, clock, account }) {
   const own = settings.forges[GITCODE_ID]
   const hosts = () => {
     const credential = account.current()
@@ -107,10 +114,10 @@ export function createGitcodeAdapter({ settings, transport, clock, account, onRe
       const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
       try {
         const result = await scanGitcode({ settings: own, client, signal })
-        onRead(result, null)
+        noteGitcodeRead(account, result, null)
         return result
       } catch (error) {
-        onRead(null, error)
+        noteGitcodeRead(account, null, error)
         throw error
       }
     },
