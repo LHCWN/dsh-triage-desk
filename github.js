@@ -812,6 +812,9 @@ function branchFacts(source, repo) {
   const viewerMaintains = maintainsOf(repo)
   const facts = []
   const add = (name, target, isDefault) => {
+    // checksFromRollup maps both FAILURE and ERROR to `failure`. Listed refs
+    // read only `statusCheckRollup { state }` (see branchRefsField), so their
+    // checks carry no names or counts; the default branch reads its contexts.
     const checks = checksFromRollup(target.statusCheckRollup)
     if (checks.state !== 'failure') return
     facts.push({
