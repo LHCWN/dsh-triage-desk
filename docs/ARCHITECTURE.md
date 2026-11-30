@@ -66,8 +66,11 @@ import the launcher layer only through `launcher.js` and the data layer through
   - `gh.js` — `createGh`: `gh`/`git` resolution and auth status;
   - `http.js`, `errors.js`, `tool-text.js` — JSON body/response helpers,
     `BadRequest`/`LaunchError`, and the tool's text rendering.
-- `github.js` — `gh` runner and GraphQL queries, `buildSnapshot`, section
-  classification, warnings/rate-limit metadata, settings normalization. Query
+- `github.js` — `gh` runner and GraphQL queries, `buildSnapshot`, the
+  normalization of GraphQL nodes into the classifier's facts (`pullFact`,
+  `branchFacts`, `issueFact`, `mentionFact`), warnings/rate-limit metadata,
+  settings normalization. It re-exports `SECTION_IDS` and
+  `NEW_ISSUE_WINDOW_DAYS` from `classify.js`. Query
   operations: `ViewerSources` (viewer and up to 11 memberships, so the
   10-organization cap `MAX_ORGS` can report `orgs-truncated`), `PullSearch`
   (one per source at pull level 0: team membership and the
@@ -105,6 +108,36 @@ import the launcher layer only through `launcher.js` and the data layer through
   viewer login only; `meLogins` classify ownership, requests and activity on
   the PRs found and do not expand discovery. Cost estimates per query are in
   the comments next to the query texts.
+- `classify.js` — the forge-neutral classifier, shared by every forge.
+  `classify(facts, settings, now)` turns facts into the sorted inbox sections.
+  It is pure: no network, no clock (`now` is milliseconds since the epoch), and
+  it never reads GraphQL node shapes. `settings` is `{ me, includeBotReviews,
+  requireGreenChecks }`, with `me` the viewer's logins. The fact shapes are
+  JSDoc typedefs at the top of the file:
+  - `facts.sources` lists each source's `pulls`, `branches`, `mentions`,
+    `assignedIssues` and `newIssues` in scan order; earlier sources win
+    duplicates. IDs are opaque and made by the adapter. A repository slug is
+    kept whole (the owner may contain `/`).
+  - Every yes/no fact (`draft`, team `member`, `viewerMaintains`,
+    `viewerRequested`, an author's `isBot`) is `true`, `false` or `null`
+    (unknown). Timestamps are UTC ISO strings; each adapter converts what its
+    API returns. The adapter sets the bot flag.
+  - A pull request's `requests` each have a `role` (`reviewer`, `approver`,
+    `tester`, `assignee`; GitHub's are all `reviewer`) and a `state`
+    (`pending`, `accepted`, `null`). Only an accepted request is closed.
+  - `mergeability` is `{ blockers, unknown }`, two lists of named gates
+    (`conflict`, `checks`, `approvals`, `changes-requested`, `discussions`,
+    `draft`, `behind`, `missing-branch`, `dependencies`, `policy`). GitHub maps
+    `CONFLICTING` to a `conflict` blocker, any other non-`MERGEABLE` value to
+    an unknown `conflict`, `BLOCKED` to `policy`, and the review decision to
+    `approvals` / `changes-requested`.
+  - `checks.state` adds `unknown` to `success`, `failure`, `pending`, `none`.
+  - *Ready to merge* needs `draft: false`, no blocker, no unknown gate and a
+    known check state, even when green checks are not required.
+  - Rows keep the snapshot's row contract, including GitHub's spelling of
+    review states. A fact's `display` holds row fields the rules don't read
+    (GitHub: `reviewDecision`, `mergeable`, `mergeStateStatus`) and is copied
+    onto the row unchanged.
 - `launcher.js` — the launcher layer's public entry: named re-exports only.
   Names it does not re-export are internal to `launcher/`. Modules:
   - `agent-command.js` — `commandWords` (static word decoding with raw spans),
@@ -350,6 +383,9 @@ binding persist.
     operation name (`ViewerSources`, `PullSearch`, `IssueSearch`,
     `PullSearchPage`, `BranchScan`, `ContributedRepos`, `BranchScanRepo`) and
     rejects queries with unused or undeclared variables.
+  - `test/classify.test.js` — fact-level tests of `classify`: hand-written
+    facts (GitHub-shaped and GitCode-shaped) and a `now` argument, no `gh`,
+    no fixtures and no clock. Add a case here when changing a section rule.
   - `test/snapshot.test.js` — characterization tests: `buildSnapshot` with the
     clock pinned (`mock.timers`, `Date` only) and fixed fixture dates, covering
     every section, the limit and degradation warnings, item and branch IDs,

@@ -1,0 +1,208 @@
+/**
+ * Fact-level tests for the forge-neutral classifier: hand-written facts in,
+ * inbox sections out. No `gh`, no recorded payloads and no clock: `now` is an
+ * argument.
+ */
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { classify } from '../classify.js'
+
+const NOW = Date.parse('2026-01-08T12:00:00.000Z')
+const SOURCE = { kind: 'org', login: 'acme', label: 'acme' }
+const SETTINGS = { me: ['me'], includeBotReviews: false, requireGreenChecks: true }
+
+const person = (login, isBot = false) => ({ login, name: null, isBot, avatarUrl: null })
+const userRequest = (login, role = 'reviewer', state = 'pending') => ({ role, reviewer: { type: 'user', login }, state })
+
+/** A pull request by someone else, open, not a draft, mergeable, green, with no activity. */
+function pullFact(fields = {}) {
+  const number = fields.number || 1
+  return {
+    id: `acme/app#${number}`,
+    repo: 'acme/app',
+    number,
+    title: `PR ${number}`,
+    url: `https://forge.example/acme/app/pull/${number}`,
+    author: person('alice'),
+    createdAt: '2026-01-05T09:00:00Z',
+    updatedAt: '2026-01-07T09:00:00Z',
+    draft: false,
+    headRef: 'feature',
+    headSha: 'head-sha',
+    headAt: '2026-01-06T09:00:00Z',
+    reviewDecision: null,
+    requests: [],
+    viewerRequested: null,
+    reviews: [],
+    viewerReview: null,
+    comments: [],
+    mergeability: { blockers: [], unknown: [] },
+    checks: { state: 'success', failing: [], pending: 0, total: 1, truncated: false },
+    labels: [],
+    assignees: [],
+    display: {},
+    ...fields,
+  }
+}
+
+const facts = (fields) => ({
+  sources: [{ source: SOURCE, pulls: [], branches: [], mentions: [], assignedIssues: [], newIssues: [], ...fields }],
+})
+
+/** `{ section: [reason, …] }` for the non-empty sections. */
+function reasons(sections) {
+  return Object.fromEntries(Object.entries(sections)
+    .filter(([, items]) => items.length > 0)
+    .map(([id, items]) => [id, items.map((item) => `${item.id} ${item.reason}`)]))
+}
+
+test('a direct request to review someone else\'s pull request lists it under review', () => {
+  const sections = classify(facts({ pulls: [pullFact({ requests: [userRequest('me')] })] }), SETTINGS, NOW)
+  assert.deepEqual(reasons(sections), { review: ['acme/app#1 review-requested'] })
+  const [item] = sections.review
+  assert.equal(item.reasonDetail, 'direct review request')
+  assert.deepEqual(item.waitingOn, ['you'])
+  assert.equal(item.optional, false)
+  assert.deepEqual(item.source, SOURCE)
+})
+
+test('a GitCode-shaped pull request with requests in three roles fits the same facts', () => {
+  // GitCode requests assignees, approval reviewers and testers, each with its
+  // own accepted state; its repositories can sit under nested namespaces.
+  const gitcode = (number, fields) => pullFact({
+    id: `gitcode:pr:group/sub/app#${number}`,
+    repo: 'group/sub/app',
+    number,
+    url: `https://gitcode.com/group/sub/app/pull/${number}`,
+    ...fields,
+  })
+  const passing = { blockers: [], unknown: [] }
+  const sections = classify(facts({
+    pulls: [
+      // Someone else's PR: I'm a pending approver and an accepted tester.
+      gitcode(10, { requests: [userRequest('bob', 'assignee'), userRequest('me', 'approver'), userRequest('me', 'tester', 'accepted')] }),
+      // Someone else's PR whose only request to me I already accepted.
+      gitcode(11, { requests: [userRequest('me', 'tester', 'accepted')] }),
+      // Mine: one approval gate failed and the check state is unknown.
+      gitcode(12, {
+        author: person('me'),
+        reviewDecision: 'review-required',
+        requests: [userRequest('bob', 'approver'), userRequest('carol', 'tester'), userRequest('bob', 'assignee')],
+        mergeability: { blockers: ['approvals'], unknown: [] },
+        checks: { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false },
+      }),
+      // Mine: every gate passed, but the check state is unknown.
+      gitcode(13, { author: person('me'), mergeability: passing, checks: { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false } }),
+      // Mine: every gate passed and the checks are green.
+      gitcode(14, { author: person('me'), reviewDecision: 'approved', mergeability: passing }),
+    ],
+  }), SETTINGS, NOW)
+  assert.deepEqual(reasons(sections), {
+    review: ['gitcode:pr:group/sub/app#10 review-requested'],
+    merge: ['gitcode:pr:group/sub/app#14 ready-to-merge'],
+  })
+  assert.equal(sections.review[0].reasonDetail, 'direct approval request')
+  assert.equal(sections.review[0].repo, 'group/sub/app')
+})
+
+test('unknown mergeability, an unknown check state or an unknown draft flag is never ready to merge', () => {
+  const mine = (number, fields) => pullFact({ number, author: person('me'), ...fields })
+  const unknownChecks = { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false }
+  const pulls = [
+    mine(1),
+    mine(2, { mergeability: { blockers: [], unknown: ['conflict'] } }),
+    mine(3, { checks: unknownChecks }),
+    mine(4, { draft: null }),
+    mine(5, { mergeability: { blockers: ['policy'], unknown: [] } }),
+  ]
+  for (const requireGreenChecks of [true, false]) {
+    const sections = classify(facts({ pulls }), { ...SETTINGS, requireGreenChecks }, NOW)
+    assert.deepEqual(sections.merge.map((item) => item.id), ['acme/app#1'], `requireGreenChecks ${requireGreenChecks}`)
+  }
+})
+
+test('failing checks block ready to merge only when green checks are required', () => {
+  const failing = { state: 'failure', failing: [{ name: 'test', url: null }], pending: 0, total: 1, truncated: false }
+  const pulls = [pullFact({ author: person('me'), checks: failing })]
+  assert.deepEqual(reasons(classify(facts({ pulls }), SETTINGS, NOW)), { ci: ['acme/app#1 checks-failing'] })
+  assert.deepEqual(reasons(classify(facts({ pulls }), { ...SETTINGS, requireGreenChecks: false }, NOW)), {
+    merge: ['acme/app#1 ready-to-merge'],
+    ci: ['acme/app#1 checks-failing'],
+  })
+})
+
+test('the branch window is measured from the now argument, without reading the clock', (t) => {
+  t.mock.method(Date, 'now', () => { throw new Error('the classifier read the clock') })
+  const failing = { state: 'failure', failing: [], pending: 0, total: 0, truncated: false }
+  const branch = {
+    id: 'acme@acme/app@fix',
+    repo: 'acme/app',
+    ref: 'fix',
+    isDefault: false,
+    commit: 'abc',
+    committedAt: '2026-01-02T12:00:00Z',
+    author: 'me',
+    url: 'https://forge.example/acme/app/tree/fix',
+    checks: failing,
+    viewerMaintains: false,
+  }
+  const sixDaysLater = classify(facts({ branches: [branch] }), SETTINGS, Date.parse('2026-01-08T12:00:00Z'))
+  assert.deepEqual(reasons(sixDaysLater), { ci: ['acme@acme/app@fix branch-checks-failing'] })
+  const eightDaysLater = classify(facts({ branches: [branch] }), SETTINGS, Date.parse('2026-01-10T12:00:00Z'))
+  assert.deepEqual(reasons(eightDaysLater), {})
+  // A failing default branch of a repository I maintain counts at any age.
+  const defaultBranch = { ...branch, id: 'acme@acme/app@main', ref: 'main', isDefault: true, author: 'bob', viewerMaintains: true }
+  assert.deepEqual(reasons(classify(facts({ branches: [defaultBranch] }), SETTINGS, NOW)), {
+    ci: ['acme@acme/app@main branch-checks-failing'],
+  })
+})
+
+test('a new head after my review asks for a re-review; an author reply does too', () => {
+  const myReview = { author: person('me'), state: 'commented', at: '2026-01-05T10:00:00Z', commit: 'old-sha' }
+  const sections = classify(facts({
+    pulls: [
+      pullFact({ number: 1, reviews: [myReview], headSha: 'new-sha' }),
+      pullFact({
+        number: 2,
+        reviews: [{ ...myReview, commit: 'head-sha' }],
+        comments: [{ author: person('alice'), at: '2026-01-06T10:00:00Z', body: 'fixed', replyTo: 'me' }],
+      }),
+      pullFact({ number: 3, reviews: [{ ...myReview, commit: 'head-sha' }] }),
+    ],
+  }), SETTINGS, NOW)
+  assert.deepEqual(reasons(sections), {
+    rereview: ['acme/app#1 changes-after-my-review', 'acme/app#2 author-replied'],
+  })
+  assert.equal(sections.rereview[0].myReview.state, 'COMMENTED')
+})
+
+test('my pull request with requested changes and a conflict needs feedback; a mention needs a reply', () => {
+  const sections = classify(facts({
+    pulls: [pullFact({
+      author: person('me'),
+      reviewDecision: 'changes-requested',
+      reviews: [{ author: person('bob'), state: 'changes-requested', at: '2026-01-06T10:00:00Z', commit: 'head-sha' }],
+      mergeability: { blockers: ['conflict', 'changes-requested'], unknown: [] },
+    })],
+    mentions: [{
+      id: 'acme/app#7',
+      kind: 'issue',
+      repo: 'acme/app',
+      number: 7,
+      title: 'Question',
+      url: 'https://forge.example/acme/app/issues/7',
+      author: person('carol'),
+      createdAt: '2026-01-04T10:00:00Z',
+      updatedAt: '2026-01-06T10:00:00Z',
+      labels: [],
+      assignees: [],
+      comments: [{ author: person('carol'), at: '2026-01-06T10:00:00Z', body: '@me?', replyTo: null }],
+      display: {},
+    }],
+  }), SETTINGS, NOW)
+  assert.deepEqual(reasons(sections), {
+    feedback: ['acme/app#1 changes-requested'],
+    respond: ['acme/app#7 mentioned'],
+  })
+  assert.equal(sections.feedback[0].reasonDetail, 'changes-requested; review-feedback; conflict')
+})
