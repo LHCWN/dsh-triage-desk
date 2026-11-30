@@ -4887,12 +4887,19 @@ window.__ModuleLoader__.load({
         const agentsEdited = JSON.stringify(form.agents) !== JSON.stringify((baseline.current || {}).agents)
         const repoPaths = {}
         const repoPathsEdited = JSON.stringify(form.repoPaths) !== JSON.stringify(baseline.current?.repoPaths)
+        // A bare owner/repo is GitHub's. A host that advertises
+        // supportsForgeRepoKeys also takes `<forge>:<owner…>/<repo>` for
+        // another forge (it checks the forge and the slug); an older host's
+        // key check rejects `:`, so such a key is never sent to it.
+        const repoKeyPattern = config.supportsForgeRepoKeys === true
+          ? /^(?:(?!github:)[a-z0-9][a-z0-9-]*:[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/
+          : /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
         if (repoPathsEdited) {
           const seen = new Set()
           for (const [index, row] of form.repoPaths.entries()) {
             const repo = row.repo.trim()
             const path = row.path.trim()
-            if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || !path) {
+            if (!repoKeyPattern.test(repo) || !path) {
               setNotice({ tone: 'error', text: t('settings.invalidRepoPaths', { n: index + 1 }) })
               return
             }

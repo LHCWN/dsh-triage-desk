@@ -2730,6 +2730,35 @@ for (const target of ['dsh', 'claude']) {
   harness.dispose()
 }
 
+for (const supportsForgeRepoKeys of [false, true]) {
+  // A forge-prefixed repository key goes only to a host that advertises it:
+  // an older host's key check rejects `:` and the save would fail.
+  const harness = settingsHarness({ configExtra: { repoPaths: {}, ...(supportsForgeRepoKeys ? { supportsForgeRepoKeys } : {}) } })
+  await harness.flush()
+  harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'page.settings'))
+  await harness.flush()
+  harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.children.includes('settings.addRepoPath')))
+  const inputs = (placeholder) => harness.nodes().filter((node) => node.type === 'input' && node.props.placeholder === placeholder)
+  harness.change(inputs('~/Projects/repo')[0], '/clones/app')
+  const save = () => harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.children.includes('settings.save')))
+  for (const invalid of ['github:acme/app', 'Fake:acme/app', 'fake:app', ':acme/app']) {
+    harness.change(inputs('owner/repo')[0], invalid)
+    save()
+    assert.equal(harness.pending.length, 0, 'reject ' + invalid)
+  }
+  harness.change(inputs('owner/repo')[0], 'fake:group/sub/app')
+  save()
+  if (!supportsForgeRepoKeys) {
+    assert.equal(harness.pending.length, 0, 'an older host never receives a prefixed key')
+    assert.ok(harness.text().includes('settings.invalidRepoPaths:1'))
+  } else {
+    assert.deepEqual(harness.pending[0].body.repoPaths, { 'fake:group/sub/app': '/clones/app' })
+    harness.reply(200, { ok: true })
+    await harness.flush()
+  }
+  harness.dispose()
+}
+
 {
   // Two forges: the same login is two source chips, a pull request and an
   // issue with the same number are two rows, and snoozes are pruned per forge.

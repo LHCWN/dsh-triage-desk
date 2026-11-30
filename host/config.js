@@ -147,6 +147,10 @@ export function publicConfig(settings, runtime, launcher, detected, environment 
     promptPaste: environment.promptPaste || null,
     platform,
     supportsSshRepositoryFolders: true,
+    // `repoPaths` keys may name a forge (`<forge>:owner/repo`); a client sends
+    // such a key only to a host that advertises it, since an older host's key
+    // check rejects `:`.
+    supportsForgeRepoKeys: true,
     supportsPrompt: true,
     supportsTaskDefault: true,
     supportsAgentDiscovery: true,

@@ -11,6 +11,8 @@ import path from 'node:path'
 import { after, afterEach, beforeEach, mock, test } from 'node:test'
 import { githubLaunch } from '../forges/github/launch.js'
 import { createClones } from '../host/clones.js'
+import { mergeSavedConfig, publicConfig, sanitizePatch } from '../host/config.js'
+import { BadRequest } from '../host/errors.js'
 import { createLaunch } from '../host/launch.js'
 import {
   BUILTIN_SCENARIOS,
@@ -24,6 +26,7 @@ import {
   remoteToRepo,
   scanCloneDirs,
 } from '../launcher.js'
+import { FORGE_SETTINGS, normalizeSettings } from '../settings.js'
 import { createFakeForge, fakeForgeLaunch } from './fixtures/fake-forge.js'
 
 const BOTH = [githubLaunch, fakeForgeLaunch]
@@ -233,4 +236,30 @@ test('a row, a plain terminal and a manual override each open their own forge\'s
   const overridden = launch({ 'acme/app': fakeCopy, 'fake:acme/app': githubCopy })
   assert.equal((await shell(overridden, 'https://github.com/acme/app/pull/1')).cwd, fakeCopy, 'a bare override is GitHub\'s')
   assert.equal((await shell(overridden, 'https://forge.example/acme/app/pulls/1')).cwd, githubCopy)
+})
+
+test('a save accepts a prefixed repository key only for a registered forge, and the host advertises it', () => {
+  const launcher = normalizeLauncherConfig({}, BOTH)
+  const patch = (repoPaths, forges = BOTH) => sanitizePatch({ repoPaths }, launcher, FORGE_SETTINGS, forges).repoPaths
+  assert.deepEqual(patch({ 'acme/app': '/a', 'fake:group/sub/app': '/b' }), { 'acme/app': '/a', 'fake:group/sub/app': '/b' })
+  for (const key of ['github:acme/app', 'other:acme/app', 'fake:app', 'acme/sub/app', 'Fake:acme/app']) {
+    assert.throws(() => patch({ [key]: '/a' }), (error) => error instanceof BadRequest && /invalid repository key/.test(error.message), key)
+  }
+  assert.throws(() => patch({ 'fake:acme/app': '/a' }, FORGE_LAUNCH), BadRequest, 'production knows no fake forge')
+  assert.throws(() => patch({ 'fake:acme/app': '/a', 'fake:ACME/app': '/b' }), /duplicate/)
+  const config = publicConfig(normalizeSettings({}), { sources: [], editable: true }, launcher, {})
+  assert.equal(config.supportsForgeRepoKeys, true)
+})
+
+test('saving an unrelated setting leaves every unedited built-in prompt unedited, so forge texts keep applying', () => {
+  // A profile saved by an earlier release: unedited built-ins are empty.
+  const saved = { scenarios: BUILTIN_SCENARIOS.map(({ id, scope, sections }) => ({ id, label: '', scope, sections, prompt: '', agent: 'default', enabled: true })) }
+  const launcher = normalizeLauncherConfig(saved, BOTH)
+  // The settings form sends back the scenarios it was shown with any save.
+  const shown = publicConfig(normalizeSettings(saved), { sources: [], editable: true }, launcher, {}).scenarios
+  const patch = sanitizePatch({ refreshSeconds: 600, scenarios: shown }, launcher, FORGE_SETTINGS, BOTH)
+  assert.deepEqual(patch.scenarios.map((scenario) => scenario.prompt), BUILTIN_SCENARIOS.map(() => ''))
+  const next = mergeSavedConfig(saved, patch)
+  const rendered = launchFor({ config: next }).renderScenarioPrompt({ url: FAKE_MR, scenario: 'review-pr' })
+  assert.equal(rendered.prompt, `Fake review of ${FAKE_MR} in group/sub/app (posix).`)
 })
