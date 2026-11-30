@@ -118,8 +118,8 @@ import the launcher layer only through `launcher.js` and the data layer through
     `assignedIssues` and `newIssues` in scan order; earlier sources win
     duplicates. IDs are opaque and made by the adapter. A repository slug is
     kept whole (the owner may contain `/`).
-  - Every yes/no fact (`draft`, team `member`, `viewerMaintains`,
-    `viewerRequested`, an author's `isBot`) is `true`, `false` or `null`
+  - Every yes/no fact (`draft`, `approved`, team `member`, `viewerMaintains`,
+    an author's `isBot`) is `true`, `false` or `null`
     (unknown). Timestamps are UTC ISO strings; each adapter converts what its
     API returns. The adapter sets the bot flag.
   - A pull request's `requests` each have a `role` (`reviewer`, `approver`,
@@ -133,7 +133,13 @@ import the launcher layer only through `launcher.js` and the data layer through
     `draft`, `behind`, `missing-branch`, `dependencies`, `policy`). GitHub maps
     `CONFLICTING` to a `conflict` blocker, any other non-`MERGEABLE` value to
     an unknown `conflict`, `BLOCKED` to `policy`, and the review decision to
-    `approvals` / `changes-requested`.
+    `approvals` / `changes-requested`. Those two blockers also decide whether
+    a review is optional and whether my pull request has requested changes;
+    `approved` only orders review rows and names the decision.
+  - `reviews` include the viewer's latest review: GitHub reads it outside the
+    reviews window. A team request's `member` is set by the adapter: GitHub
+    trusts its `review-requested:` search for a team its membership read
+    missed. `branches` lists only failing branches.
   - `checks.state` adds `unknown` to `success`, `failure`, `pending`, `none`.
   - *Ready to merge* needs `draft: false`, no blocker, no unknown gate and a
     known check state, even when green checks are not required. A `checks`

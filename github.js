@@ -653,13 +653,10 @@ const REVIEW_STATES = {
   DISMISSED: 'dismissed',
   PENDING: 'pending',
 }
-const REVIEW_DECISIONS = {
-  APPROVED: 'approved',
-  CHANGES_REQUESTED: 'changes-requested',
-  REVIEW_REQUIRED: 'review-required',
-}
 
 const nodesOf = (connection) => ((connection && connection.nodes) || []).filter((node) => node !== null && node !== undefined)
+/** True when a `last:` window left older items unread. */
+const hasOlder = (connection) => Boolean(connection && connection.pageInfo && connection.pageInfo.hasPreviousPage)
 
 /**
  * A review or comment author. Unlike a row author, a missing actor stays
@@ -670,9 +667,7 @@ function actorOf(actor) {
   if (actor === null || actor === undefined) return null
   return {
     login: actor.login || null,
-    name: actor.name || null,
     isBot: typeof actor.__typename === 'string' ? actor.__typename === 'Bot' : null,
-    avatarUrl: null,
   }
 }
 
@@ -685,7 +680,7 @@ function commentOf(comment) {
   }
 }
 
-function reviewOf(review, author) {
+function reviewOf(review, author = actorOf(review.author)) {
   return {
     author,
     state: REVIEW_STATES[review.state] || null,
@@ -723,12 +718,39 @@ function mergeabilityOf(pr) {
 
 /** Records the `last:` windows that left older reviews, comments or threads unread. */
 function countTruncated(pr, truncated) {
-  if (pr.reviews && pr.reviews.pageInfo && pr.reviews.pageInfo.hasPreviousPage) truncated.reviews += 1
-  if (pr.comments && pr.comments.pageInfo && pr.comments.pageInfo.hasPreviousPage) truncated.comments += 1
-  if (pr.reviewThreads && pr.reviewThreads.pageInfo && pr.reviewThreads.pageInfo.hasPreviousPage) truncated.threads += 1
+  if (hasOlder(pr.reviews)) truncated.reviews += 1
+  if (hasOlder(pr.comments)) truncated.comments += 1
+  if (hasOlder(pr.reviewThreads)) truncated.threads += 1
   for (const thread of nodesOf(pr.reviewThreads)) {
-    if (thread.comments && thread.comments.pageInfo && thread.comments.pageInfo.hasPreviousPage) truncated.threads += 1
+    if (hasOlder(thread.comments)) truncated.threads += 1
   }
+}
+
+/**
+ * GitHub's review requests. A team outside the membership the adapter read
+ * is unknown, not "no": that read can miss teams (no read:org scope, more
+ * than 50 teams, nested teams). When the `review-requested:` search matched
+ * the pull request and no direct or known team request explains it, the
+ * search says the viewer is in a requested team, so the first one still
+ * requested is marked as the viewer's. The request list must still contain a
+ * team, so a stale search index cannot resurrect a request already satisfied.
+ */
+function requestsOf(pr, found, teams) {
+  const requests = []
+  for (const entry of nodesOf(pr.reviewRequests)) {
+    const reviewer = entry.requestedReviewer
+    if (reviewer && reviewer.__typename === 'User') {
+      requests.push({ role: 'reviewer', reviewer: { type: 'user', login: reviewer.login }, state: 'pending' })
+    } else if (reviewer && reviewer.__typename === 'Team') {
+      const member = teams.includes(reviewer.slug) ? true : null
+      requests.push({ role: 'reviewer', reviewer: { type: 'team', slug: reviewer.slug, name: reviewer.teamName || null, member }, state: 'pending' })
+    }
+  }
+  const teamRequests = requests.map((request) => request.reviewer).filter((reviewer) => reviewer.type === 'team')
+  if (found.has('reviewRequested') && teamRequests.length > 0 && !teamRequests.some((team) => team.member === true)) {
+    teamRequests[0].member = true
+  }
+  return requests
 }
 
 /**
@@ -739,22 +761,16 @@ function countTruncated(pr, truncated) {
 function pullFact(pr, repoName, found, teams, viewerLogin) {
   const commitNode = pr.commits && pr.commits.nodes && pr.commits.nodes[0]
   const headCommit = commitNode && commitNode.commit
-  const requests = []
-  for (const entry of nodesOf(pr.reviewRequests)) {
-    const reviewer = entry.requestedReviewer
-    if (reviewer && reviewer.__typename === 'User') {
-      requests.push({ role: 'reviewer', reviewer: { type: 'user', login: reviewer.login }, state: 'pending' })
-    } else if (reviewer && reviewer.__typename === 'Team') {
-      // The membership read can miss teams (no read:org scope, more than 50
-      // teams, nested teams), so a team outside it is unknown, not "no".
-      const member = teams.includes(reviewer.slug) ? true : null
-      requests.push({ role: 'reviewer', reviewer: { type: 'team', slug: reviewer.slug, name: reviewer.teamName || null, member }, state: 'pending' })
-    }
+  const reviews = nodesOf(pr.reviews).map((review) => reviewOf(review))
+  // The viewer's latest review is read outside the `last:` window, so the
+  // window cannot hide it. First, so it wins a tie with its windowed copy.
+  if (pr.viewerLatestReview && pr.viewerLatestReview.submittedAt) {
+    reviews.unshift(reviewOf(pr.viewerLatestReview, { login: viewerLogin, isBot: false }))
   }
-  const threadComments = nodesOf(pr.reviewThreads).flatMap((thread) => nodesOf(thread.comments))
-  const viewerReview = pr.viewerLatestReview
-    ? reviewOf(pr.viewerLatestReview, { login: viewerLogin, name: null, isBot: false, avatarUrl: null })
-    : null
+  const comments = nodesOf(pr.comments).map(commentOf)
+  for (const thread of nodesOf(pr.reviewThreads)) {
+    for (const comment of nodesOf(thread.comments)) comments.push(commentOf(comment))
+  }
   return {
     id: `${repoName}#${pr.number}`,
     repo: repoName,
@@ -768,13 +784,10 @@ function pullFact(pr, repoName, found, teams, viewerLogin) {
     headRef: pr.headRefName || null,
     headSha: pr.headRefOid || (headCommit && headCommit.oid) || null,
     headAt: headCommit ? iso(headCommit.committedDate) : null,
-    reviewDecision: REVIEW_DECISIONS[pr.reviewDecision] || null,
-    requests,
-    // GitHub's review-requested search also matches requests to the viewer's teams.
-    viewerRequested: found.has('reviewRequested') ? true : null,
-    reviews: nodesOf(pr.reviews).map((review) => reviewOf(review, actorOf(review.author))),
-    viewerReview,
-    comments: [...nodesOf(pr.comments), ...threadComments].map(commentOf),
+    approved: pr.reviewDecision === 'APPROVED',
+    requests: requestsOf(pr, found, teams),
+    reviews,
+    comments,
     mergeability: mergeabilityOf(pr),
     checks: checksFromRollup(headCommit ? headCommit.statusCheckRollup : null),
     labels: labelsOf(pr),
@@ -787,35 +800,46 @@ function pullFact(pr, repoName, found, teams, viewerLogin) {
   }
 }
 
-/** The default branch and the listed branches of a scanned repository. */
+/**
+ * The failing branches of a scanned repository: its default branch and the
+ * listed ones. Only failing CI is triage material, and a repository page
+ * lists up to 100 refs for each of 100 repositories, so the rest are skipped
+ * here instead of being built and dropped.
+ */
 function branchFacts(source, repo) {
   const repoName = repo.nameWithOwner
   const viewerMaintains = maintainsOf(repo)
-  const fact = (name, target, isDefault) => ({
-    id: `${source.login}@${repoName}@${name}`,
-    repo: repoName,
-    ref: name,
-    isDefault,
-    commit: target.oid || null,
-    committedAt: iso(target.committedDate),
-    author: (target.author && target.author.user && target.author.user.login) || null,
-    url: `https://github.com/${repoName}/tree/${name}`,
-    checks: checksFromRollup(target.statusCheckRollup),
-    viewerMaintains,
-  })
   const facts = []
+  const add = (name, target, isDefault) => {
+    const checks = checksFromRollup(target.statusCheckRollup)
+    if (checks.state !== 'failure') return
+    facts.push({
+      id: `${source.login}@${repoName}@${name}`,
+      repo: repoName,
+      ref: name,
+      isDefault,
+      commit: target.oid || null,
+      committedAt: iso(target.committedDate),
+      author: (target.author && target.author.user && target.author.user.login) || null,
+      url: `https://github.com/${repoName}/tree/${name}`,
+      checks,
+      viewerMaintains,
+    })
+  }
   const defaultBranch = repo.defaultBranchRef
-  if (defaultBranch && defaultBranch.target) facts.push(fact(defaultBranch.name, defaultBranch.target, true))
+  if (defaultBranch && defaultBranch.target) add(defaultBranch.name, defaultBranch.target, true)
   for (const branch of nodesOf(repo.branchRefs)) {
     if (!branch.target) continue
     if (defaultBranch && branch.name === defaultBranch.name) continue
-    facts.push(fact(branch.name, branch.target, false))
+    add(branch.name, branch.target, false)
   }
   return facts
 }
 
-/** The fields an issue search node shares with a mention. */
-function issueFields(node, repoName) {
+/** The fields an issue search node shares with a mention; null without a repository. */
+function issueFields(node) {
+  const repoName = node.repository && node.repository.nameWithOwner
+  if (!repoName) return null
   return {
     id: `${repoName}#${node.number}`,
     repo: repoName,
@@ -831,16 +855,14 @@ function issueFields(node, repoName) {
 }
 
 function issueFact(node) {
-  const repoName = node.repository && node.repository.nameWithOwner
-  if (!repoName) return null
-  return { ...issueFields(node, repoName), viewerMaintains: maintainsOf(node.repository) }
+  const fields = issueFields(node)
+  return fields && { ...fields, viewerMaintains: maintainsOf(node.repository) }
 }
 
 function mentionFact(node) {
-  const repoName = node.repository && node.repository.nameWithOwner
-  if (!repoName) return null
-  return {
-    ...issueFields(node, repoName),
+  const fields = issueFields(node)
+  return fields && {
+    ...fields,
     kind: typeof node.url === 'string' && node.url.includes('/pull/') ? 'pull' : 'issue',
     comments: nodesOf(node.comments).map(commentOf),
     display: { reviewDecision: node.reviewDecision || null, mergeable: node.mergeable || null },
@@ -1374,16 +1396,14 @@ async function buildSnapshot(ctx, settings, { signal, profiles = new Map() } = {
       }
       state.issueData = { ...state.issueData, newIssues: null }
     }
+    for (const { pr } of state.pulls.values()) countTruncated(pr, truncated)
     const search = state.issueData || {}
     if (['assignedIssues', 'newIssues', 'mentions'].some((alias) => search[alias] && search[alias].pageInfo && search[alias].pageInfo.hasNextPage)) {
       truncated.search += 1
     }
     sourceFacts.push({
       source,
-      pulls: [...state.pulls.values()].map(({ pr, repoName, found }) => {
-        countTruncated(pr, truncated)
-        return pullFact(pr, repoName, found, state.teams, viewerLogin)
-      }),
+      pulls: [...state.pulls.values()].map(({ pr, repoName, found }) => pullFact(pr, repoName, found, state.teams, viewerLogin)),
       branches: state.repos.flatMap((repo) => branchFacts(source, repo)),
       mentions: nodesOf(search.mentions).map(mentionFact).filter(Boolean),
       assignedIssues: nodesOf(search.assignedIssues).map(issueFact).filter(Boolean),

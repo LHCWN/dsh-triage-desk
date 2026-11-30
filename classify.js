@@ -31,10 +31,16 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  *   ready to merge.
  *
  * @typedef {object} Person
+ *   The author shown on a row.
  * @property {string} login
  * @property {string | null} name
  * @property {boolean | null} isBot  Set by the adapter; `null` when the forge does not say.
  * @property {string | null} avatarUrl
+ *
+ * @typedef {object} Actor
+ *   The author of a review or comment.
+ * @property {string | null} login
+ * @property {boolean | null} isBot  Set by the adapter; `null` when the forge does not say.
  *
  * @typedef {object} SourceRef
  * @property {string} kind  `user` or `org`.
@@ -43,7 +49,9 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  *
  * @typedef {{ type: 'user', login: string }
  *   | { type: 'team', slug: string, name: string | null, member: Tri }} Requested
- *   Who a request names. `member`: whether the viewer belongs to the team.
+ *   Who a request names. `member`: whether the forge says the viewer belongs to
+ *   the team (GitHub: the membership it read, or its `review-requested:`
+ *   search when that membership missed the team).
  *
  * @typedef {object} ReviewRequest
  * @property {'reviewer' | 'approver' | 'tester' | 'assignee'} role
@@ -57,7 +65,7 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  *   unknown requests both count as open.
  *
  * @typedef {object} Review
- * @property {Person | null} author
+ * @property {Actor | null} author
  * @property {'approved' | 'changes-requested' | 'commented' | 'dismissed' | 'pending' | null} state
  *   `null`: a state the adapter does not know; it is neither approval nor feedback.
  * @property {string | null} at  Submission time, UTC ISO.
@@ -65,7 +73,7 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  *
  * @typedef {object} Comment
  *   A conversation or inline comment.
- * @property {Person | null} author
+ * @property {Actor | null} author
  * @property {string | null} at  UTC ISO.
  * @property {string | null} body  Markdown.
  * @property {string | null} replyTo  Login of the comment this one replies to.
@@ -102,16 +110,11 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {string | null} headRef  Source branch name.
  * @property {string | null} headSha
  * @property {string | null} headAt  Commit time of the head, UTC ISO.
- * @property {'approved' | 'changes-requested' | 'review-required' | null} reviewDecision
- *   The forge's overall review verdict; `null` when none is required or known.
+ * @property {Tri} approved
+ *   The forge's overall review verdict approves. Missing approvals and
+ *   requested changes are merge blockers.
  * @property {ReviewRequest[]} requests
- * @property {Tri} viewerRequested
- *   The forge's own search says the viewer has an open request here (GitHub's
- *   `review-requested:` also matches the viewer's teams). Used only to trust a
- *   team request whose membership the adapter could not read.
- * @property {Review[]} reviews
- * @property {Review | null} viewerReview
- *   The viewer's latest review when the forge reads it outside the `reviews` window.
+ * @property {Review[]} reviews  Including the viewer's latest review.
  * @property {Comment[]} comments
  * @property {Mergeability} mergeability
  * @property {Checks} checks  CI on the head commit.
@@ -164,7 +167,7 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  *   Everything one source (an organization or the viewer's own account) returned.
  * @property {SourceRef} source
  * @property {PullFact[]} pulls
- * @property {BranchFact[]} branches
+ * @property {BranchFact[]} branches  Branches whose head CI fails.
  * @property {MentionFact[]} mentions
  * @property {IssueFact[]} assignedIssues
  * @property {IssueFact[]} newIssues  Opened within NEW_ISSUE_WINDOW_DAYS.
@@ -239,15 +242,17 @@ export function classify(facts, settings, now) {
       // "Needs your action"; the Issues section is only for unassigned work.
       if (respondIds.has(issue.id)) continue
       respondIds.add(issue.id)
-      sections.respond.push({ ...issueRow(issue, sourceRef, 'assigned-to-you', 'assigned to you'), section: 'respond' })
+      sections.respond.push(itemRow(issue, sourceRef, { section: 'respond', reason: 'assigned-to-you', reasonDetail: 'assigned to you' }))
     }
     for (const issue of newIssues) {
       if (issue.viewerMaintains !== true) continue
       // Only unassigned new issues are triage material; issues already given
       // to someone else are their work, not this inbox's.
       if (issue.assignees.length > 0) continue
-      pushIssue(issueRow(issue, sourceRef, 'new-unassigned',
-        `opened in the last ${NEW_ISSUE_WINDOW_DAYS} days and unassigned`))
+      pushIssue(itemRow(issue, sourceRef, {
+        reason: 'new-unassigned',
+        reasonDetail: `opened in the last ${NEW_ISSUE_WINDOW_DAYS} days and unassigned`,
+      }))
     }
   }
 
@@ -262,14 +267,7 @@ export function classify(facts, settings, now) {
         (me.has(reviewAuthor.login) || (settings.includeBotReviews && isBot(reviewAuthor))))
     const isMe = (person) => Boolean(person && me.has(person.login))
     const myReviews = reviews.filter((review) => review.at && isMineAuthor(review.author))
-    const windowedReview = latestReview(myReviews)
-    const viewerReview = pull.viewerReview && pull.viewerReview.at ? pull.viewerReview : null
-    const myLastReview =
-      viewerReview === null
-        ? windowedReview
-        : windowedReview === null || time(viewerReview.at) >= time(windowedReview.at)
-          ? viewerReview
-          : windowedReview
+    const myLastReview = latestReview(myReviews)
     const myLastReviewAt = myLastReview === null ? null : myLastReview.at
     const otherReviews = reviews.filter((review) => review.author && !isMineAuthor(review.author))
     const otherComments = comments.filter((comment) => comment.author && !isMe(comment.author))
@@ -310,15 +308,6 @@ export function classify(facts, settings, now) {
       if (reviewer.type === 'user' && me.has(reviewer.login) && directRequest === null) directRequest = request
       if (reviewer.type === 'team' && reviewer.member === true) teamRequest = reviewer.slug || reviewer.name
     }
-    // The forge's search already matched this pull request through one of the
-    // viewer's teams. When that team is missing from the membership the
-    // adapter read, trust the search and name the first team still requested.
-    // The request list must still contain a team, so a stale search index
-    // cannot resurrect a request that was already satisfied.
-    if (directRequest === null && teamRequest === null && pull.viewerRequested === true) {
-      const team = open.map((request) => request.reviewer).find((reviewer) => reviewer.type === 'team' && reviewer.member !== false)
-      if (team) teamRequest = team.slug || team.name || 'team'
-    }
     const requestedFromMe = directRequest !== null || teamRequest !== null
     const isMine = me.has(author.login)
     const draft = pull.draft === true
@@ -352,11 +341,6 @@ export function classify(facts, settings, now) {
               mine: myLastActionAt !== null && myLastActionAt === lastActivityAt,
             },
     }
-    const row = (fields) => {
-      const item = { ...base, ...fields }
-      if (pull.reviewDecision === 'approved') approvedRows.add(item)
-      return item
-    }
 
     const firstPassDetail = lastReview !== null && isBot(lastReview.author)
       ? `first pass by ${lastReview.author.login} (${ROW_REVIEW_STATE[lastReview.state] || 'unknown'} review)`
@@ -374,8 +358,9 @@ export function classify(facts, settings, now) {
 
     // Another reviewer's approval can satisfy either a first or repeat request.
     const otherApprovals = otherReviews.filter((review) => review.state === 'approved')
-    const optional = requestedFromMe && pull.reviewDecision !== 'review-required' &&
-      pull.reviewDecision !== 'changes-requested' && otherApprovals.length > 0
+    const { blockers, unknown } = pull.mergeability
+    const optional = requestedFromMe && !blockers.includes('approvals') &&
+      !blockers.includes('changes-requested') && otherApprovals.length > 0
     const optionalDetail = 'already approved by someone else; your review is optional'
     // Reviewer requests clear on submission, so one pending after my review was
     // made again. Team requests can outlive a member's review, and other
@@ -383,17 +368,20 @@ export function classify(facts, settings, now) {
     const reRequested = myLastReview !== null &&
       open.some((request) => request.role === 'reviewer' && request.reviewer.type === 'user' && me.has(request.reviewer.login))
     if (!draft && !isMine && requestedFromMe && myLastReview === null) {
-      const details = [directRequest !== null ? ROLE_REQUEST[directRequest.role] || ROLE_REQUEST.reviewer
+      const details = [directRequest !== null ? ROLE_REQUEST[directRequest.role]
         : `team ${teamRequest} request (you are a member)`]
       if (firstPassDetail !== null) details.push(firstPassDetail)
       if (optional) details.push(optionalDetail)
-      sections.review.push(row({
+      const item = {
+        ...base,
         section: 'review',
         reason: directRequest !== null ? 'review-requested' : 'team-review-requested',
         reasonDetail: details.join('; '),
         optional,
         waitingOn: [directRequest !== null ? 'you' : `team:${teamRequest}`],
-      }))
+      }
+      if (pull.approved === true) approvedRows.add(item)
+      sections.review.push(item)
       reviewIds.add(base.id)
     }
 
@@ -421,34 +409,35 @@ export function classify(facts, settings, now) {
         // New commits and explicit re-requests are the main triggers; an
         // author reply alone is secondary and rendered quieter.
         const rereviewCause = reRequested ? 're-requested' : newHead ? 'new-head' : 'author-reply'
-        sections.rereview.push(row({
+        sections.rereview.push({
+          ...base,
           section: 'rereview',
           optional: optionalReReview,
           rereviewCause,
           reason: REREVIEW_REASON[rereviewCause],
           reasonDetail: details.join('; '),
-        }))
+        })
       }
     }
 
     // Ready to merge needs every gate known to pass: no blocker and no gate
     // the forge could not report. Unknown checks never count as green, even
     // when green checks are not required.
-    const { blockers, unknown } = pull.mergeability
     if (isMine && pull.draft === false && blockers.length === 0 && unknown.length === 0 && checks.state !== 'unknown') {
       const checksGreen = checks.state === 'success' || checks.state === 'none'
       if (!settings.requireGreenChecks || checksGreen) {
-        sections.merge.push(row({
+        sections.merge.push({
+          ...base,
           section: 'merge',
           reason: 'ready-to-merge',
-          reasonDetail: `review decision ${pull.reviewDecision === null ? 'none required' : 'approved'}; checks ${checks.state}`,
-        }))
+          reasonDetail: `review decision ${pull.approved === true ? 'approved' : 'none required'}; checks ${checks.state}`,
+        })
       }
     }
 
     if (isMine) {
       const reasons = []
-      if (pull.reviewDecision === 'changes-requested') reasons.push('changes-requested')
+      if (blockers.includes('changes-requested')) reasons.push('changes-requested')
       const feedbackAt = maxIso([otherLastCommentAt, ...otherReviews
         .filter((review) => review.state === 'commented' || review.state === 'changes-requested')
         .map((review) => review.at)])
@@ -456,17 +445,18 @@ export function classify(facts, settings, now) {
       const section = reasons.length > 0 ? 'feedback' : 'respond'
       if (blockers.includes('conflict') && (!draft || section === 'feedback')) reasons.push('conflict')
       if (reasons.length > 0) {
-        sections[section].push(row({ section, reason: reasons[0], reasonDetail: reasons.join('; ') }))
+        sections[section].push({ ...base, section, reason: reasons[0], reasonDetail: reasons.join('; ') })
         if (section === 'respond') respondIds.add(base.id)
       }
     }
 
     if (isMine && checks.state === 'failure') {
-      pushUnique('ci', row({
+      pushUnique('ci', {
+        ...base,
         section: 'ci',
         reason: 'checks-failing',
         reasonDetail: `${checks.failing.length} failing check(s) on the pull request head`,
-      }))
+      })
     }
   }
 
@@ -514,51 +504,41 @@ export function classify(facts, settings, now) {
     if (!needsReply) return
     if (respondIds.has(mention.id)) return
     respondIds.add(mention.id)
-    sections.respond.push({
-      id: mention.id,
+    sections.respond.push(itemRow(mention, sourceRef, {
       kind: mention.kind,
-      source: sourceRef,
       section: 'respond',
-      repo: mention.repo,
-      number: mention.number,
-      title: mention.title,
-      url: mention.url,
-      author,
-      createdAt: mention.createdAt,
-      updatedAt: mention.updatedAt,
-      ...mention.display,
-      checks: null,
-      labels: mention.labels,
-      assignees: mention.assignees,
+      display: mention.display,
       reason: 'mentioned',
       reasonDetail:
         mine.length === 0
           ? 'you were @-mentioned and have not replied yet'
           : `you were @-mentioned; the latest comment is newer than your reply (${lastOther})`,
       lastActivity: lastOther === null ? null : { kind: 'comment', author: null, at: lastOther, mine: false },
-    })
+    }))
   }
 }
 
-function issueRow(issue, source, reason, reasonDetail) {
+/** The row of an issue or a mention, in the row contract's field order. */
+function itemRow(fact, source, { kind = 'issue', section = 'issues', display = {}, reason, reasonDetail, lastActivity = null }) {
   return {
-    id: issue.id,
-    kind: 'issue',
+    id: fact.id,
+    kind,
     source,
-    section: 'issues',
-    repo: issue.repo,
-    number: issue.number,
-    title: issue.title,
-    url: issue.url,
-    author: issue.author,
-    createdAt: issue.createdAt,
-    updatedAt: issue.updatedAt,
+    section,
+    repo: fact.repo,
+    number: fact.number,
+    title: fact.title,
+    url: fact.url,
+    author: fact.author,
+    createdAt: fact.createdAt,
+    updatedAt: fact.updatedAt,
+    ...display,
     checks: null,
-    labels: issue.labels,
-    assignees: issue.assignees,
+    labels: fact.labels,
+    assignees: fact.assignees,
     reason,
     reasonDetail,
-    lastActivity: null,
+    lastActivity,
   }
 }
 

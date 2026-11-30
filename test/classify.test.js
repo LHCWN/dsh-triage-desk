@@ -30,11 +30,9 @@ function pullFact(fields = {}) {
     headRef: 'feature',
     headSha: 'head-sha',
     headAt: '2026-01-06T09:00:00Z',
-    reviewDecision: null,
+    approved: false,
     requests: [],
-    viewerRequested: null,
     reviews: [],
-    viewerReview: null,
     comments: [],
     mergeability: { blockers: [], unknown: [] },
     checks: { state: 'success', failing: [], pending: 0, total: 1, truncated: false },
@@ -86,7 +84,6 @@ test('a GitCode-shaped pull request with requests in three roles fits the same f
       // Mine: one approval gate failed and the check state is unknown.
       gitcode(12, {
         author: person('me'),
-        reviewDecision: 'review-required',
         requests: [userRequest('bob', 'approver'), userRequest('carol', 'tester'), userRequest('bob', 'assignee')],
         mergeability: { blockers: ['approvals'], unknown: [] },
         checks: { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false },
@@ -94,7 +91,7 @@ test('a GitCode-shaped pull request with requests in three roles fits the same f
       // Mine: every gate passed, but the check state is unknown.
       gitcode(13, { author: person('me'), mergeability: passing, checks: { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false } }),
       // Mine: every gate passed and the checks are green.
-      gitcode(14, { author: person('me'), reviewDecision: 'approved', mergeability: passing }),
+      gitcode(14, { author: person('me'), approved: true, mergeability: passing }),
     ],
   }), SETTINGS, NOW)
   assert.deepEqual(reasons(sections), {
@@ -180,7 +177,6 @@ test('my pull request with requested changes and a conflict needs feedback; a me
   const sections = classify(facts({
     pulls: [pullFact({
       author: person('me'),
-      reviewDecision: 'changes-requested',
       reviews: [{ author: person('bob'), state: 'changes-requested', at: '2026-01-06T10:00:00Z', commit: 'head-sha' }],
       mergeability: { blockers: ['conflict', 'changes-requested'], unknown: [] },
     })],
