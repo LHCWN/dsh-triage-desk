@@ -3290,9 +3290,10 @@ window.__ModuleLoader__.load({
         }).catch((failure) => { if (current) setError(failure.message) })
         return () => { current = false }
       }, [identity, empty, attempt])
+      // Also when the draft arrives: one requested before the switch is stale.
       useEffect(() => {
         if (draft && !draft.edited && draft.shellTarget !== shellTarget) setAttempt((value) => value + 1)
-      }, [shellTarget])
+      }, [shellTarget, draft])
       const server = targets.servers.find(({ alias }) => alias === machine)
       // Batch-mode probing can fail on a host that permits interactive login.
       const configured = new Set([choice, server?.agent, ...(server?.alternatives || [])])

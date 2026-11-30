@@ -1372,23 +1372,24 @@ for (const labels of [{ sections: { review: 'awaiting my review', rereview: 're-
   harness.dispose()
 }
 
-for (const edited of [false, true]) {
+for (const [edited, early] of [[false, false], [true, false], [false, true]]) {
   // On Windows the host renders a local draft for PowerShell and an SSH draft
   // for a POSIX shell: choosing an SSH host renders an unedited draft again
-  // for it. An edited draft is the user's text and is kept.
+  // for it, also when the local draft was still loading. An edited draft is
+  // the user's text and is kept.
   const harness = settingsHarness({ snapshotPayload: snapshot, prompt: 'Review this pull request', configExtra: {
     platform: 'win32', supportsEditablePrompt: true, sshServers: [{ alias: 'build', agent: 'claude' }], sshAgents: [{ id: 'claude', label: 'Claude Code' }],
   } })
   await harness.flush()
   harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'launch.title'))
-  await harness.flush()
   const field = (name, tag) => flattenTree(harness.nodes().find((node) => node.type === 'label' &&
     node.props.children.includes(name)).props.children).find((node) => node.type === tag)
   const prompts = () => harness.launches.filter((request) => request.url === '/triage-desk/prompt')
-  assert.equal(prompts().length, 1)
+  if (early) harness.change(field('launch.machine', 'select'), 'build')
+  await harness.flush()
   assert.equal(prompts()[0].body.sshAlias, undefined, 'a local draft names no SSH host')
   if (edited) harness.change(field('launch.prompt', 'textarea'), 'My own words')
-  harness.change(field('launch.machine', 'select'), 'build')
+  if (!early) harness.change(field('launch.machine', 'select'), 'build')
   await harness.flush()
   if (edited) {
     assert.equal(prompts().length, 1, 'an edited draft is not rendered again')
