@@ -623,7 +623,7 @@ This section was checked against DSH 0.2.2-rc.5; the plugin supports
 
 ## How it works
 
-- **Host half** (`index.js`, `host/`, `github.js`, `classify.js`): collects a snapshot through
+- **Host half** (`index.js`, `host/`, `forges/`, `snapshot.js`, `classify.js`): collects a snapshot through
   the signed-in `gh` CLI. Sources are the personal account (`user:<login>`) and
   each organization (`org:<login>`). For every source one GraphQL request reads
   your team memberships and runs three searches for open pull requests in
@@ -745,8 +745,8 @@ separate `Limits:` line. Warning codes: `source-degraded`,
   costs about 21 points in a typical refresh and about 70 when every search and
   repository page is followed; the returned costs are recorded in the snapshot
   metadata.
-- **GitHub only**: the data layer is isolated in `github.js`, which turns
-  GitHub's answers into forge-neutral facts; the section rules in
+- **GitHub only**: GitHub is read by a forge adapter in `forges/github/`,
+  which turns GitHub's answers into forge-neutral facts; the section rules in
   `classify.js` read only those facts, so another forge's adapter reuses them.
 - **PR history windows**: re-review uses `viewerLatestReview` for your own last
   review, so the review window cannot hide it. Other PR history is read in
@@ -795,7 +795,9 @@ Layout:
 ```
 index.js     host plugin entry: wires host/ modules, routes, the agent tool
 host/        host modules: snapshot cache and store, config, processes and terminals, agents, clones, launch
-github.js    GitHub data layer: GraphQL, gh runner, normalization into facts
+forges/      forge adapters: the contract (contract.js) and GitHub (github/: GraphQL, gh runner, facts, scan)
+snapshot.js  shared snapshot layer: runs an adapter, classifies its facts, builds the snapshot
+settings.js  settings normalization: the forge connection's fields and the shared rules
 classify.js  forge-neutral classifier: facts to inbox sections
 launcher.js  launcher entry: re-exports launcher/ (agent commands, presets, scenarios and prompts, clone discovery, terminals, paste wrapper, scripts, terminal plans)
 launcher/    launcher modules, pure helpers and platform scripts
@@ -811,7 +813,7 @@ Setup and the default gate:
 
 ```sh
 npm install           # installs ESLint + React for the render smoke and sets .githooks
-npm run check         # lint + docs links + node:test suite + all offline smokes
+npm run check         # lint + docs links + packed-package load + node:test suite + all offline smokes
 npm test              # alias for npm run check
 ```
 

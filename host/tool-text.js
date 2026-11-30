@@ -2,7 +2,7 @@
  * Triage Desk — plain-text rendering of a snapshot for the `triage_desk` tool.
  */
 
-import { SECTION_IDS } from '../github.js'
+import { SECTION_IDS } from '../classify.js'
 
 /** "just now", "12 min ago", "3 h ago", "2 d ago" between an ISO time and `now`. */
 export function snapshotAge(generatedAt, now = Date.now()) {

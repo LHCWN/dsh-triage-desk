@@ -6,7 +6,8 @@ agent tool are the verification surface.
 
 ## What runs where
 
-- **Host half** (`index.js`, `launcher.js`, `github.js`, `classify.js`) runs inside the DSH host
+- **Host half** (`index.js`, `host/`, `forges/`, `launcher.js`, `snapshot.js`,
+  `settings.js`, `classify.js`) runs inside the DSH host
   process. It is read when the DSH host starts. Editing host files does **not**
   hot-reload them: restart DSH after a host change.
 - **Client half** (`client.js`) is a plain browser bundle loaded by the panel. A
