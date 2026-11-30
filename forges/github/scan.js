@@ -9,7 +9,7 @@
 import { NEW_ISSUE_WINDOW_DAYS } from '../../classify.js'
 import { ForgeError } from '../contract.js'
 import { branchFacts, countTruncated, issueFact, mentionFact, nodesOf, pullFact } from './facts.js'
-import { ghError, ghGraphql, isGraphqlRateLimit } from './gh.js'
+import { ghGraphql, isGraphqlRateLimit } from './gh.js'
 import {
   BRANCH_SCAN_QUERY,
   BRANCH_SCAN_REPO_QUERY,
@@ -101,7 +101,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
   }
   const viewerNode = viewerResult.data.viewer || {}
   const viewerLogin = viewerNode.login || ''
-  if (viewerLogin === '') throw ghError('unauthenticated', 'unauthenticated', 'gh did not return a signed-in viewer')
+  if (viewerLogin === '') throw new ForgeError('unauthenticated', 'gh did not return a signed-in viewer')
 
   const memberOrgs = []
   const organizations = (viewerNode.organizations && viewerNode.organizations.nodes) || []
@@ -130,7 +130,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
     }
   }
   if (sources.length === 0) {
-    throw ghError('no-sources', 'no-sources', 'no sources are enabled; add an organization or enable personal repositories')
+    throw new ForgeError('no-sources', 'no sources are enabled; add an organization or enable personal repositories')
   }
 
   const meLogins = new Set([viewerLogin, ...settings.meLogins].filter(Boolean))
@@ -558,16 +558,16 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
   // snapshot as stale, or reports the error.
   if (scannedSources === 0 && firstScanError !== null) {
     if (firstScanError instanceof ForgeError) throw firstScanError
-    throw ghError('server', 'failed', errorText(firstScanError))
+    throw new ForgeError('server', errorText(firstScanError), { reason: 'failed' })
   }
 
   if (scannedSources === 0 && warnings.some((warning) => warning.code === 'scan-budget')) {
-    throw ghError('rate-limit', 'rate-limit', 'API quota is too low to scan any source; try again after the quota resets',
-      meta.rateLimit === null ? null : meta.rateLimit.resetAt)
+    throw new ForgeError('rate-limit', 'API quota is too low to scan any source; try again after the quota resets',
+      { retryAt: meta.rateLimit === null ? null : meta.rateLimit.resetAt })
   }
 
   if (scannedSources === 0) {
-    throw ghError('server', 'source-unavailable', 'No source could be scanned; pull request search data was unavailable')
+    throw new ForgeError('server', 'No source could be scanned; pull request search data was unavailable', { reason: 'source-unavailable' })
   }
 
   for (const state of states) {

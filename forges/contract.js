@@ -58,8 +58,8 @@ export const ERROR_CODES = Object.freeze([
 /**
  * A failure an adapter reports. `code` is the shared code; `reason` is the
  * adapter's own finer code, which the snapshot shows (`meta.lastError.code`,
- * `error.code` after the adapter's `errorPrefix`), so the codes users already
- * see do not change. `retryAt` is an ISO time or null.
+ * `error.code` after the adapter's prefix), so the codes users already see do
+ * not change. `retryAt` is an ISO time or null.
  */
 export class ForgeError extends Error {
   /**
@@ -101,7 +101,7 @@ export const systemClock = Object.freeze({
 
 /**
  * What an adapter can supply. A section the adapter cannot fill (its facts
- * are missing on that forge) is left out and hidden for its rows.
+ * are missing on that forge) stays empty in its snapshot.
  * @typedef {object} Capabilities
  * @property {readonly string[]} sections  IDs from `SECTION_IDS`
  */
@@ -145,7 +145,8 @@ export const systemClock = Object.freeze({
  * @typedef {object} ForgeAdapter
  * @property {ForgeId} id
  * @property {string} kind  the adapter type, such as `github`
- * @property {string} errorPrefix  put before `ForgeError.reason` in a failed snapshot's `error.code`
+ * @property {string} [errorPrefix]  put before `ForgeError.reason` in a failed snapshot's
+ *   `error.code`; the `id` when absent (GitHub keeps its earlier `gh`)
  * @property {Capabilities} capabilities
  * @property {(options?: { signal?: AbortSignal }) => Promise<ForgeResult>} fetch
  *   reads the forge; throws a `ForgeError` when nothing could be read

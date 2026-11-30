@@ -32,9 +32,6 @@ const GATEWAY_TIMEOUT = /\bHTTP 50[24]\b|unexpected end of JSON input/i
 export const isGraphqlRateLimit = (error) => Boolean(error &&
   (error.type === 'RATE_LIMITED' || RATE_LIMIT.test(String(error.message || ''))))
 
-/** A GitHub failure: the shared `code` and GitHub's own `reason`. */
-export const ghError = (code, reason, message, retryAt = null) => new ForgeError(code, message, { reason, retryAt })
-
 function firstLine(text) {
   const line = String(text || '')
     .split('\n')
@@ -46,21 +43,22 @@ function firstLine(text) {
 function classifyGhFailure(result) {
   const message = firstLine(result.stderr) || firstLine(result.stdout) || `gh exited with code ${String(result.exitCode)}`
   if (AUTHENTICATION.test(message)) {
-    return ghError(CREDENTIAL_REJECTED.test(message) ? 'credential-rejected' : 'unauthenticated', 'unauthenticated', message)
+    const code = CREDENTIAL_REJECTED.test(message) ? 'credential-rejected' : 'unauthenticated'
+    return new ForgeError(code, message, { reason: 'unauthenticated' })
   }
   const status = message.match(HTTP_STATUS)
   // GitHub also uses 403 for permission/SAML denials. Only an explicit
   // rate-limit message (or 429) means later sources must stop for quota.
   if (RATE_LIMIT.test(message) || (status !== null && status[1] === '429')) {
-    return ghError('rate-limit', 'rate-limit', message)
+    return new ForgeError('rate-limit', message)
   }
   // Retried once like 'failed'; a pull search that still times out retries
   // lighter instead (PULL_LEVELS in scan.js).
-  if (GATEWAY_TIMEOUT.test(message)) return ghError('server', 'gateway-timeout', message)
+  if (GATEWAY_TIMEOUT.test(message)) return new ForgeError('server', message, { reason: 'gateway-timeout' })
   // Everything else is transient or unknown; ghGraphql retries 'failed'. With
   // an HTTP status GitHub answered; without one it was not reached.
   const code = status === null ? 'network' : status[1] === '403' ? 'forbidden' : 'server'
-  return ghError(code, 'failed', message)
+  return new ForgeError(code, message, { reason: 'failed' })
 }
 
 function runGh(transport, settings, args, options = {}) {
@@ -82,14 +80,14 @@ function runGh(transport, settings, args, options = {}) {
       env: GH_ENV,
     })
   } catch (error) {
-    throw ghError('unavailable', 'unavailable', `gh could not start: ${error instanceof Error ? error.message : String(error)}`)
+    throw new ForgeError('unavailable', `gh could not start: ${error instanceof Error ? error.message : String(error)}`)
   }
   return handle.done.then(
     (outcome) => {
       const out = handle.collected.stdout.readFrom(0)
       const err = handle.collected.stderr.readFrom(0)
-      if (timeout.aborted) throw ghError('network', 'timeout', `gh ${args[0] || ''} timed out after ${timeoutMs}ms`)
-      if (out.lossy) throw ghError('server', 'too-large', `gh ${args[0] || ''} output was too large`)
+      if (timeout.aborted) throw new ForgeError('network', `gh ${args[0] || ''} timed out after ${timeoutMs}ms`, { reason: 'timeout' })
+      if (out.lossy) throw new ForgeError('server', `gh ${args[0] || ''} output was too large`, { reason: 'too-large' })
       const result = { exitCode: outcome.exitCode, signal: outcome.signal, stdout: out.text, stderr: err.text }
       if (result.exitCode !== 0) {
         // `gh api graphql` exits 1 when the response contains GraphQL `errors`,
@@ -109,9 +107,9 @@ function runGh(transport, settings, args, options = {}) {
     },
     (error) => {
       if (error && error.code === 'ENOENT') {
-        throw ghError('unavailable', 'unavailable', 'gh was not found on this machine, or its working directory is missing')
+        throw new ForgeError('unavailable', 'gh was not found on this machine, or its working directory is missing')
       }
-      throw ghError('unavailable', 'unavailable', `gh could not run: ${error instanceof Error ? error.message : String(error)}`)
+      throw new ForgeError('unavailable', `gh could not run: ${error instanceof Error ? error.message : String(error)}`)
     },
   )
 }
@@ -153,13 +151,13 @@ export async function ghGraphql({ transport, settings, clock }, query, variables
   try {
     payload = JSON.parse(result.stdout)
   } catch {
-    throw ghError('server', 'failed', 'gh returned non-JSON output')
+    throw new ForgeError('server', 'gh returned non-JSON output', { reason: 'failed' })
   }
   const errors = Array.isArray(payload.errors) ? payload.errors : []
   if (payload.data === undefined || payload.data === null) {
     const message = errors.length > 0 ? String(errors[0].message || 'GraphQL error') : 'GraphQL response had no data'
-    if (errors.some(isGraphqlRateLimit)) throw ghError('rate-limit', 'rate-limit', message)
-    throw ghError('server', 'failed', message)
+    if (errors.some(isGraphqlRateLimit)) throw new ForgeError('rate-limit', message)
+    throw new ForgeError('server', message, { reason: 'failed' })
   }
   return { data: payload.data, errors }
 }

@@ -75,12 +75,13 @@ files `npm pack` ships and fails on a missing one.
   settings, { signal, clock })` runs one adapter read, classifies its facts
   with `classify.js`, and wraps the sections in the snapshot contract (counts,
   `partial` when a warning is not a limit, `settings` from
-  `snapshotSettings`); `failedSnapshot` is the error snapshot, its
-  `error.code` the adapter's `errorPrefix` and the failure's reason
-  (`gh-unauthenticated`). It holds no forge logic.
+  `snapshotSettings`, sections outside the adapter's capabilities empty);
+  `failedSnapshot` is the error snapshot, its `error.code` the adapter's
+  `errorPrefix` and the failure's reason (`gh-unauthenticated`). It holds no
+  forge logic.
 - `settings.js` — `normalizeSettings` (the GitHub fields from
   `forges/github/settings.js` plus the shared refresh, cache time and pull
-  request rules) and `REFRESH_SECONDS`.
+  request rules), `REFRESH_SECONDS` and `TTL_MS`.
 - `forges/github/` — the GitHub adapter: `index.js` (`createGithubAdapter`,
   the low-quota cache time: below 1,500 points it doubles the configured
   TTL, at least 15 and at most 60 minutes), `gh.js` (the `gh api graphql`
@@ -279,7 +280,8 @@ TypeScript and no build step.
   `me` (the viewer's logins for the classifier), `orgs`, source summaries,
   `facts` in the shapes at the top of `classify.js`, `warnings` and
   `meta: { calls, rateLimit }`. `capabilities.sections` lists the sections the
-  adapter's facts can fill.
+  adapter's facts can fill; `buildSnapshot` leaves any other section empty.
+  `errorPrefix` is optional (the `id` when absent; GitHub keeps `gh`).
 - **Who owns what.** The adapter owns everything about how its API is read:
   query phases and their order, degradation (GitHub's pull-level ladder and
   per-source `profiles`), the quota gate and the longer cache time on low

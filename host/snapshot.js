@@ -13,7 +13,7 @@ import { createSnapshotCache, shouldCacheSnapshot } from './snapshot-cache.js'
  * its first build, its snapshot is the fallback: a failed build serves it
  * marked `stale` (reporting the saved settings), and row lookups read it.
  */
-export function createSnapshotStore({ adapter, settings, log: safeLog, previous, clock = systemClock }) {
+export function createSnapshotStore({ adapter, settings, log: safeLog, previous }) {
   let lastSnapshot = null
   let inherited = previous === undefined ? null : previous.fallbackSnapshot()
 
@@ -21,7 +21,7 @@ export function createSnapshotStore({ adapter, settings, log: safeLog, previous,
 
   const build = async () => {
     try {
-      const snapshot = await buildSnapshot(adapter, settings, { clock })
+      const snapshot = await buildSnapshot(adapter, settings, { clock: systemClock })
       lastSnapshot = snapshot
       return snapshot
     } catch (error) {
@@ -42,7 +42,7 @@ export function createSnapshotStore({ adapter, settings, log: safeLog, previous,
         }
       }
       safeLog('warn', 'snapshot failed: %s', message)
-      return failedSnapshot(adapter, settings, { code, message }, clock)
+      return failedSnapshot(adapter, settings, { code, message }, systemClock)
     }
   }
 

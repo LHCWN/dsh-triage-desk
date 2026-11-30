@@ -182,7 +182,7 @@ export function adapterContract({ name, now, create, scenarios, failures, slugs 
     const { adapter } = create(scenarios[0].fixture, fixedClock(now))
     assert.ok(typeof adapter.id === 'string' && adapter.id !== '', 'id')
     assert.ok(typeof adapter.kind === 'string' && adapter.kind !== '', 'kind')
-    assert.equal(typeof adapter.errorPrefix, 'string', 'errorPrefix')
+    assert.ok(adapter.errorPrefix === undefined || typeof adapter.errorPrefix === 'string', 'errorPrefix')
     assert.ok(adapter.capabilities.sections.length > 0, 'it supplies sections')
     for (const id of adapter.capabilities.sections) assert.ok(SECTION_IDS.includes(id), `capability ${id} is a section`)
     assert.equal(typeof adapter.settingsSummary(), 'object', 'settingsSummary')

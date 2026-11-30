@@ -7,6 +7,7 @@
  */
 
 import { SECTION_IDS } from '../../classify.js'
+import { TTL_MS } from '../../settings.js'
 import { scanGithub } from './scan.js'
 import { githubSettingsSummary } from './settings.js'
 import { parseSlug } from './slug.js'
@@ -15,7 +16,6 @@ import { parseSlug } from './slug.js'
 // refreshes spend less of what is left until the quota resets.
 const LOW_QUOTA = 1500
 const LOW_QUOTA_MIN_TTL_MS = 900_000
-const MAX_TTL_MS = 3_600_000
 
 /**
  * The GitHub adapter over normalized `settings`. `transport` is
@@ -39,7 +39,7 @@ export function createGithubAdapter({ settings, transport, clock, profiles = new
       const result = await scanGithub({ settings, transport, clock, profiles, signal })
       const remaining = result.meta.rateLimit === null ? null : result.meta.rateLimit.remaining
       ttlMs = typeof remaining === 'number' && remaining < LOW_QUOTA
-        ? Math.min(MAX_TTL_MS, Math.max(settings.ttlMs * 2, LOW_QUOTA_MIN_TTL_MS))
+        ? Math.min(TTL_MS.max, Math.max(settings.ttlMs * 2, LOW_QUOTA_MIN_TTL_MS))
         : settings.ttlMs
       return result
     },
