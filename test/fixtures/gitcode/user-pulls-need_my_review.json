@@ -1,0 +1,25 @@
+{
+  "request": "GET /api/v5/user/pulls?state=open&sort=updated&direction=desc&scope=need_my_review&per_page=20",
+  "status": 200,
+  "headers": {
+    "server": "nginx/1.21.5",
+    "date": "<date>",
+    "content-type": "application/json",
+    "transfer-encoding": "chunked",
+    "connection": "keep-alive",
+    "trace-id": "<trace id>",
+    "x-uid": "<user id>",
+    "x-arts-id": "<user number>",
+    "x-oauth-scopes": "all_user,all_key,all_groups,all_group_kanban,all_group_discussion,all_projects,all_pr,all_issue,all_note,all_hook,all_repository,all_action,all_project_discussion,all_enterprises",
+    "gitcode-authentication-token-expiration": "2026-12-31T00:00:00.000+08:00",
+    "total_count": "0",
+    "total_page": "0",
+    "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS, PATCH",
+    "access-control-allow-credentials": "true",
+    "access-control-allow-headers": "Cookie,Authorization,Origin,content-type,Accept,x-ca-key,x-ca-nonce,x-ca-signature,x-ca-signature-headers,x-ca-stage,x-ca-signed-content-type,token,x-auth-token,page-ref,page-uri,page-repo-id,page-title,gitcode-utm-source",
+    "access-control-max-age": "1728000",
+    "strict-transport-security": "max-age=31536000",
+    "set-cookie": "<HWWAFSESID and HWWAFSESTIME cookies>"
+  },
+  "body": []
+}

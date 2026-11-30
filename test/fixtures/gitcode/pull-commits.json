@@ -1,0 +1,45 @@
+{
+  "request": "GET /api/v5/repos/cann/ops-nn/pulls/16771/commits?per_page=20",
+  "status": 200,
+  "headers": {
+    "total_count": "1",
+    "total_page": "1"
+  },
+  "body": [
+    {
+      "sha": "c45f2df481a0f5e1f673110cfcfd202e2e8e9f4f",
+      "html_url": "https://gitcode.com/cann/ops-nn/commit/c45f2df481a0f5e1f673110cfcfd202e2e8e9f4f",
+      "commit": {
+        "author": {
+          "login": "user-bd",
+          "name": "user-bd",
+          "date": "2026-11-28T18:39:17+08:00"
+        },
+        "committer": {
+          "login": "user-bd",
+          "name": "user-bd"
+        },
+        "message": "<redacted>"
+      },
+      "author": {
+        "id": "00000000000000000000001e",
+        "login": "user-bd",
+        "name": "user-bd",
+        "html_url": "https://gitcode.com/user-bd"
+      },
+      "committer": {
+        "id": "00000000000000000000001e",
+        "login": "user-bd",
+        "name": "user-bd",
+        "html_url": "https://gitcode.com/user-bd"
+      },
+      "parents": {
+        "sha": "0f16340e707ffa7854adf6165f71994e4a1b63bb",
+        "shas": [
+          "0f16340e707ffa7854adf6165f71994e4a1b63bb"
+        ]
+      },
+      "co_authors": []
+    }
+  ]
+}

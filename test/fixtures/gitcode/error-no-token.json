@@ -1,0 +1,9 @@
+{
+  "request": "GET /api/v5/user (no Authorization header)",
+  "status": 401,
+  "headers": {},
+  "body": {
+    "message": "401 Unauthorized,Please check whether the current request carries an invalid token. If it is an invalid token, please visit the AtomGit API documentation at https://atomgit-api-doc.atomgit.com to confirm whether the current endpoint supports anonymous access. If it does support anonymous access, remove the invalid token and retry the request.",
+    "docs_url": "https://atomgit.com/llms.txt"
+  }
+}

@@ -1,0 +1,148 @@
+{
+  "request": "GET /api/v5/repos/atomgit-cli/cli/pulls/654",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "id": 9695176,
+    "html_url": "https://gitcode.com/atomgit-cli/cli/merge_requests/654",
+    "number": 654,
+    "state": "merged",
+    "title": "<redacted>",
+    "url": "https://api.gitcode.com/api/v5/repos/atomgit-cli/cli/pulls/654",
+    "issue_url": "https://api.gitcode.com/api/v5/repos/atomgit-cli/cli/pulls/654/issues",
+    "body": "<redacted>",
+    "assignees_number": 0,
+    "assignees": [],
+    "testers": [],
+    "approval_reviewers": [],
+    "labels": [
+      {
+        "id": 13233512,
+        "color": "#b60205",
+        "name": "risk/high",
+        "repository_id": 9483585,
+        "created_at": "2026-04-07T15:26:44+08:00",
+        "updated_at": "2026-11-27T11:14:17+08:00"
+      },
+      {
+        "id": 13239989,
+        "color": "#428BCA",
+        "name": "scope/repo",
+        "repository_id": 9483585,
+        "created_at": "2026-05-27T17:39:28+08:00",
+        "updated_at": "2026-11-27T11:14:17+08:00"
+      },
+      {
+        "id": 13233508,
+        "color": "#d4c5f9",
+        "name": "status/draft",
+        "repository_id": 9483585,
+        "created_at": "2026-04-07T12:59:08+08:00",
+        "updated_at": "2026-11-27T11:14:17+08:00"
+      },
+      {
+        "id": 13233444,
+        "color": "#428BCA",
+        "name": "type/feature",
+        "repository_id": 9483585,
+        "created_at": "2026-04-05T20:20:24+08:00",
+        "updated_at": "2026-11-27T11:14:17+08:00"
+      }
+    ],
+    "created_at": "2026-11-27T11:14:16+08:00",
+    "updated_at": "2026-11-30T15:46:09+08:00",
+    "closed_at": "2026-11-30T15:46:04+08:00",
+    "merged_at": "2026-11-30T15:46:04+08:00",
+    "merged_by": {
+      "id": "000000000000000000000018",
+      "login": "user-ba",
+      "name": "user-ba",
+      "html_url": "https://gitcode.com/user-ba"
+    },
+    "draft": false,
+    "can_merge_check": true,
+    "prune_branch": false,
+    "mergeable": true,
+    "user": {
+      "id": "000000000000000000000019",
+      "login": "user-bb",
+      "name": "user-bb",
+      "html_url": "https://gitcode.com/user-bb"
+    },
+    "head": {
+      "ref": "fix/repo-contents-crud",
+      "sha": "4828698842a247fa5c68dc02cebb025bffd6ec4b",
+      "label": "fix/repo-contents-crud",
+      "repo": {
+        "path": "cli",
+        "name": "cli",
+        "namespace": {
+          "path": "user-bb"
+        },
+        "full_name": "user-bb/cli",
+        "html_url": "https://gitcode.com/user-bb/cli.git"
+      },
+      "user": {
+        "id": "000000000000000000000019",
+        "login": "user-bb",
+        "name": "user-bb",
+        "html_url": "https://gitcode.com/user-bb"
+      }
+    },
+    "base": {
+      "ref": "main",
+      "sha": "fc5a6c348e2f0b4f02262cb92d5c6b7f9647322e",
+      "label": "main",
+      "repo": {
+        "path": "cli",
+        "name": "cli",
+        "namespace": {
+          "path": "atomgit-cli"
+        },
+        "full_name": "atomgit-cli/cli",
+        "html_url": "https://gitcode.com/atomgit-cli/cli.git"
+      }
+    },
+    "mergeable_state": {
+      "merge_request_id": 9695176,
+      "state": true,
+      "status_without_user_auth": true,
+      "conflict_passed": true,
+      "branch_missing_passed": true,
+      "non_ff_passed": true,
+      "mr_state_passed": true,
+      "merged_by_user_passed": true,
+      "work_in_progress_passed": true,
+      "resolve_discussion_passed": true,
+      "ci_state_passed": true,
+      "merge_by_self_passed": true,
+      "can_force_merge": false,
+      "approval_reviewers_required_passed": true,
+      "approval_approvers_required_passed": true,
+      "approval_testers_required_passed": true,
+      "merge_request_switch": {
+        "review_mode": "approval",
+        "merge_method": "merge",
+        "only_allow_merge_if_all_discussions_are_resolved": false,
+        "disable_merge_by_self": false,
+        "only_allow_merge_if_pipeline_succeeds": false,
+        "disable_squash_merge": false,
+        "squash_merge_with_no_merge_commit": false,
+        "approval_required_reviewers_count": 0,
+        "approval_required_reviewers_branch": "*",
+        "add_notes_after_merged": true,
+        "mark_auto_merged_mr_as_closed": false,
+        "can_force_merge": false,
+        "can_reopen": true
+      },
+      "reason": {},
+      "check_tasks_num": 0,
+      "all_depend_merge_request_merged_passed": true,
+      "approval_approvers_result": 2,
+      "approval_testers_result": 2
+    },
+    "visibility_reason": "public",
+    "close_related_issue": true,
+    "squash_merge": false
+  }
+}

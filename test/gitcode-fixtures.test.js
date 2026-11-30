@@ -1,0 +1,233 @@
+/**
+ * The GitCode API facts the GitCode adapter builds on, asserted against the
+ * recorded answers in `test/fixtures/gitcode/` (listed in its README). A failure here means a re-recorded fixture no longer shows what
+ * the adapter relies on.
+ */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'gitcode')
+/** A recorded answer: `{ request, status, headers, body }`. */
+const fixture = (name) => JSON.parse(fs.readFileSync(path.join(DIR, `${name}.json`), 'utf8'))
+const body = (name) => fixture(name).body
+
+const GATES = [
+  'conflict_passed', 'branch_missing_passed', 'non_ff_passed', 'mr_state_passed', 'work_in_progress_passed',
+  'resolve_discussion_passed', 'ci_state_passed', 'merge_by_self_passed', 'merged_by_user_passed',
+  'approval_reviewers_required_passed', 'approval_approvers_required_passed', 'approval_testers_required_passed',
+  'all_depend_merge_request_merged_passed',
+]
+const DETAILS = ['open', 'conflict', 'approval-required', 'draft', 'roles', 'merged'].map((name) => body(`pull-detail-${name}`))
+const ISO_WITH_OFFSET = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?[+-]\d\d:\d\d$/
+const SHA = /^[0-9a-f]{40}$/
+
+test('the four /user/pulls scopes are accepted, and the answer is a bare array with paging headers', () => {
+  for (const scope of ['need_my_review', 'need_my_approve', 'assigned_to_me', 'created_by_me']) {
+    const answer = fixture(`user-pulls-${scope}`)
+    assert.equal(answer.status, 200, scope)
+    assert.ok(Array.isArray(answer.body), scope)
+    assert.match(answer.headers.total_count, /^\d+$/, scope)
+  }
+  assert.match(body('error-bad-enum').error_message, /scope, enum value required/)
+})
+
+test('authenticated answers carry no rate-limit headers, but name the token scopes and expiry', () => {
+  const { headers } = fixture('user-pulls-need_my_review')
+  assert.deepEqual(Object.keys(headers).filter((name) => /rate|limit|remaining|retry|reset/i.test(name)), [])
+  assert.ok(headers['x-oauth-scopes'])
+  assert.match(headers['gitcode-authentication-token-expiration'], ISO_WITH_OFFSET)
+})
+
+test('list rows lack mergeable_state and approval_reviewers, and leave assignees and testers empty; the detail read has them', () => {
+  const rows = [...body('repo-pulls'), ...body('repo-pulls-stale-mergeable'), ...body('repo-pulls-roles-missing')]
+  for (const row of rows) {
+    assert.equal('mergeable_state' in row, false)
+    assert.equal('approval_reviewers' in row, false)
+    assert.deepEqual([row.assignees, row.testers, row.assignees_number, row.testers_number], [[], [], 0, 0])
+    assert.equal(typeof row.notes, 'number')
+    assert.equal(typeof row.can_merge_check, 'boolean')
+    assert.match(row.diff_refs.head_sha, SHA)
+  }
+  // The same pull request: the list row says nobody is assigned, the detail names its assignees.
+  const [listed] = body('repo-pulls-roles-missing')
+  const detail = body('pull-detail-approval-required')
+  assert.equal(listed.number, detail.number)
+  assert.ok(detail.assignees.length > 0)
+  assert.ok(detail.approval_reviewers.length > 0)
+  // The detail read lacks the comment count and diff refs; the head commit is head.sha.
+  for (const pull of DETAILS) {
+    assert.equal('notes' in pull, false)
+    assert.equal('diff_refs' in pull, false)
+    assert.match(pull.head.sha, SHA)
+  }
+})
+
+test('request roles carry accept flags; approval reviewers also carry accept_status', () => {
+  const pull = body('pull-detail-roles')
+  for (const person of [...pull.assignees, ...pull.approval_reviewers]) assert.equal(typeof person.accept, 'boolean')
+  for (const person of pull.approval_reviewers) assert.equal(typeof person.accept_status, 'string')
+  assert.ok(Array.isArray(pull.testers))
+})
+
+test('mergeable_state has every documented gate, and status_without_user_auth leaves out the viewer gate', () => {
+  for (const pull of DETAILS) {
+    const state = pull.mergeable_state
+    for (const gate of GATES) assert.equal(typeof state[gate], 'boolean', `#${pull.number} ${gate}`)
+    // merge_by_self_passed is true in every recorded PR, so whether this verdict also leaves it out is
+    // not shown yet (#84); the adapter must not treat the verdict as proof that the viewer may self-merge.
+    assert.equal(state.merge_by_self_passed, true, `#${pull.number}`)
+    const prGates = Object.entries(state).filter(([key]) => key.endsWith('_passed') && key !== 'merged_by_user_passed')
+    assert.equal(state.status_without_user_auth, prGates.every(([, passed]) => passed), `#${pull.number}`)
+    // can_merge_check follows the viewer-dependent verdict.
+    assert.equal(pull.can_merge_check, state.state, `#${pull.number}`)
+  }
+  const open = body('pull-detail-open').mergeable_state
+  assert.equal(open.merged_by_user_passed, false)
+  assert.equal(typeof open.reason.merged_by_user_passed, 'string')
+  // ci_state_passed is true where the repository does not require the pipeline.
+  assert.equal(open.merge_request_switch.only_allow_merge_if_pipeline_succeeds, false)
+  assert.equal(open.ci_state_passed, true)
+  const draft = body('pull-detail-draft')
+  assert.equal(draft.draft, true)
+  assert.equal(draft.mergeable_state.work_in_progress_passed, false)
+})
+
+test('a list row can say mergeable while the detail reports a conflict, with updated_at unchanged', () => {
+  const [listed] = body('repo-pulls-stale-mergeable')
+  const detail = body('pull-detail-conflict')
+  assert.equal(listed.number, detail.number)
+  assert.equal(listed.mergeable, true)
+  assert.equal(detail.mergeable, false)
+  assert.equal(detail.mergeable_state.conflict_passed, false)
+  assert.equal(listed.updated_at, detail.updated_at)
+})
+
+test('pipeline runs for a pull request give the head commit, an upper-case status and epoch-millisecond times', () => {
+  const runs = body('actions-runs-pull')
+  assert.equal(runs.total_count, runs.workflow_runs.length)
+  const [run] = runs.workflow_runs
+  assert.equal(run.head_sha, body('pull-detail-open').head.sha)
+  assert.equal(run.pull_request_id, String(body('pull-detail-open').number))
+  assert.equal(typeof run.workflow_run_id, 'string')
+  assert.equal(typeof run.start_time, 'number')
+  assert.equal('conclusion' in run, false)
+  // The documented status values; a failed run is FAILED, a passed one COMPLETED.
+  const STATUSES = ['COMPLETED', 'RUNNING', 'FAILED', 'CANCELED', 'IGNORED', 'PAUSED']
+  for (const each of body('actions-runs-mr').workflow_runs) assert.ok(STATUSES.includes(each.status), each.status)
+  // One repository read lists the runs of several pull requests.
+  assert.ok(new Set(body('actions-runs-mr').workflow_runs.map((each) => each.pull_request_id)).size > 1)
+})
+
+test('comments come oldest first by default, newest first with direction=desc, and carry no bot flag', () => {
+  const answer = fixture('pull-comments')
+  assert.ok(Number(answer.headers.total_page) > 1)
+  assert.ok(Number(answer.headers.total_count) > answer.body.length)
+  const times = answer.body.map((comment) => comment.created_at)
+  assert.deepEqual(times, [...times].sort())
+  const desc = body('pull-comments-desc').map((comment) => comment.id)
+  assert.deepEqual(desc, [...desc].sort((a, b) => b - a))
+  for (const comment of [...answer.body, ...body('pull-comments-commands')]) {
+    assert.equal(typeof comment.id, 'number')
+    assert.match(comment.discussion_id, SHA)
+    assert.ok(['pr_comment', 'diff_comment'].includes(comment.comment_type))
+    // resolved is only on inline comments.
+    assert.equal('resolved' in comment, comment.comment_type === 'diff_comment')
+    assert.ok(!['type', 'bot', 'is_bot'].some((key) => key in comment.user))
+  }
+})
+
+test('operate logs are newest first and record pushes with their commit, but not comments', () => {
+  const logs = body('pull-operate-logs')
+  const times = logs.map((log) => log.created_at)
+  assert.deepEqual(times, [...times].sort().reverse())
+  const actions = new Set(logs.map((log) => log.action))
+  for (const action of ['commit', 'mr_change', 'enterprise_label', 'merged']) assert.ok(actions.has(action), action)
+  // The whole log of a pull request with 13 comments (pull-comments-commands): none is logged.
+  assert.equal(logs.length, Number(fixture('pull-operate-logs').headers.total_count))
+  assert.deepEqual([...actions].filter((action) => /comment|note/.test(action)), [])
+  assert.ok(logs.some((log) => /^update merge request\[.*commit_id: [0-9a-f]{40}\]/.test(log.content)))
+  assert.ok(body('pull-operate-logs-ci-labels').some((log) => log.action === 'label' && /CI:/.test(log.content)))
+})
+
+test('pull commits have an author date but no committer date, and /reviews does not exist', () => {
+  for (const { commit } of body('pull-commits')) {
+    assert.match(commit.author.date, ISO_WITH_OFFSET)
+    assert.equal('date' in commit.committer, false)
+  }
+  const reviews = fixture('pull-reviews-not-found')
+  assert.equal(reviews.status, 404)
+  assert.deepEqual(Object.keys(reviews.body).sort(), ['error', 'path', 'status', 'timestamp'])
+})
+
+test('issue numbers are strings, "in progress" is a workflow state and not a state parameter', () => {
+  for (const issue of body('repo-issues')) {
+    assert.equal(typeof issue.number, 'string')
+    assert.equal(issue.state, 'open')
+  }
+  assert.ok(body('repo-issues').some((issue) => issue.issue_state === '已完成'))
+  for (const name of ['user-issues-progressing', 'repo-issues-state-progressing']) {
+    assert.equal(fixture(name).status, 400)
+    assert.match(body(name).error_message, /state, enum value required/)
+  }
+})
+
+test('notifications are { total, list } with a link and text but no item number', () => {
+  assert.deepEqual(body('notifications-mention'), { total: 0, list: [] })
+  for (const entry of body('notifications-all').list) {
+    for (const key of ['html_url', 'content', 'type', 'actor', 'created_at']) assert.ok(key in entry, key)
+    assert.ok(!['number', 'iid'].some((key) => key in entry))
+    assert.equal(typeof entry.unread, 'boolean')
+  }
+})
+
+test('both error body shapes, and the 401 for a missing and an invalid token', () => {
+  assert.deepEqual(Object.keys(body('error-no-token')).sort(), ['docs_url', 'message'])
+  for (const name of ['error-invalid-token', 'error-forbidden', 'error-repo-not-found', 'error-pull-not-found', 'error-bad-enum']) {
+    const answer = fixture(name)
+    assert.deepEqual(Object.keys(answer.body).sort(), ['error_code', 'error_code_name', 'error_message', 'trace_id'], name)
+    assert.equal(answer.body.error_code, answer.status, name)
+  }
+  assert.equal(body('error-invalid-token').error_code_name, 'UNAUTHORIZED')
+})
+
+test('timestamps carry an offset, except the organization list, and unset ones are empty strings', () => {
+  const formats = new Map()
+  const walk = (value, file, key) => {
+    if (Array.isArray(value)) return value.forEach((item) => walk(item, file, key))
+    if (value && typeof value === 'object') return Object.entries(value).forEach(([k, v]) => walk(v, file, k))
+    if (typeof value === 'string' && key?.endsWith('_at') && value !== '' && !ISO_WITH_OFFSET.test(value)) {
+      formats.set(`${file} ${key}`, value)
+    }
+  }
+  for (const file of fs.readdirSync(DIR).filter((name) => name.endsWith('.json'))) {
+    walk(JSON.parse(fs.readFileSync(path.join(DIR, file), 'utf8')).body, file)
+  }
+  assert.deepEqual([...formats.keys()].sort(), ['users-orgs.json created_at', 'users-orgs.json updated_at'])
+  assert.match(formats.get('users-orgs.json created_at'), /^\d\d?\/\d\d?\/\d\d, \d\d?:\d\d [AP]M$/)
+  assert.equal(body('pull-detail-open').merged_at, '')
+})
+
+test('ID types differ by endpoint', () => {
+  const pull = body('pull-detail-open')
+  assert.equal(typeof pull.id, 'number')
+  assert.equal(typeof pull.number, 'number')
+  assert.equal(typeof pull.user.id, 'string')
+  assert.equal(typeof body('notifications-all').list[0].id, 'string')
+  assert.equal(typeof body('users-orgs')[0].id, 'number')
+})
+
+test('web links use /merge_requests/N and /issues/N; nested owners are one %2F-encoded API segment', () => {
+  for (const pull of DETAILS) assert.match(pull.html_url, /^https:\/\/gitcode\.com\/[^/]+\/[^/]+\/merge_requests\/\d+$/)
+  assert.match(body('repo-issues')[0].html_url, /^https:\/\/gitcode\.com\/[^/]+\/[^/]+\/issues\/\d+$/)
+  // List rows link the API without the api. subdomain.
+  assert.match(body('repo-pulls')[0].url, /^https:\/\/gitcode\.com\/api\/v5\/repos\//)
+  assert.match(body('pull-detail-open').url, /^https:\/\/api\.gitcode\.com\/api\/v5\/repos\//)
+  const nested = body('repo-nested-owner')
+  assert.equal(nested.full_name.split('/').length, 3)
+  assert.match(nested.url, /\/repos\/hf_mirrors%2FQwen\/Qwen3-0\.6B$/)
+  // An organization's repository list shows display names in full_name.
+  assert.match(body('org-repos')[0].full_name, / \/ /)
+})

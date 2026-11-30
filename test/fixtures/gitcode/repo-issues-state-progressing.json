@@ -1,0 +1,11 @@
+{
+  "request": "GET /api/v5/repos/atomgit-cli/cli/issues?state=progressing&per_page=3",
+  "status": 400,
+  "headers": {},
+  "body": {
+    "error_code": 400,
+    "error_code_name": "UN_KNOW",
+    "error_message": "Orchestration error: Invalid query parameter: state, enum value required",
+    "trace_id": "dd3815808407b8333d81f95c7d20b926"
+  }
+}

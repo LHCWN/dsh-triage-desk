@@ -1,0 +1,6 @@
+{
+  "request": "GET /api/v5/org/my-org/pull_requests?state=open&sort=updated&direction=desc&scope=need_my_review&per_page=20",
+  "status": 200,
+  "headers": {},
+  "body": []
+}

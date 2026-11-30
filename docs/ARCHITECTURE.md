@@ -512,7 +512,8 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   read, its degradation and its quota gate inside the folder; no forge logic
   in `snapshot.js` or `host/`.
 - [ ] **Fixtures**: recorded API answers under `test/fixtures/`, with a fake
-  transport that rejects requests the forge would reject.
+  transport that rejects requests the forge would reject. People in them are
+  placeholders and `test/fixture-privacy.test.js` passes.
 - [ ] **Contract run**: `test/<kind>-contract.test.js` calling
   `adapterContract` with success scenarios, one failure fixture per shared
   error code the forge can produce, and valid and invalid slugs.
@@ -727,6 +728,14 @@ binding persist.
     tooling notes and mixed groups ([Launching](#launching)).
     `dev/smoke-ssh.mjs` runs the same forges through the remote scan and
     remembered choices.
+  - `test/fixtures/gitcode/` — sanitized GitCode API answers recorded live,
+    one `{ request, status, headers, body }` file per request; its
+    `README.md` lists them and how they were sanitized.
+    `test/gitcode-fixtures.test.js` asserts the API facts the GitCode
+    adapter builds on.
+  - `test/fixture-privacy.test.js` — fails when any JSON file under
+    `test/fixtures/` holds a credential, an email, an avatar URL or a person
+    whose login or name is not a placeholder; the rules are in the test.
   - `test/launch-prompts.test.js` — characterization of the prompts a GitHub
     row and group render, pinned in `test/pinned/github-*-prompts.json`.
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written
