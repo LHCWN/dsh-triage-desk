@@ -300,9 +300,10 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     },
     {
       // Unread only (GitCode's default, sent explicitly): unread is unanswered
-      // in v1. Reading the list leaves notifications unread (documented);
-      // that opening the item on the web marks its mention read is to be
-      // confirmed (#84). The endpoint is new (2026-11-24), hence optional.
+      // in v1. Reading the list leaves notifications unread (documented), and
+      // so does opening the item's page; only opening the mention from
+      // GitCode's notification list marks it read (measured, #84). The
+      // endpoint is new (2026-11-24), hence optional.
       list: 'mentions',
       path: '/notifications',
       query: { type: 'mention', state: 'unread', since: gitcodeTime(since) },

@@ -738,6 +738,10 @@ whole file.
   `forgeLabels` to the rows, which show a forge mark (`forgeMonogram`, named
   `row.forge` for screen readers), and the personal source is named with its
   login (`source.personalOf`);
+- a row's reason has the host's `reasonDetail` as its tooltip, except a
+  GitCode mention's, which is `row.gitcodeMentionHint`: GitCode clears a
+  mention only when it is opened from GitCode's notification list, so the
+  classifier's "not replied yet" doesn't apply;
 - the page's own wording follows `connectedForges(data)` (`meta.forges`
   entries not skipped; GitHub alone for an older host, null before the first
   snapshot): `forgeText(t, key, forges)` picks `key` (GitHub's wording) when

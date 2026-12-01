@@ -255,7 +255,7 @@ than dropped. For your pull requests: what `ci_state_passed` says for a
 failing pipeline the repository doesn't require, and which events change
 `updated_at` and the comment count. For issues and mentions: that an issue
 "in progress" is listed (it should be: see below), what a real mention's
-link and text look like, whether opening it on GitCode marks it read, and
+link and text look like, and
 which token permission `/notifications` needs. For re-review: whether a
 rejected approval keeps `accept` true,
 whether every repository logs acceptances and resets as the public ones do,
@@ -361,12 +361,16 @@ number in one repository are two rows.
   `rejected` is listed. For the same reason an issue whose workflow state is
   "done" but that nobody closed is still listed; snooze it.
 - *Mentions* are `type=mention` notifications, which GitCode keeps unread
-  until you read them on GitCode; reading the list doesn't mark them read.
-  Unanswered means unread: GitCode can't tell whether you replied without a
-  read per item, so a mention you answered without opening it on GitCode
-  stays until you snooze it. Read notifications are left out, so a mention
-  you already opened doesn't come back, and so are mentions older than 30
-  days, since GitCode can't say whether their item is still open.
+  until you open them from GitCode's notification list (the bell); reading
+  the list through the API doesn't mark them read, and neither does opening
+  the issue or pull request page itself. Unanswered means unread: GitCode
+  can't tell whether you replied without a read per item, so a mention you
+  answered without opening it from GitCode's notifications stays until you
+  snooze it. The row's reason says so on hover, while a GitHub mention's
+  says whether you replied. Read notifications are left out, so a mention
+  you already opened from the notifications doesn't come back, and so are
+  mentions older than 30 days, since GitCode can't say whether their item is
+  still open.
 - A notification has no item number or kind. The row comes from its link
   (`…/issues/<n>` or `…/merge_requests/<n>`, nested owners included); a link
   to anything else, such as a commit or an organization page, is skipped.
