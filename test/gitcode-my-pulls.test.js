@@ -25,12 +25,13 @@ const recordedAnswer = (name) => {
 const credential = FAKE_CREDENTIAL
 const RULES = { includeBotReviews: false, requireGreenChecks: true }
 
-async function setup({ fake = {}, config = {}, clock = fixedClock(NOW), shared = {} } = {}) {
+/** The adapter over the fake; `wrap(transport)` may change the fake's answers on their way. */
+async function setup({ fake = {}, config = {}, clock = fixedClock(NOW), shared = {}, wrap = (transport) => transport } = {}) {
   const api = fakeGitcode({ requests: myPulls(), ...fake })
   const account = createGitcodeAccount({ lookup: async () => lookedUp(credential), clock })
   await account.refresh()
   const settings = normalizeSettings({ ...shared, forges: { gitcode: config } })
-  const adapter = createGitcodeAdapter({ settings, transport: api.transport, clock, account })
+  const adapter = createGitcodeAdapter({ settings, transport: wrap(api.transport), clock, account })
   return { api, adapter, account, clock, settings }
 }
 
@@ -494,6 +495,25 @@ test('no email from a comment author or a pipeline run\'s actor reaches a fact o
   assert.ok(!text.includes('@example.com'))
   assert.ok(!text.includes(FAKE_TOKEN))
 })
+
+for (const total of ['', '0']) {
+  test(`a runs page whose total_page is ${JSON.stringify(total)} is no last page: a failing run on page 2 is still read`, async () => {
+    // A full first page of passing runs, and one failing workflow on the second.
+    const requests = withRuns(...Array.from({ length: 50 }, () => ['COMPLETED', undefined, 'a'.repeat(32)]), ['FAILED', undefined, 'b'.repeat(32)])
+    const { api, adapter } = await setup({
+      fake: { requests },
+      wrap: (transport) => ({
+        async get(url, options) {
+          const answer = await transport.get(url, options)
+          return url.includes('/actions/runs?') ? { ...answer, headers: { ...answer.headers, total_page: total } } : answer
+        },
+      }),
+    })
+    const result = await adapter.fetch()
+    assert.ok(api.seen.includes('/v8/repos/atomgit-cli/cli/actions/runs?pull_request_id=646&per_page=50&page=2'))
+    assert.deepEqual(sections(result), { respond: ['openHiTLS/openhitls#1881 conflict'], ci: ['atomgit-cli/cli#646 checks-failing'] })
+  })
+}
 
 test('a pipeline runs answer without workflow_runs is not "no CI": the pull request is not ready', async () => {
   const requests = myPulls()

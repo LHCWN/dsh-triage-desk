@@ -192,11 +192,17 @@ function rowsOf(body) {
   return null
 }
 
-/** Whether `answer` is the last page of `size` rows a list has: a short page, or `total_page` reached. */
+/** The page count an answer's `total_page` announces, or null: absent, `""`, `0` or unreadable announce nothing. */
+function announcedPages(answer) {
+  const pages = Number(answer.headers.total_page)
+  return Number.isFinite(pages) && pages > 0 ? pages : null
+}
+
+/** Whether `answer` is the last page of `size` rows a list has: a short page, or the announced page count reached. */
 function lastPage(answer, page, size) {
   const rows = rowsOf(answer.body)
-  const pages = Number(answer.headers.total_page)
-  return !Array.isArray(rows) || rows.length < size || (Number.isFinite(pages) && page >= pages)
+  const pages = announcedPages(answer)
+  return !Array.isArray(rows) || rows.length < size || (pages !== null && page >= pages)
 }
 
 /**
@@ -404,8 +410,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // announces, at most `maxPages` (`cut` past that); without it, up to the
   // bound, and a full last page then means rows were left unread (`unannounced`).
   const pagingOf = (list, first) => {
-    const pages = Number(first.headers.total_page)
-    const known = Number.isFinite(pages) && pages > 0
+    const pages = announcedPages(first)
+    const known = pages !== null
     const last = known ? Math.min(pages, list.maxPages) : full(first) ? list.maxPages : 1
     return { last, cut: known && pages > list.maxPages, unannounced: !known && last === list.maxPages && full(first) }
   }
@@ -626,8 +632,10 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // since the acceptance, or with the acceptance older than the pages read,
   // it reads no comments.
   // Resolves true once the request is decided (read, or found to need no
-  // more), so the scan cache can keep the answer. A refused log decides a
-  // pending request as not reset, and only an accepted one is warned about.
+  // more), so the scan cache can keep the answer. A log the repository
+  // refused decides a pending request as not reset, and only an accepted one
+  // is warned about. One refused for the token's missing notes scope decides
+  // nothing, so the next refresh reads it: a scope added since then shows.
   const viewerIs = (login) => isViewer(me, login)
   // Repositories whose log GitCode refused in this read, with its reason.
   const logsUnavailable = new Map()
@@ -646,7 +654,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   const readHistory = async (pull) => {
     const pending = !pull.accepted
     if (stopped || aborted()) return false
-    if (notesRefused || logUnavailable(pull)) return pending
+    if (notesRefused) return false
+    if (logUnavailable(pull)) return pending
     const what = `${pull.repo.slug}#${pull.number}`
     let log = logFacts([], viewerIs)
     let complete
@@ -659,7 +668,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     } catch (error) {
       if (namesNotes(error)) {
         refuseNotes(error)
-        return pending
+        return false
       }
       if (error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
         if (!logsUnavailable.has(pull.repo.slug)) logsUnavailable.set(pull.repo.slug, error.message)

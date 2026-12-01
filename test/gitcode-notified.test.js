@@ -13,19 +13,31 @@ import { classify } from '../classify.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { MAX_NOTIFIED, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_CREDENTIAL, fakeGitcode, lookedUp, notificationOf, pushLog, recorded, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, fakeGitcode, lookedUp, notificationOf, pushLog, recorded, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
 import { manualClock } from './fixtures/fake-forge.js'
 import { fixedClock } from './helpers/forge-contract.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
 const NOTIFIED = '/notifications?type=pull_request&state=all&since=2026-11-01T08%3A00%3A00%2B08%3A00&per_page=50&page=1'
 
+/** The adapter over the fake; `switchTo(credential)` makes the account's next lookup find another credential. */
+/** Another account's token and credential. Not a real token. */
+const OTHER_TOKEN = 'other-gitcode-token-0000'
+const OTHER_ACCOUNT = Object.freeze({ ...FAKE_CREDENTIAL, token: OTHER_TOKEN, fingerprint: 'fp-other' })
+
 async function setup({ config = {}, clock = fixedClock(NOW), ...fake } = {}) {
+  let credential = FAKE_CREDENTIAL
   const api = fakeGitcode(fake)
-  const account = createGitcodeAccount({ lookup: async () => lookedUp(FAKE_CREDENTIAL), clock })
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(credential), clock })
   await account.refresh()
-  const adapter = createGitcodeAdapter({ settings: normalizeSettings({ forges: { gitcode: config } }), transport: api.transport, clock, account })
-  return { api, adapter, clock }
+  // The fake takes the other account's token (`OTHER_ACCOUNT`) as its own.
+  const transport = { get: (url, options) => api.transport.get(url, { ...options, token: options.token === OTHER_TOKEN ? FAKE_TOKEN : options.token }) }
+  const adapter = createGitcodeAdapter({ settings: normalizeSettings({ forges: { gitcode: config } }), transport, clock, account })
+  const switchTo = async (next) => {
+    credential = next
+    await account.refresh()
+  }
+  return { api, adapter, clock, switchTo }
 }
 
 const classified = (result) => classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW)
@@ -224,4 +236,72 @@ test(`at most ${MAX_PULLS} test requests found before are read again, newest not
   assert.equal(detailReads(api).length - before, MAX_PULLS)
   assert.equal(classified(result).review.length, MAX_PULLS)
   assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params]), [['prs-truncated', { list: 'notified', read: MAX_PULLS, total }]])
+})
+
+
+test('another account checks the notified pull requests the last account found naming it nowhere', async () => {
+  const requests = notifiedOnly([testRequest('cann/ops-nn', 601, { tester: false })])
+  const { adapter, switchTo } = await setup({ requests })
+  assert.deepEqual(classified(await adapter.fetch()).review, [], 'the first account is in no role')
+  await switchTo(OTHER_ACCOUNT)
+  // The other account is the pull request's tester.
+  requests.details['cann/ops-nn#601'] = withViewer(requests.details['cann/ops-nn#601'], 'testers', false)
+  assert.deepEqual(classified(await adapter.fetch()).review.map((row) => row.id), ['gitcode:pr:cann/ops-nn#601'])
+})
+
+test('a 429 holds back the account it answered, not the next one', async () => {
+  let limited = true
+  const { adapter, switchTo } = await setup({
+    requests: notifiedOnly([]),
+    override: (path) => (limited && path === '/user' ? { status: 429, headers: { 'retry-after': '600' }, body: { error_message: 'Limited' } } : undefined),
+  })
+  await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit')
+  limited = false
+  await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit', 'the same account waits')
+  await switchTo(OTHER_ACCOUNT)
+  await adapter.fetch()
+})
+
+test('the same token found in another place keeps its 429 wait: GitCode counts requests per user', async () => {
+  const { api, adapter, switchTo } = await setup({
+    requests: notifiedOnly([]),
+    override: (path) => (path === '/user' ? { status: 429, headers: { 'retry-after': '600' }, body: { error_message: 'Limited' } } : undefined),
+  })
+  await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit')
+  await switchTo({ ...FAKE_CREDENTIAL, source: { file: 'gc' }, fingerprint: 'fp-moved' })
+  const sent = api.seen.length
+  await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.retryAt === '2026-12-01T00:10:00.000Z')
+  assert.equal(api.seen.length, sent, 'no request is sent')
+})
+
+test('an account switched away from and back to keeps its 429 wait', async () => {
+  let limited = true
+  const { api, adapter, switchTo } = await setup({
+    requests: notifiedOnly([]),
+    override: (path) => (limited && path === '/user' ? { status: 429, headers: { 'retry-after': '600' }, body: { error_message: 'Limited' } } : undefined),
+  })
+  await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit')
+  limited = false
+  await switchTo(OTHER_ACCOUNT)
+  await adapter.fetch()
+  await switchTo(FAKE_CREDENTIAL)
+  const sent = api.seen.length
+  await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.retryAt === '2026-12-01T00:10:00.000Z')
+  assert.equal(api.seen.length, sent, 'nothing was sent for the account GitCode limited')
+})
+
+test('a read that another account\'s lookup overtakes reports the budget it spent, not the new account\'s', async () => {
+  let overtake = null
+  const { adapter, switchTo } = await setup({
+    requests: notifiedOnly([]),
+    delay: async (path) => {
+      if (path === '/user' && overtake !== null) await overtake()
+    },
+  })
+  overtake = async () => {
+    overtake = null
+    await switchTo(OTHER_ACCOUNT)
+  }
+  const { meta } = await adapter.fetch()
+  assert.equal(meta.rateLimit.remaining, 2000 - meta.rateLimit.cost)
 })

@@ -55,6 +55,20 @@ test('a pending request\'s log is read again only once its updated_at moved: a p
   assert.deepEqual(reasons(commented.classified), { review: [`${ID} review-requested`] })
 })
 
+test('a pending request whose log the token could not read (no read_note) reads it on the next refresh, so adding the scope shows the reset', async () => {
+  let noteScope = false
+  const { read } = await setup(resetRequest(), {
+    override: (path) => (!noteScope && path === LOGS ? { ...recorded('error-scope-note-logs') } : undefined),
+  })
+  const refused = await read()
+  assert.ok(refused.result.warnings.some((warning) => warning.code === 'notes-unavailable'))
+  assert.deepEqual(reasons(refused.classified), { review: [`${ID} review-requested`] })
+  noteScope = true
+  const granted = await read()
+  assert.deepEqual(granted.seen, [PULL, `${LOGS}?per_page=50&page=1`, `${COMMENTS}?direction=desc&per_page=50&page=1`])
+  assert.deepEqual(reasons(granted.classified), { rereview: [`${ID} changes-after-my-review`] })
+})
+
 test('a request I never accepted reads its log to the end (at most three pages), no comments, and no log again until a push', async () => {
   const requests = requestsOf([syntheticRow('cann/ops-nn', 7)])
   // A busy log without an acceptance or a reset of mine: 120 entries, a push among them.
