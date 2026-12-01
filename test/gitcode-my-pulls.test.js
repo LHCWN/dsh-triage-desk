@@ -503,3 +503,9 @@ test('a workflow\'s latest run is told by start time, whatever type run_number h
   ]
   assert.deepEqual(await ready(requests), ['atomgit-cli/cli#646 ready-to-merge'])
 })
+
+test('a bot account named in meLogins replies as me', async () => {
+  const requests = withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), comment(2, 'my-agent-bot', '2026-11-30T11:00:00+08:00'))
+  const { adapter } = await setup({ fake: { requests }, config: { meLogins: ['my-agent-bot'] } })
+  assert.deepEqual(sections(await adapter.fetch()).feedback, undefined)
+})

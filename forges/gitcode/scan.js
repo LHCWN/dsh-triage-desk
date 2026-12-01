@@ -320,8 +320,9 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
           if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered comments with something other than a list', { reason: 'bad-response' })
           for (const row of body) {
             const comment = commentFact(row)
-            // Bots are ignored (`classify.js`), and so are commands to them.
-            if (comment === null || comment.author === null || comment.author.isBot === true || commandsOnly(comment.body)) continue
+            if (comment === null || comment.author === null || commandsOnly(comment.body)) continue
+            // Bots are ignored (`classify.js`), unless the viewer named one in `meLogins`.
+            if (comment.author.isBot === true && !isViewer(me, comment.author.login)) continue
             comments.push(comment)
             return true
           }
