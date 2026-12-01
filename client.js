@@ -3419,7 +3419,7 @@ window.__ModuleLoader__.load({
         postJson(LAUNCH_URL, body)
           .then((payload) => {
             store.showToast(launchToastText(t, payload), 'ok')
-            if (!sshAlias) close()
+            close()
           })
           .catch((error) => setLaunchError(launchErrorDetail(error)))
           .finally(() => setBusy(false))
