@@ -107,6 +107,7 @@ const agents = [
 const scenarios = defaultScenarios()
 // The feedback group's draft, rendered by the host's own prompt builder.
 const replyScenario = scenarios.find(({ id }) => id === 'reply-mentions')
+if (!replyScenario) throw new Error('no reply-mentions scenario in defaultScenarios()')
 const feedbackItems = sections.feedback.map((item) => ({ ...item, section: 'feedback' }))
 const feedbackDraft = buildScenarioPrompt(replyScenario, { items: feedbackItems, section: 'feedback' })
 const config = {
