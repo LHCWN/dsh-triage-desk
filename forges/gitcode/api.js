@@ -100,13 +100,14 @@ const SCOPE_NOT_COVERED = /requested scope:\s*(\w+) is not covered/
 /**
  * The permission a 403 to `path` asks for, GitCode having said `said`:
  * `scope`, the one GitCode named, else the one the endpoint needs (null when
- * neither is known), and `words`, how a message names it (null when unknown).
+ * neither is known), `named`, whether GitCode named it, and `words`, how a
+ * message names it (null when unknown).
  */
 function missingPermission(path, said) {
   const named = SCOPE_NOT_COVERED.exec(said)
   const [, scope = null, words = null] = named ? [null, named[1]] : PERMISSIONS.find(([pattern]) => pattern.test(path)) || []
-  if (scope === null) return { scope, words }
-  return { scope, words: Object.hasOwn(SCOPE_NAMES, scope) ? `${SCOPE_NAMES[scope]} (${scope})` : scope }
+  if (scope === null) return { scope, named: false, words }
+  return { scope, named: named !== null, words: Object.hasOwn(SCOPE_NAMES, scope) ? `${SCOPE_NAMES[scope]} (${scope})` : scope }
 }
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
@@ -134,7 +135,9 @@ function retryAfterAt(header, now) {
 
 /**
  * The `ForgeError` of an answer with status `status` to `path`. A 403
- * carries `permission`, the missing scope (`missingPermission`).
+ * carries `permission`, the missing scope, and `scopeNamed`, whether GitCode
+ * named it (`missingPermission`): a scope is the token's, so it is missing
+ * everywhere.
  */
 export function gitcodeError(status, body, headers, path, now) {
   const said = apiMessage(body)
@@ -144,9 +147,10 @@ export function gitcodeError(status, body, headers, path, now) {
     return new ForgeError('credential-rejected', `GitCode rejected the token (HTTP 401)${detail}`, { reason: 'token-rejected' })
   }
   if (status === 403) {
-    const { scope, words } = missingPermission(path, said)
+    const { scope, named, words } = missingPermission(path, said)
     const error = new ForgeError('forbidden', `the GitCode token lacks a permission${words ? `: ${words}` : ''} (HTTP 403)${detail}`, { reason: 'forbidden' })
     error.permission = scope
+    error.scopeNamed = named
     return error
   }
   if (status === 429) {

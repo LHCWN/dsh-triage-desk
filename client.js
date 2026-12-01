@@ -205,6 +205,7 @@ window.__ModuleLoader__.load({
       'problem.gitcodeBudget': '{what}: the GitCode request budget is used up; next request: {time}',
       'problem.listHidden': '{list} on GitCode are hidden: {detail}',
       'problem.rereviewUnavailable': 'Re-review on GitCode is unavailable for {repo}: {detail}; review requests you accepted there are listed under “Awaiting my review”',
+      'problem.notesUnavailable': 'Comments and logs on GitCode are hidden: {detail}; review requests you accepted are listed under “Awaiting my review”',
       'launchError.unsupportedHost': 'Launching from {forge} on {host} is not supported yet.',
       'launchError.scenarioMissing': 'The scenario “{scenario}” is not configured.',
       'launchError.badUrl': 'Choose a pull request or issue of a known forge.',
@@ -707,6 +708,7 @@ window.__ModuleLoader__.load({
       'problem.gitcodeBudget': '{what}：GitCode 请求额度已用完，{time} 之前不会再发送请求',
       'problem.listHidden': 'GitCode 上的{list}已隐藏：{detail}',
       'problem.rereviewUnavailable': 'GitCode 上 {repo} 的复审不可用：{detail}；你在该仓库已通过的审核请求列在“等待我审核”中',
+      'problem.notesUnavailable': 'GitCode 上的评论和日志已隐藏：{detail}；你已通过的审核请求列在“等待我审核”中',
       'launchError.unsupportedHost': '尚不支持从 {host} 上的 {forge} 启动。',
       'launchError.scenarioMissing': '场景“{scenario}”未配置。',
       'launchError.badUrl': '请选择已知平台的拉取请求或议题。',
@@ -4762,6 +4764,8 @@ window.__ModuleLoader__.load({
         }
         case 'rereview-unavailable':
           return isText(p.repo) && detail !== null ? t('problem.rereviewUnavailable', { repo: p.repo, detail }) : null
+        case 'notes-unavailable':
+          return all(detail) ? t('problem.notesUnavailable', { detail }) : null
         default:
           return null
       }

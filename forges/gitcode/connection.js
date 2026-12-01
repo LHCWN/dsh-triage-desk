@@ -102,13 +102,13 @@ export async function checkGitcodeConnection({ account, transport, clock, refres
 }
 
 /**
- * The permissions a successful inbox read proves: it fails without them
- * (`/user`, `/user/pulls` and pull request details). Organizations
- * (`read_groups`) are read by a check only. Assigned issues (`read_issue`),
- * comments and logs (`read_note`), notifications and Actions runs only warn
- * when forbidden, so a read proves nothing about them.
+ * The missing permissions a successful inbox read does not prove present.
+ * A forbidden state comes from a check (`/user`, `/users/orgs`,
+ * `/user/pulls`) or a failed inbox read (`/user`, `/user/pulls`), and the
+ * inbox reads all of those but the organizations. Whatever scope GitCode
+ * named for `/user` or `/user/pulls`, a read that got them proves it.
  */
-const READ_PERMISSIONS = ['read_user', 'read_pr']
+const CHECK_ONLY_PERMISSIONS = ['read_groups']
 
 /**
  * Keeps the account's status in step with inbox reads made with
@@ -130,6 +130,6 @@ export function noteGitcodeRead(account, credential, result, error) {
     account.setStatus(failedConnection(error, previous))
     return
   }
-  if (previous.state === 'forbidden' && !READ_PERMISSIONS.includes(previous.permission)) return
+  if (previous.state === 'forbidden' && CHECK_ONLY_PERMISSIONS.includes(previous.permission)) return
   account.setStatus({ ...previous, state: 'connected', login: result.viewer.login, permission: null, retryAt: null, message: null })
 }

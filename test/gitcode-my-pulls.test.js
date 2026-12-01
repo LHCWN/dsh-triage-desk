@@ -521,14 +521,16 @@ test('a token that may not read GitCode Actions warns once, naming the permissio
   assert.deepEqual(sections(result, { requireGreenChecks: false }).merge, undefined)
 })
 
-test('a token that may not read comments warns with the notes permission, not the pull request one', async () => {
+test('a token that may not read comments warns once with the notes permission, not the pull request one, and reads no more comments that refresh', async () => {
   for (const name of ['error-scope-note', 'error-forbidden']) {
-    const { adapter } = await setup({
-      fake: { requests: myPulls(), override: (path) => (path.endsWith('/comments') ? { ...recordedAnswer(name) } : undefined) },
+    const { adapter, api } = await setup({
+      fake: { requests: minePulls(rowsIn('cann/ops-nn', 10)), override: (path) => (path.endsWith('/comments') ? { ...recordedAnswer(name) } : undefined) },
     })
     const result = await adapter.fetch()
-    const warning = result.warnings.find((each) => /comments of/.test(each.message))
-    assert.match(warning.message, /lacks a permission: read-only access to notes, that is comments and logs \(read_note\)/, `${name}: from the body, else from the endpoint`)
+    assert.ok(api.seen.filter((entry) => entry.includes('/comments')).length <= CONCURRENCY, `${name}: only reads already in flight`)
+    const forbidden = result.warnings.filter((each) => /^GitCode comments/.test(each.message))
+    assert.equal(forbidden.length, 1, name)
+    assert.match(forbidden[0].message, /lacks a permission: read-only access to notes, that is comments and logs \(read_note\)/, `${name}: from the body, else from the endpoint`)
   }
 })
 

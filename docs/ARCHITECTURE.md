@@ -218,7 +218,9 @@ files `npm pack` ships and fails on a missing one.
   unread, a log without the viewer's acceptance, or one too long to decide
   (`rereview-log-truncated`) makes the acceptance unknown, so the row is
   under review; a 403 or 404 on a repository's log is
-  `rereview-unavailable` for that repository); for a request still pending
+  `rereview-unavailable` for that repository, and a 403 naming the
+  `read_note` scope, on a log or on comments, is one `notes-unavailable`
+  that stops every log and comment read of that refresh); for a request still pending
   for the viewer, unless unchanged since the last read (its `updated_at`
   once found reset, else its head, and the viewer's role states), at most
   `MAX_PENDING_LOGS` a read, its log the same way (to its end, at most

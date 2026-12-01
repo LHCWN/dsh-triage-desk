@@ -3827,6 +3827,11 @@ const openSettings = async (harness, t = (key) => key) => {
     const tr = dictionaryT(lang)
     assert.deepEqual(await problems(tr, first), expected[lang][0], lang + ': GitHub and GitCode problems in the UI language, sources named with their forge')
     assert.deepEqual(await problems(tr, second), expected[lang][1], lang + ': a failed refresh and a deadline; an unknown code shows the host\'s message')
+    // A token without the notes scope: one warning for every repository.
+    const detail = 'the GitCode token lacks a permission: read-only access to notes, that is comments and logs (read_note) (HTTP 403)'
+    assert.deepEqual(await problems(tr, [{ code: 'notes-unavailable', forge: 'gitcode', source: null, message: `GitCode comments and logs are hidden: ${detail}; requests you accepted are listed under review`, params: { detail } }]),
+      [{ en: `Comments and logs on GitCode are hidden: ${detail}; review requests you accepted are listed under “Awaiting my review”`,
+        zh: `GitCode 上的评论和日志已隐藏：${detail}；你已通过的审核请求列在“等待我审核”中` }[lang]], lang + ': notes-unavailable')
     assert.deepEqual(await problems(tr, first.slice(0, 1), [tester, acme]), [expected[lang][0][0].replace('GitHub · ', '')],
       lang + ': with GitHub alone the source has no forge prefix')
     // A known code without its params, as an older host sends it.

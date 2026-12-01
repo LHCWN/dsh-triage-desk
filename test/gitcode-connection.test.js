@@ -70,10 +70,13 @@ test('a missing permission is the scope GitCode names in its 403, else the one t
   const named = (scope) => ({ ...recorded('error-scope-pr'), body: { ...recorded('error-scope-pr').body, error_message: `CH.00000403 authByApiAuthScopeHeader failed, requested scope:${scope} is not covered` } })
   assert.deepEqual(await permissionWhen('/user/pulls', named('read_projects')), ['forbidden', 'read_projects'], 'the body wins over the table')
 
-  assert.deepEqual(await permissionWhen('/user/pulls', recorded('error-scope-pr')), ['forbidden', 'read_pr'])
-  override.current = undefined
-  await adapter.fetch()
-  assert.equal(account.status().state, 'connected', 'a successful inbox read proves read_pr')
+  // The token is fixed on GitCode's page (same token): a read that gets /user/pulls clears whatever scope it lacked.
+  for (const answer of [named('read_projects'), recorded('error-scope-pr')]) {
+    await permissionWhen('/user/pulls', answer)
+    override.current = undefined
+    await adapter.fetch()
+    assert.equal(account.status().state, 'connected', `a successful inbox read proves ${answer.body.error_message}`)
+  }
 })
 
 test('a read that started with the previous token never writes onto the new token\'s state', async () => {
