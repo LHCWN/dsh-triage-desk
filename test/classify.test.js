@@ -318,6 +318,42 @@ test('a bot\'s comment on my pull request is neither feedback nor my reply, what
   }
 })
 
+test('a bot\'s comment-only review on my pull request is not feedback, whatever the bot-reviews setting; its requested changes are while bot reviews aren\'t mine', () => {
+  const review = (login, state, at, isBot = true) => ({ author: { login, isBot }, state, at, commit: 'head-sha' })
+  const mine = (number, fields) => pullFact({ number, author: person('me'), mergeability: { blockers: [], unknown: ['policy'] }, ...fields })
+  const pulls = [
+    // A person's comment-only review after my reply is feedback.
+    mine(1, { comments: [comment('me', '2026-01-06T10:00:00Z')], reviews: [review('bob', 'commented', '2026-01-06T11:00:00Z', false)] }),
+    // A bot's comment-only review after my reply asks nothing of me, like its comment.
+    mine(2, { comments: [comment('me', '2026-01-06T10:00:00Z')], reviews: [review('review-app', 'commented', '2026-01-06T11:00:00Z')] }),
+    // A person's comment, then a bot's comment-only review: the bot does not answer the person.
+    mine(3, { comments: [comment('bob', '2026-01-06T11:00:00Z')], reviews: [review('review-app', 'commented', '2026-01-06T12:00:00Z')] }),
+    // A bot's request for changes is a verdict: still feedback when bot reviews are not mine.
+    mine(4, { comments: [comment('me', '2026-01-06T10:00:00Z')], reviews: [review('review-app', 'changes-requested', '2026-01-06T11:00:00Z')] }),
+    // A bot's approval creates no feedback task, as a person's doesn't.
+    mine(5, { comments: [comment('me', '2026-01-06T10:00:00Z')], reviews: [review('review-app', 'approved', '2026-01-06T11:00:00Z')] }),
+    // A bot named in meLogins reviews as me: my reply, after the person's comment.
+    mine(6, { comments: [comment('bob', '2026-01-06T11:00:00Z')], reviews: [review('my-agent', 'commented', '2026-01-06T12:00:00Z')] }),
+    // A person's review, then a bot's: the person's is the last activity.
+    mine(7, { comments: [comment('me', '2026-01-06T10:00:00Z')], reviews: [review('bob', 'commented', '2026-01-06T11:00:00Z', false), review('review-app', 'commented', '2026-01-06T12:00:00Z')] }),
+  ]
+  const settings = { ...SETTINGS, me: ['me', 'my-agent'] }
+  const off = classify(facts({ pulls }), settings, NOW)
+  assert.deepEqual(reasons(off), { feedback: ['acme/app#1 review-feedback', 'acme/app#3 review-feedback', 'acme/app#4 review-feedback', 'acme/app#7 review-feedback'] })
+  assert.equal(off.feedback.find((item) => item.number === 3).lastActivity.at, '2026-01-06T11:00:00Z', 'an ignored bot review is not the last activity')
+  assert.deepEqual(off.feedback.find((item) => item.number === 7).lastActivity, { kind: 'review', author: 'bob', at: '2026-01-06T11:00:00Z', mine: false })
+  // Counted as mine, a bot's review of any kind is my last action.
+  const on = classify(facts({ pulls }), { ...settings, includeBotReviews: true }, NOW)
+  assert.deepEqual(reasons(on), { feedback: ['acme/app#1 review-feedback'] })
+})
+
+test('a review request names a bot\'s first pass, even one that only commented, while the bot\'s review is not mine', () => {
+  const pulls = [pullFact({ requests: [userRequest('me')], reviews: [{ author: { login: 'review-app', isBot: true }, state: 'commented', at: '2026-01-06T11:00:00Z', commit: 'head-sha' }] })]
+  const [row] = classify(facts({ pulls }), SETTINGS, NOW).review
+  assert.equal(row.reasonDetail, 'direct review request; first pass by review-app (COMMENTED review)')
+  assert.equal(row.lastActivity, null, 'the bot\'s review is no activity')
+})
+
 test('a bot\'s comment on a mention is neither somebody\'s activity nor my reply, unless the bot is one of my logins', () => {
   const mentions = [
     // My reply, then a bot's comment (a CI notice): answered.

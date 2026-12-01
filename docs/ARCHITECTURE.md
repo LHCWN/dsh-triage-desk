@@ -300,7 +300,10 @@ files `npm pack` ships and fails on a missing one.
     (unknown). Timestamps are UTC ISO strings; each adapter converts what its
     API returns. The adapter sets the bot flag. A comment from a bot, on a
     pull request or a mention, is ignored, neither feedback nor the viewer's
-    reply, unless the bot is one of the viewer's logins; on a mention, a
+    reply, unless the bot is one of the viewer's logins. So is a bot's
+    review without a verdict (`commented`, `pending`, unknown) while
+    `includeBotReviews` is off; its approvals, requested changes and
+    dismissals still count as another reviewer's. On a mention, a
     bot's comment that @-mentions the viewer still asks (GitHub's mention
     search reads the bodies of each item's last five comments for this). A
     GitCode mention carries no comments: unread is unanswered.
@@ -1073,7 +1076,7 @@ binding persist.
     snapshot with the clock pinned (`mock.timers`, `Date` only) and fixed fixture dates, covering
     every section, the limit and degradation warnings, item and branch IDs,
     and the source keys of `profiles`. Each case but the ID-rule and
-    bot-comment checks (on pull requests and on mentions) compares
+    bot-comment and bot-review checks (on pull requests and on mentions) compares
     the whole snapshot (minus `meta.durationMs`) and the source keys with a
     file in `test/pinned/` by `assert.deepStrictEqual`; those assert
     directly. A query the fake `gh` rejects, or an answer

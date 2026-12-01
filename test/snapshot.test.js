@@ -28,6 +28,7 @@ import {
   newIssue,
   ok,
   pr,
+  prReview,
   rateLimit,
   repoNode,
   repoPage,
@@ -76,10 +77,30 @@ test('every section: review, rereview, feedback, merge, respond, ci and issues',
   assertPinned('every-section', result)
 })
 
-test('a bot\'s comment or thread comment on my pull request is no feedback', async () => {
-  // everySection: a CI notice on PR 6, a bot's thread comment after my reply on PR 8.
+test('a bot\'s comment, thread comment or comment-only review on my pull request is no feedback', async () => {
+  // everySection: a CI notice and a review bot's summary on PR 6, a bot's thread comment after my reply on PR 8.
   const { snapshot } = await build(everySection())
   assert.deepEqual(snapshot.sections.find((section) => section.id === 'feedback').items.map((item) => item.number), [5])
+})
+
+test('a GitHub App\'s comment-only review on my pull request is no feedback, with either bot-reviews setting', async () => {
+  const own = (number, comments) => {
+    const node = pr({ number, headOid: 'head', repo: 'me/app', author: ME })
+    node.comments.nodes = comments
+    return node
+  }
+  const prs = [
+    own(71, [comment(ME, '2026-01-06T10:00:00Z')]),
+    own(72, [comment('teammate', '2026-01-06T11:00:00Z')]),
+  ]
+  for (const node of prs) node.reviews.nodes = [prReview('review-app', 'COMMENTED', '2026-01-06T12:00:00Z', 'head', 'Bot')]
+  const feedback = async (config) => (await build({ prs: (login) => (login === ME ? prs : []) }, config)).snapshot.sections
+    .find((section) => section.id === 'feedback').items
+  const off = await feedback()
+  assert.deepEqual(off.map((item) => item.number), [72])
+  assert.equal(off[0].lastActivity.at, '2026-01-06T11:00:00Z', 'the bot\'s later review is not the last activity')
+  // Counted as mine, the bot's review answers the teammate.
+  assert.deepEqual(await feedback({ includeBotReviews: true }), [])
 })
 
 test('a GitHub App named in meLogins, with its [bot] suffix, replies as me', async () => {
