@@ -3376,6 +3376,62 @@ const openSettings = async (harness, t = (key) => key) => {
 }
 
 {
+  // What clears a mention, read with the real EN and ZH dictionaries: a
+  // GitCode mention stays until it is opened from GitCode's notifications
+  // (opening the item's page doesn't mark it read), so its tooltip says so;
+  // a GitHub mention, alone or next to it, keeps the classifier's reason, and
+  // a GitCode row of another reason keeps its own.
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
+  const githubDetail = 'you were @-mentioned and have not replied yet'
+  const gitcodeRow = (kind, number, extra) => {
+    const [prefix, path] = kind === 'pull' ? ['pr', 'merge_requests/'] : ['issue', 'issues/']
+    return {
+      ...pull('respond', number), kind, forge: 'gitcode', source: cann, repo: 'cann/ops-nn', checks: null,
+      id: 'gitcode:' + prefix + ':cann/ops-nn#' + number, url: 'https://gitcode.com/cann/ops-nn/' + path + number, ...extra,
+    }
+  }
+  const githubMention = pull('respond', 13, { title: 'GitHub mention 13', reason: 'mentioned', reasonDetail: githubDetail })
+  const mixed = {
+    ...inbox({ respond: [
+      githubMention,
+      gitcodeRow('issue', 21, { title: 'GitCode mention 21', reason: 'mentioned', reasonDetail: githubDetail }),
+      gitcodeRow('pull', 22, { title: 'GitCode mention 22', reason: 'mentioned' }),
+      gitcodeRow('issue', 23, { title: 'GitCode issue 23', reason: 'assigned-to-you', reasonDetail: 'assigned to you' }),
+    ] }),
+    sources: [tester, acme, gitcodeMe, cann],
+    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
+  }
+  const expected = {
+    en: { mentioned: 'you were mentioned', assigned: 'assigned to you', gitcode: 'Unread on GitCode until you open it from GitCode’s notifications; opening the issue or pull request itself doesn’t mark it read.' },
+    zh: { mentioned: '有人提到了你', assigned: '分配给你', gitcode: '在 GitCode 的通知中打开之前，它在 GitCode 上一直是未读；直接打开议题或拉取请求不会将其标为已读。' },
+  }
+  for (const lang of ['en', 'zh']) {
+    const render = async (snapshotPayload) => {
+      const harness = settingsHarness({ snapshotPayload, t: dictionaryT(lang), configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+      await harness.flush()
+      return harness
+    }
+    const titleOf = (harness, title, text) => {
+      const span = flattenTree(rowNodes(harness, title)[0].props.children)
+        .find((node) => node?.type === 'span' && flattenTree(node.props.children).join('') === text)
+      assert.ok(span, lang + ': ' + title + ' shows the reason ' + text)
+      return span.props.title
+    }
+    const githubOnly = await render(inbox({ respond: [githubMention] }))
+    assert.equal(titleOf(githubOnly, 'GitHub mention 13', expected[lang].mentioned), githubDetail, lang + ': a GitHub-only mention keeps the classifier\'s reason')
+    githubOnly.dispose()
+    const harness = await render(mixed)
+    assert.equal(titleOf(harness, 'GitHub mention 13', expected[lang].mentioned), githubDetail, lang + ': a GitHub mention keeps the classifier\'s reason')
+    for (const title of ['GitCode mention 21', 'GitCode mention 22']) {
+      assert.equal(titleOf(harness, title, expected[lang].mentioned), expected[lang].gitcode, lang + ': ' + title + ' says it clears when opened from GitCode\'s notifications')
+    }
+    assert.equal(titleOf(harness, 'GitCode issue 23', expected[lang].assigned), 'assigned to you', lang + ': a GitCode row of another reason keeps its own')
+    harness.dispose()
+  }
+}
+
+{
   // GitCode rows launch on a host that lists GitCode (#75), read with the real
   // EN and ZH dictionaries: the row's launch button and its menu, the prompt
   // preview the host renders for the row (POSIX for an SSH host), a plain

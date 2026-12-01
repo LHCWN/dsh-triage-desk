@@ -328,6 +328,7 @@ window.__ModuleLoader__.load({
       'source.onForge': '{forge} · {source}',
       'source.personalOf': '{login} (personal)',
       'row.forge': 'From {forge}',
+      'row.gitcodeMentionHint': 'Unread on GitCode until you open it from GitCode’s notifications; opening the issue or pull request itself doesn’t mark it read.',
       'launch.forgeUnavailable': 'Launching an agent is not available for {forge} rows',
       'filter.allSources': 'All sources',
       'settings.loading': 'Reading settings…',
@@ -775,6 +776,7 @@ window.__ModuleLoader__.load({
       'source.onForge': '{forge} · {source}',
       'source.personalOf': '{login}（个人）',
       'row.forge': '来自 {forge}',
+      'row.gitcodeMentionHint': '在 GitCode 的通知中打开之前，它在 GitCode 上一直是未读；直接打开议题或拉取请求不会将其标为已读。',
       'launch.forgeUnavailable': '{forge} 的行不支持启动智能体',
       'filter.allSources': '所有来源',
       'settings.loading': '正在读取设置…',
@@ -3780,7 +3782,10 @@ window.__ModuleLoader__.load({
       if (item.kind === 'issue' && Array.isArray(item.assignees) && item.assignees.length > 0) {
         meta.push(h('span', { key: 'assignee' }, '@' + item.assignees.join(', @')))
       }
-      if (reason) meta.push(h('span', { key: 'reason', title: item.reasonDetail || reason }, reason))
+      // GitCode clears a mention only when it is opened from its notifications,
+      // not when it is answered or its page is opened, so its row says so.
+      const reasonTitle = item.reason === 'mentioned' && forgeOf(item) === 'gitcode' ? t('row.gitcodeMentionHint') : item.reasonDetail || reason
+      if (reason) meta.push(h('span', { key: 'reason', title: reasonTitle }, reason))
       if (isReviewGroup(section) && item.approved === true) {
         meta.push(approvedMeta(t, item))
       }

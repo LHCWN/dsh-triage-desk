@@ -255,8 +255,10 @@ your own open GitCode pull requests to
 (every merge gate GitCode reports passes), **Needs your action** (merge
 conflicts) and **CI is failing** (the GitCode Actions runs of the head
 commit). Open issues assigned to you, and mentions from the last 30 days that
-are still unread on GitCode, go to **Needs your action**; snooze a mention you
-answered without opening it there. GitHub keeps working as before, and a GitHub-only setup shows
+are still unread on GitCode, go to **Needs your action**. A GitCode mention
+stays unread until you open it from GitCode's notifications (opening the
+issue or pull request page doesn't mark it read), as its reason says on
+hover; snooze one you answered elsewhere. GitHub keeps working as before, and a GitHub-only setup shows
 nothing new apart from a collapsed GitCode line in Settings. New issues come
 from GitHub only for now, CI that an external bot reports only through
 labels or comments isn't read, and GitCode requests don't go through
