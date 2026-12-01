@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { ForgeError } from '../forges/contract.js'
 import { checkGitcodeConnection } from '../forges/gitcode/connection.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { normalizeSettings } from '../settings.js'
@@ -69,4 +70,18 @@ test('a read that started with the previous token never writes onto the new toke
   release()
   await assert.rejects(reading)
   assert.equal(account.status().state, 'connected', 'the old token\'s 401 does not mark the new token rejected')
+})
+
+test('the state says whether the token is for a self-hosted GitCode (GC_HOST), so the card can name its host', async () => {
+  const clock = fixedClock(NOW)
+  const unreachable = { get: async () => { throw new ForgeError('network', 'GitCode could not be reached (ENOTFOUND)', { reason: 'network' }) } }
+  const stateFor = async (credential) => {
+    const account = createGitcodeAccount({ lookup: async () => credential, clock })
+    const { host, selfHosted } = await checkGitcodeConnection({ account, transport: unreachable, clock })
+    return { host, selfHosted }
+  }
+  assert.deepEqual(await stateFor({ ...credentialOf(FAKE_TOKEN, 'fp-a'), host: 'git.example.com', source: { file: 'gc' } }), { host: 'git.example.com', selfHosted: true })
+  assert.deepEqual(await stateFor(credentialOf(FAKE_TOKEN, 'fp-a')), { host: 'gitcode.com', selfHosted: false })
+  assert.deepEqual(await stateFor({ ...credentialOf(FAKE_TOKEN, 'fp-a'), host: 'atomgit.com' }), { host: 'atomgit.com', selfHosted: false })
+  assert.deepEqual(await stateFor(null), { host: null, selfHosted: false })
 })

@@ -9,6 +9,7 @@
 
 import { ForgeError } from '../contract.js'
 import { createGitcodeClient } from './api.js'
+import { PUBLIC_HOSTS } from './credential.js'
 import { utcIso } from './facts.js'
 
 /**
@@ -16,6 +17,7 @@ import { utcIso } from './facts.js'
  * @property {'no-token' | 'connected' | 'rejected' | 'forbidden' | 'rate-limited' | 'unreachable' | 'error'} state
  * @property {{ variable: string, where: string } | { file: 'gc' } | null} source  where the token came from
  * @property {string | null} host  the web host (`gitcode.com`, or a self-hosted `GC_HOST`)
+ * @property {boolean} selfHosted  whether `host` is a self-hosted GitCode, not one of its public hosts
  * @property {string | null} login  the account, once GitCode answered
  * @property {{ path: string, name: string }[] | null} orgs  the organizations `/users/orgs` lists
  * @property {string | null} expiresAt  when the token expires, as GitCode reports it
@@ -48,6 +50,7 @@ const empty = (credential) => ({
   state: 'no-token',
   source: credential === null ? null : credential.source,
   host: credential === null ? null : credential.host,
+  selfHosted: credential !== null && !PUBLIC_HOSTS.includes(credential.host),
   login: null,
   orgs: null,
   expiresAt: null,

@@ -2941,16 +2941,17 @@ for (const supportsForgeRepoKeys of [false, true]) {
 /* ---------------------------------------------------------- GitCode */
 
 const gitcodeState = (state, extra = {}) => ({
-  state, source: state === 'no-token' ? null : { variable: 'GITCODE_TOKEN', where: 'shell' }, host: 'gitcode.com',
+  state, source: state === 'no-token' ? null : { variable: 'GITCODE_TOKEN', where: 'shell' }, host: 'gitcode.com', selfHosted: false,
   login: null, orgs: null, expiresAt: null, permission: null, retryAt: null, message: null, ...extra,
 })
 const gitcodeConfig = { ...runOnConfig, supportsForgeSettings: true, supportsGitcodeConnection: true, launchForges: ['github'],
   forges: { github: { orgs: [], includePersonal: true, sourcesAuto: true }, gitcode: { orgs: [], includePersonal: true, sourcesAuto: true } } }
 const summaryOf = (harness, title) => harness.nodes().find((node) => node.type === 'summary' && flattenTree(node.props.children).includes(title))
 const detailsOf = (harness, title) => harness.nodes().find((node) => node.type === 'details' && node.props.children[0] === summaryOf(harness, title))
-const openSettings = async (harness) => {
+/** Opens Settings; `t` is the harness's dictionary when it reads real strings. */
+const openSettings = async (harness, t = (key) => key) => {
   await harness.flush()
-  harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'page.settings'))
+  harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === t('page.settings')))
   await harness.flush()
   await harness.flush()
 }
@@ -3399,14 +3400,16 @@ const openSettings = async (harness) => {
     assert.deepEqual(prompts().at(-1).body.urls, ['https://github.com/acme/app/pull/1', gitcodeUrl], lang + ': the group preview includes the GitCode row')
     harness.dispose()
   }
-  // The scenario editor says GitCode rows render their own text, only on a host that says GitCode has its own.
-  for (const [promptForges, shown] of [[[{ id: 'gitcode', label: 'GitCode' }], true], [[], false], [undefined, false]]) {
-    const harness = settingsHarness({ snapshotPayload: inbox(), scenarios: defaultScenarios(), t: dictionaryT('zh'), configExtra: { supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'], ...(promptForges ? { promptForges } : {}) } })
+  // The scenario editor says GitCode rows render their own text, only on a host that says GitCode has its own
+  // and only while the inbox has GitCode sources: a GitHub-only inbox reads nothing about GitCode there.
+  const gitcodeTexts = [{ id: 'gitcode', label: 'GitCode' }]
+  for (const [promptForges, snapshotPayload, shown] of [[gitcodeTexts, mixed, true], [gitcodeTexts, inbox(), false], [[], mixed, false], [undefined, mixed, false]]) {
+    const harness = settingsHarness({ snapshotPayload, scenarios: defaultScenarios(), t: dictionaryT('zh'), configExtra: { supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'], ...(promptForges ? { promptForges } : {}) } })
     await harness.flush()
     harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === dictionaryT('zh')('page.settings')))
     await harness.flush()
     harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.className === 'adx-scenario-toggle'))
-    assert.equal(harness.text().includes(dictionaryT('zh')('settings.scenarioPreviewForges', { forges: 'GitCode' })), shown, JSON.stringify(promptForges))
+    assert.equal(harness.text().includes(dictionaryT('zh')('settings.scenarioPreviewForges', { forges: 'GitCode' })), shown, JSON.stringify(promptForges) + ' ' + snapshotPayload.sources.length)
     harness.dispose()
   }
 }
@@ -3464,6 +3467,89 @@ const openSettings = async (harness) => {
       assert.ok(tr(key, { forge: 'GitCode' }).includes('GitCode') && !tr(key, { forge: 'GitCode' }).includes('{forge}'), lang + ': ' + key)
     }
     assert.ok(tr('settings.scenarioPreviewForges', { forges: 'GitCode' }).includes('GitCode'), lang)
+  }
+}
+
+{
+  // GitHub only, read with the real EN and ZH dictionaries: the inbox names no
+  // other forge, Settings mentions GitCode only on its collapsed Connections
+  // line, the scenario preview has no forge note, and a row without a GitHub
+  // link keeps the plain launch title it had before forges.
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    const unlinked = pull('respond', 8, { title: 'Unlinked PR', url: 'https://example.com/elsewhere' })
+    const harness = settingsHarness({ snapshotPayload: inbox({ respond: [pull('respond', 4), unlinked] }), scenarios: defaultScenarios(), t: tr,
+      configExtra: { ...gitcodeConfig, launchForges: ['github', 'gitcode'], promptForges: [{ id: 'gitcode', label: 'GitCode' }] } })
+    harness.host.gitcode = gitcodeState('no-token')
+    await harness.flush()
+    assert.ok(!harness.text().includes('GitCode') && !harness.text().includes(tr('source.onForge', { forge: 'GitHub', source: 'acme' })), lang + ': the inbox names no forge: ' + harness.text())
+    assert.equal(harness.nodes().filter((node) => node.props?.className === 'adx-forge-mark').length, 0, lang + ': no forge mark')
+    const launch = flattenTree(rowNodes(harness, 'Unlinked PR')[0].props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn')
+    assert.equal(launch.props.disabled, true)
+    assert.equal(launch.props.title, tr('launch.title'), lang + ': a GitHub row without a link is not called a forge that cannot launch')
+    await openSettings(harness, tr)
+    harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.className === 'adx-scenario-toggle'))
+    const text = harness.text()
+    assert.ok(text.includes(tr('settings.gitcodeTitle')) && text.split('GitCode').length === 2, lang + ': Settings names GitCode only on its card\'s line')
+    assert.ok(!detailsOf(harness, tr('settings.gitcodeTitle')).props.open, lang + ': the card stays collapsed')
+    harness.dispose()
+  }
+}
+
+{
+  // GitHub and GitCode together, read with the real EN and ZH dictionaries:
+  // the forge mark leads each row's meta as a badge, with no separator dot
+  // drawn inside the source pill after it; a nested GitCode repository shows
+  // its path below the top-level group its source names; a GitCode list that
+  // doesn't say how long it is reads as its most recent rows, not "of …".
+  assert.ok(source.includes('.adx-row-meta > .adx-forge-mark + span::before { content: none; }'), 'no " · " inside the source pill after the forge mark')
+  const nested = { forge: 'gitcode', kind: 'org', login: 'group' }
+  const gitcodeRow = {
+    ...pull('review', 7), forge: 'gitcode', source: nested, repo: 'group/team/sub/a-rather-long-repository-name', id: 'gitcode:pr:group/team/sub/a-rather-long-repository-name#7',
+    title: 'Nested GitCode PR', url: 'https://gitcode.com/group/team/sub/a-rather-long-repository-name/merge_requests/7',
+  }
+  const mixed = {
+    ...inbox({ review: [pull('review', 1), gitcodeRow] }),
+    sources: [tester, acme, { forge: 'gitcode', kind: 'user', login: 'gc-user' }, nested],
+    warnings: [{ code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'mentions', read: 100, total: null }, message: 'GitCode mentions: only the 100 most recently updated were listed' }],
+    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
+  }
+  const expected = {
+    en: { limit: 'Mentions: the 100 most recently updated', source: 'GitCode · group' },
+    zh: { limit: '提及：显示最近更新的 100 个', source: 'GitCode · group' },
+  }
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    const harness = settingsHarness({ snapshotPayload: mixed, t: tr, configExtra: { supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'] } })
+    await harness.flush()
+    const meta = (title) => flattenTree(rowNodes(harness, title)[0].props.children).find((node) => node?.props?.className === 'adx-row-meta').props.children.flat().filter(Boolean)
+    const parts = (title) => meta(title).map((node) => [node.props.className, flattenTree(node.props.children).join('')])
+    assert.deepEqual(parts('Nested GitCode PR').slice(0, 3), [['adx-forge-mark', 'GC'], ['adx-meta-source', expected[lang].source], ['adx-meta-repo', 'team/sub/a-rather-long-repository-name']], lang)
+    assert.deepEqual(parts('PR 1').slice(0, 2), [['adx-forge-mark', 'GH'], ['adx-meta-source', tr('source.onForge', { forge: 'GitHub', source: tr('source.personalOf', { login: 'tester' }) })]], lang)
+    const limitText = flattenTree(harness.nodes().find((node) => node.props?.className === 'adx-notice adx-limits').props.children).filter((part) => typeof part === 'string')
+    assert.ok(limitText.includes(expected[lang].limit) && !limitText.some((part) => part.includes('…')), lang + ': ' + limitText.join(' | '))
+    harness.dispose()
+  }
+}
+
+{
+  // A self-hosted GitCode (GC_HOST, the host's `selfHosted`) names its host on
+  // the card, in every state with a token; the public hosts add no line.
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    for (const [connection, shown] of [
+      [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'git.example.com', selfHosted: true, source: { file: 'gc' } }), true],
+      [gitcodeState('unreachable', { host: 'git.example.com', selfHosted: true, source: { file: 'gc' }, message: 'GitCode could not be reached (ENOTFOUND)' }), true],
+      [gitcodeState('connected', { login: 'gc-user', orgs: [] }), false],
+      [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'atomgit.com' }), false],
+    ]) {
+      const harness = settingsHarness({ snapshotPayload: inbox(), t: tr, configExtra: gitcodeConfig })
+      harness.host.gitcode = connection
+      await openSettings(harness, tr)
+      if (!detailsOf(harness, tr('settings.gitcodeTitle')).props.open) harness.click(summaryOf(harness, tr('settings.gitcodeTitle')))
+      assert.equal(harness.text().includes(tr('settings.gitcodeHost', { host: 'git.example.com' })), shown, lang + ': ' + connection.state + ' on ' + connection.host)
+      harness.dispose()
+    }
   }
 }
 

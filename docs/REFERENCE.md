@@ -113,8 +113,8 @@ Other panel features:
     applies across machines.
   - **Launch environments** contains the terminal, prompt delivery, and working
     folders. **Repository folders on** selects the machine whose folders you
-    want to edit. Local **Repository overrides** bind a GitHub repository to
-    a specific working copy.
+    want to edit. Local **Repository overrides** bind a GitHub or GitCode
+    repository to a specific working copy.
 - Light and dark themes both use the host theme tokens.
 
 ## GitCode (AtomGit)
@@ -483,7 +483,8 @@ listed as ready to merge.
 one, a copy action for the command and **Check again**. Once connected it
 shows the account, where the token came from, a warning two weeks before the
 token expires, the organizations GitCode lists for you (`/users/orgs`; none
-checked means every organization) and the personal repositories toggle. A
+checked means every organization) and the personal repositories toggle. With
+a self-hosted `GC_HOST`, it also names that host. A
 check makes three requests: `/user`, `/users/orgs` and one `/user/pulls` row.
 It tells these states apart, and opens itself for all but the first:
 
@@ -506,9 +507,10 @@ cann" and "GitCode · <login> (personal)", and rows carry a small forge mark
 
 - The clock button on a row opens a menu: *Until new activity* (the default),
   *Until tomorrow* (09:00 local time), or *Until next week* (Monday 09:00). The
-  item leaves every section and the badge. Any new activity on GitHub (a newer
-  `updatedAt`, or a new commit for a branch) brings it back early, also for a
-  timed snooze; a timed snooze ends on time without a refresh.
+  item leaves every section and the badge. Any new activity on GitHub or
+  GitCode (a newer `updatedAt`, or a new commit for a branch) brings it back
+  early, also for a timed snooze; a timed snooze ends on time without a
+  refresh.
 - A toast confirms the snooze with *Undo* for about 6 seconds.
 - The *Snoozed (n)* chip after the section chips shows the snoozed items, dimmed,
   each with its return time and *Unsnooze*; it disappears when nothing is
@@ -527,7 +529,7 @@ cann" and "GitCode · <login> (personal)", and rows carry a small forge mark
   also end selection and show one toast with *Undo* for the whole action.
 - Snoozes are kept in this browser's local storage (`triage-desk:snoozed:v2`)
   and are not synced between devices; entries for items that left the inbox are
-  pruned after a complete refresh.
+  pruned once a refresh of their forge is complete.
 
 ## Launch scenarios
 
