@@ -143,8 +143,8 @@ export const viewerRoles = (detail, isMe) => viewerRequests(detail, isMe).map((r
 /**
  * The state of the viewer's review of a pull request they accepted:
  * `changes-requested` when an approval of theirs reads rejected
- * (`accept_status`; whether GitCode keeps `accept` true then is to be
- * confirmed, #84), else `approved`.
+ * (`accept_status`; no rejection has been recorded, so whether GitCode
+ * keeps `accept` true then is not known), else `approved`.
  */
 export function viewerReviewState(detail, isMe) {
   const rejected = (Array.isArray(detail.approval_reviewers) ? detail.approval_reviewers : [])

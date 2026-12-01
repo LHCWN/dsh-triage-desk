@@ -68,7 +68,7 @@ test('ready to merge fails closed: an unknown gate that fails, a self-merge gate
     'a gate GitCode adds later fails': (state) => { state.new_rule_passed = false },
     'a known gate is missing': (state) => { delete state.resolve_discussion_passed },
     'a known gate is not a boolean': (state) => { state.conflict_passed = null },
-    // Whether status_without_user_auth leaves this gate out is open (#84): the gate itself decides.
+    // status_without_user_auth leaves this gate out (pull-detail-merge-by-self), so the gate itself decides.
     'self-merge is disabled for the viewer': (state) => { state.merge_by_self_passed = false },
     'the pull request\'s own verdict says no': (state) => { state.status_without_user_auth = false },
     'the verdict is missing': (state) => { delete state.status_without_user_auth },

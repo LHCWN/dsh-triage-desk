@@ -62,12 +62,15 @@ Use read-only checks before changing the profile:
 a real terminal, or clicking the panel:
 
 - `test:unit` runs the `node:test` suite, which pins today's snapshot output
-  against a fake `gh` ([ARCHITECTURE.md](ARCHITECTURE.md#verification));
+  against a fake `gh` and the built-in prompts, and reads GitCode through a
+  fake GitCode API built from recorded answers
+  ([ARCHITECTURE.md](ARCHITECTURE.md#verification));
 - `smoke:render` renders the real client with a fixture and exercises settings
   callbacks through a deterministic hook runner; it is not a browser/DOM test;
 - `smoke:client` tests subscriber lifetimes, visibility changes and polling with
   fake timers; `smoke:launcher` checks platform adapters without opening terminals;
-- `smoke:host` is opt-in and touches the real GitHub CLI;
+- `smoke:host` is opt-in and touches the real GitHub CLI; `smoke:host:gitcode`
+  is opt-in and reads the real GitCode API with your token (GET only);
 - UI/menu changes also need a manual screenshot from the panel (launch it from
   the sidebar, exercise the control, compare with the previous behavior).
 

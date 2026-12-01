@@ -41,8 +41,9 @@
  *    comments (issue 84: a push resets an acceptance).
  * No repository is enumerated.
  *
- * Gates and CI are read on every refresh: a pipeline can finish, and a
- * conflict appear, without `updated_at` changing (#70). Comments are not:
+ * Gates and CI are read on every refresh: a conflict can appear without
+ * `updated_at` changing (#70), and whether a finished pipeline changes it
+ * isn't known. Comments are not:
  * a comment, and a reply in a thread, change `updated_at` (issue 84, and
  * for a reply `repo-pulls-reply-updated`, issue 97). The viewer's pull
  * requests checked longest ago go first, so a refresh the budget or the
@@ -360,10 +361,10 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       maxPages,
     })),
     {
-      // `state=open` covers issues "in progress": that is the workflow field
-      // `issue_state`, and `state=progressing` is rejected with a 400 although
-      // documented (#70). That an in-progress issue is listed is to be
-      // confirmed with a real one (#84).
+      // `state=open` is every issue nobody closed, one in a "done" workflow
+      // state included: these rows carry no `issue_state`, and ordinary
+      // repositories have no workflow states (issue 94). `state=progressing`
+      // is rejected with a 400 although documented (#70).
       list: 'assignedIssues',
       path: '/user/issues',
       query: { filter: 'assigned', state: 'open', sort: 'updated_at', direction: 'desc' },

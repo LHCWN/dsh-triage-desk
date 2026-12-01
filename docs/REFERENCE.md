@@ -274,8 +274,9 @@ you or the machine.
    50 a page, at most 3 pages). Comments are
    read again only when the pull request's `updated_at` or comment count
    changed (a reply in a thread changes `updated_at` but not the count);
-   gates and CI are read on every refresh, because a pipeline can
-   finish and a conflict appear without either changing;
+   gates and CI are read on every refresh, because a conflict can
+   appear without either changing, and a finished pipeline may not change
+   them either;
 5. last, for each request you accepted in every role that names you, its log
    (`GET …/pulls/{number}/operate_logs`, newest first, 50 a page, until your
    newest acceptance, at most 3 pages) and its comments with their threads
@@ -325,19 +326,19 @@ request to test is found only while its notification is less than 30 days
 old (notifications older than that are ignored even if GitCode sends them),
 and only if GitCode sent one.
 
+Where the detail read doesn't name you in any role, the row is shown rather
+than dropped.
+
 *To be confirmed from real use* ([#84](https://github.com/LHCWN/dsh-triage-desk/issues/84)):
 whether GitCode notifies a tester added after the pull request was opened.
-Where the detail read doesn't name you in any role, the row is shown rather
-than dropped. For your pull requests: what `ci_state_passed` says for a
-failing pipeline the repository doesn't require, and which events besides a
-push, a comment and a reply change `updated_at` and the comment count. For issues and mentions: that an issue
-"in progress" is listed (it should be: see below), and what a real mention's
-link and text look like. For re-review: whether a
-rejected approval keeps `accept` true,
-whether every repository logs acceptances and resets as the public ones do,
-and whether a push resets an approver's or a tester's acceptance as it does a
-reviewer's. The log and comments of a request you accepted are read on every
-refresh.
+For your pull requests: what `ci_state_passed` says for a failing pipeline
+the repository doesn't require (GitCode started no pull request pipelines
+in the repositories checked), and whether a finished run changes
+`updated_at`. For re-review: whether a push resets an approver's or a
+tester's acceptance as it does a reviewer's, and whether `accept_status`
+survives a reset. For the token: what GitCode answers for an expired token
+(a made-up one gets 401) and in a real 429, and which **Action** access
+pipeline runs need.
 
 **Your pull requests.**
 
@@ -600,8 +601,10 @@ that forge's tooling note.
   check gets that time on top of the agent scan's 15 seconds.
 
 *Checked:* every read command the templates name, run against the live API
-(`npm run smoke:host:gitcode`), and `refs/merge-requests/<N>/head` equal to
-`head.sha` for a public fork pull request. `npm run smoke:gitcode` runs the
+(`npm run smoke:host:gitcode`), and the head of a fork pull request, public
+and in a sandbox repository, fetched through `refs/merge-requests/<N>/head`
+and through the fork's clone URL, both equal to `head.sha`.
+`npm run smoke:gitcode` runs the
 exact read and write commands against a local server on Linux, Windows
 (`curl.exe` from PowerShell 5.1) and macOS in CI, and checks the raw request:
 the header line exact, with no carriage return or byte-order mark, the token
@@ -609,12 +612,8 @@ in no process's arguments, a redirect not followed, and a Chinese body file
 arriving byte for byte.
 
 *To be confirmed from real use* ([#84](https://github.com/LHCWN/dsh-triage-desk/issues/84)):
-the write commands against a sandbox repository with a write-scoped token
-(an inline comment's `position`, a reply in a discussion, a Chinese comment
-posted from Windows), `gc api` / `gitcode api` and the `gc` login file with
-an installed CLI on macOS and Windows, which shell a DSH chat on Windows runs
-commands in, a pull request link under a nested namespace, and fetching a
-second account's fork pull request through `refs/merge-requests/<N>/head`.
+`gc api` / `gitcode api` and the `gc` login file with an installed CLI on
+macOS and Windows, and a pull request link under a nested namespace.
 
 **Request budget and rate limits.** GitCode documents 400 requests a minute
 and 4,000 an hour per user, shared by everything that uses the token. Its
@@ -1409,7 +1408,7 @@ Layout:
 ```
 index.js     host plugin entry: wires host/ modules, routes, the agent tool
 host/        host modules: snapshot cache and store, config, processes and terminals, agents, clones, launch
-forges/      forge adapters: the contract (contract.js), GitHub (github/: GraphQL, gh runner, facts, scan) and GitCode (gitcode/: REST client, credential lookup, scan)
+forges/      forge adapters: the contract (contract.js), the shared bot-name rule (bots.js), GitHub (github/: GraphQL, gh runner, facts, scan, launch and prompt texts) and GitCode (gitcode/: REST client, credential lookup, connection, facts, scan, launch, prompt texts and the agents' credential scripts)
 snapshot.js  shared snapshot layer: runs an adapter, classifies its facts, builds the snapshot
 settings.js  settings normalization: the forge connection's fields and the shared rules
 classify.js  forge-neutral classifier: facts to inbox sections
@@ -1420,7 +1419,7 @@ locale/      Plugin Manager display metadata (en, zh)
 icon.svg     plugin icon
 docs/        this reference, the architecture map and shared contracts, the local dev workflow
 dev/         smoke scripts and fixtures used while developing (not shipped in npm)
-test/        node:test suite, shared fake gh and pinned snapshot output (not shipped in npm)
+test/        node:test suite, the fake gh and fake GitCode API, recorded GitCode answers and pinned output (not shipped in npm)
 ```
 
 Setup and the default gate:

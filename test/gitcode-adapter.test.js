@@ -370,7 +370,7 @@ test('a 429 without Retry-After holds requests back for a minute and says until 
   await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.retryAt === '2026-12-01T00:01:00.000Z')
 })
 
-test('a /user/pulls row without state, or with its number as a string, is still listed (#84: the row shape is unconfirmed)', async () => {
+test('a /user/pulls row without state, or with its number as a string, is still listed', async () => {
   const bare = syntheticRow('cann/ops-nn', 5)
   delete bare.state
   const stringly = syntheticRow('cann/ops-nn', 6)
