@@ -525,12 +525,13 @@ await check('the literal lookup of a name with [ ] picks the file Get-Command pi
     const { located, output } = await runProbe(names.flatMap((name) => [name, wild(name)]), { cwd: root, dirs: [first, second], ...options })
     const plain = Object.fromEntries(names.map((name) => [name, where(located[name] && path.join(path.dirname(located[name]), wild(path.basename(located[name]))))]))
     const literal = Object.fromEntries(names.map((name) => [name, where(located[wild(name)])]))
-    assert.deepEqual(literal, plain, output)
-    return located
+    return { literal, plain, located, output }
   }
-  const located = await compare(['order', 'both', 'case', 'run.py', 'run', 'noext'])
-  assert.ok(located.order && located.case && located['run.py'], 'Get-Command found the plain names')
-  await compare(['bare', 'bare.cmd'], { pathext: null })
+  // Both runs first, so one failure still shows the other's answers.
+  const runs = [await compare(['order', 'both', 'case', 'run.py', 'run', 'noext']), await compare(['bare', 'bare.cmd'], { pathext: null })]
+  for (const { literal, plain, output } of runs) assert.deepEqual(literal, plain, output)
+  const { located } = runs[0]
+  assert.ok(located.order && located.case && located['run.py'] && located.noext, 'Get-Command found the plain names')
 })
 
 // Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is

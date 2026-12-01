@@ -177,7 +177,8 @@ export function createProcesses({ ctx, settings, platform }) {
    * the same files under a plain name (dev/smoke-windows.mjs): each PATH
    * folder in turn, or the current folder for a relative path, trying the
    * name itself when it has any extension (`run.py` counts), then the name
-   * plus .ps1, then plus each PATHEXT extension. The answer is the file name
+   * plus .ps1, then plus each PATHEXT extension, then a name without an
+   * extension as it is (Get-Command finds such a file). The answer is the file name
    * as it is on disk, as Get-Command reports it. `*` and `?` cannot be in a
    * Windows file name, so such a name is never found.
    * `found` maps a name to `{ path }` or `{ path: null, reason }`
@@ -202,7 +203,7 @@ export function createProcesses({ ctx, settings, platform }) {
         + " foreach($name in $literal){if($name.IndexOfAny([char[]]'\\/') -ge 0){$dirs=@($PWD.ProviderPath)}"
         + " else{$dirs=@($env:Path -split ';' | Where-Object {$_})};"
         + ' $hit=@(foreach($dir in $dirs){try{$base=[IO.Path]::Combine($dir.Trim([char]34),$name);'
-        + ' if([IO.Path]::GetExtension($name)){$base}; foreach($ext in $exts){$base+$ext}}catch{}})'
+        + ' $ext=[IO.Path]::GetExtension($name); if($ext){$base}; foreach($e in $exts){$base+$e}; if(-not $ext){$base}}catch{}})'
         + " | Where-Object {[IO.File]::Exists($_)} | Select-Object -First 1; $p='';"
         + ' if($hit){try{$full=[IO.Path]::GetFullPath($hit);'
         + ' $p=@([IO.Directory]::GetFiles([IO.Path]::GetDirectoryName($full),[IO.Path]::GetFileName($full)))[0]}catch{}};'

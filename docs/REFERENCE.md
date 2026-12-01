@@ -1115,7 +1115,8 @@ configured commands, because the DSH app often starts with a minimal `PATH`:
 - **Windows**: PowerShell `Get-Command`, limited to applications and scripts.
   A command name with `[`, `]`, `*` or `?` is looked up literally in the same
   order instead (each `PATH` folder, the name as written when it has an
-  extension, then with `.ps1` and each `PATHEXT` extension),
+  extension, then with `.ps1` and each `PATHEXT` extension, then a name
+  without an extension as written),
   because `Get-Command` reads those characters as wildcards. Windows file names
   can't hold `*` or `?`, so a name with them is *not installed*.
 
