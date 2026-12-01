@@ -1614,6 +1614,19 @@ for (const machine of ['', 'staging']) {
   const githubBadge = statusOf(authSummary())
   assert.equal(githubBadge.props['data-tone'], 'ok')
   assert.ok(flattenTree(githubBadge.props.children).includes('settings.githubConnected:tester'))
+  {
+    // gh signed in but its output named no account: plain "Connected", never a stray "@".
+    const saved = state.auth
+    state.auth = { ...saved, login: null }
+    await harness.store.loadAuth(true)
+    await harness.flush()
+    const badge = statusOf(authSummary())
+    assert.ok(flattenTree(badge.props.children).includes('settings.githubConnectedNoLogin'))
+    assert.equal(badge.props['data-tone'], 'ok')
+    state.auth = saved
+    await harness.store.loadAuth(true)
+    await harness.flush()
+  }
   const pick = () => labeledControl(harness, 'launch.machine')
   harness.change(labeledControl(harness, 'settings.foldersOn'), 'staging')
   harness.change(labeledControl(harness, 'settings.ssh.folders', 'textarea'), '~/projects')

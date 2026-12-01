@@ -364,6 +364,7 @@ window.__ModuleLoader__.load({
       'settings.githubTitle': 'GitHub',
       'settings.connectionChecking': 'Checking the connection…',
       'settings.githubConnected': 'Connected as @{login}',
+      'settings.githubConnectedNoLogin': 'Connected',
       'settings.githubNotLoggedIn': 'Not signed in to GitHub',
       'settings.githubGhMissing': 'GitHub CLI (gh) is not installed',
       'settings.githubInstall': 'Install: {command} — or download from {url}',
@@ -878,6 +879,7 @@ window.__ModuleLoader__.load({
       'settings.githubTitle': 'GitHub',
       'settings.connectionChecking': '正在检查连接…',
       'settings.githubConnected': '已连接为 @{login}',
+      'settings.githubConnectedNoLogin': '已连接',
       'settings.githubNotLoggedIn': '尚未登录 GitHub',
       'settings.githubGhMissing': '未安装 GitHub CLI（gh）',
       'settings.githubInstall': '安装：{command} — 或从 {url} 下载',
@@ -5766,7 +5768,7 @@ window.__ModuleLoader__.load({
         if (githubError) return [githubError, 'error']
         if (auth === null) return state.authStatus === 'loading' ? [t('settings.connectionChecking'), 'neutral'] : null
         if (auth.available === false) return [t('settings.githubGhMissing'), 'error']
-        if (auth.authenticated === true) return [t('settings.githubConnected', { login: auth.login || '' }), 'ok']
+        if (auth.authenticated === true) return [auth.login ? t('settings.githubConnected', { login: auth.login }) : t('settings.githubConnectedNoLogin'), 'ok']
         return [t('settings.githubNotLoggedIn'), 'neutral']
       }
       const renderAuth = () => {
