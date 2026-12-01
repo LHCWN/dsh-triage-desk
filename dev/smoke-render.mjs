@@ -3138,7 +3138,7 @@ const openSettings = async (harness, t = (key) => key) => {
     [gitcodeState('no-token', { host: 'git.example.com', selfHosted: true }), 'settings.gitcodeStatusHost:settings.gitcodeStatus.no-token,git.example.com', 'neutral', 'settings.gitcodeIntro'],
     // A self-hosted GitCode names its host in the status.
     [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'git.example.com', selfHosted: true }),
-      'settings.gitcodeStatusHost:settings.gitcodeConnected:gc-user,git.example.com', 'ok', 'settings.gitcodeHost:git.example.com'],
+      'settings.gitcodeStatusHost:settings.gitcodeConnected:gc-user,git.example.com', 'ok', 'settings.gitcodeOrgsNone'],
     [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_groups' }), missing('Organizations'), 'error', 'settings.gitcodeForbidden:' + readOnly('Organizations', 'read_groups')],
     [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_note' }), missing('Repositories → Notes'), 'error', 'settings.gitcodeForbidden:' + readOnly('Repositories → Notes', 'read_note')],
     [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_user' }), missing('Users'), 'error', 'settings.gitcodeForbidden:' + readOnly('Users', 'read_user')],
@@ -3842,23 +3842,103 @@ const openSettings = async (harness, t = (key) => key) => {
 }
 
 {
-  // A self-hosted GitCode (GC_HOST, the host's `selfHosted`) names its host on
-  // the card, in every state with a token; the public hosts add no line.
+  // A self-hosted GitCode (GC_HOST, the host's `selfHosted`) names its host
+  // once, in the header, in every state; the public hosts name none. A token
+  // to replace on a self-hosted host gets the not-supported line, not a token
+  // step that can't work there.
   for (const lang of ['en', 'zh']) {
     const tr = dictionaryT(lang)
-    for (const [connection, shown] of [
-      [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'git.example.com', selfHosted: true, source: { file: 'gc' } }), true],
-      [gitcodeState('unreachable', { host: 'git.example.com', selfHosted: true, source: { file: 'gc' }, message: 'GitCode could not be reached (ENOTFOUND)' }), true],
-      [gitcodeState('connected', { login: 'gc-user', orgs: [] }), false],
-      [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'atomgit.com' }), false],
+    for (const [connection, times, notSupported] of [
+      [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'git.example.com', selfHosted: true, source: { file: 'gc' } }), 1, false],
+      [gitcodeState('unreachable', { host: 'git.example.com', selfHosted: true, source: { file: 'gc' }, message: 'GitCode could not be reached (ENOTFOUND)' }), 1, false],
+      [gitcodeState('rejected', { host: 'git.example.com', selfHosted: true, source: { file: 'gc' } }), 1, true],
+      [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_pr', host: 'git.example.com', selfHosted: true, source: { file: 'gc' } }), 1, true],
+      [gitcodeState('no-token', { host: 'git.example.com', selfHosted: true }), 1, true],
+      [gitcodeState('connected', { login: 'gc-user', orgs: [] }), 0, false],
+      [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'atomgit.com' }), 0, false],
+      [gitcodeState('rejected'), 0, false],
     ]) {
       const harness = settingsHarness({ snapshotPayload: inbox(), t: tr, configExtra: gitcodeConfig })
       harness.host.gitcode = connection
       await openSettings(harness, tr)
       if (!detailsOf(harness, tr('settings.gitcodeTitle')).props.open) harness.click(summaryOf(harness, tr('settings.gitcodeTitle')))
-      assert.equal(harness.text().includes(tr('settings.gitcodeHost', { host: 'git.example.com' })), shown, lang + ': ' + connection.state + ' on ' + connection.host)
+      const label = lang + ': ' + connection.state + ' on ' + connection.host
+      assert.equal(harness.text().split('git.example.com').length - 1, times, label + ': the host is named ' + times + ' time(s)')
+      if (times === 1) assert.ok(flattenTree(statusOf(summaryOf(harness, tr('settings.gitcodeTitle'))).props.children).join('').includes('git.example.com'), label + ': in the header')
+      assert.equal(harness.text().includes(tr('settings.gitcodeSelfHosted')), notSupported, label + ': not supported')
+      assert.equal(harness.text().includes(tr('settings.gitcodeStepToken')), !notSupported && ['no-token', 'rejected', 'forbidden'].includes(connection.state), label + ': the token step')
       harness.dispose()
     }
+  }
+}
+
+{
+  // A self-hosted GC_HOST with no token found: the card names the host, says
+  // self-hosted GitCode isn't fully supported, and suggests no token variable
+  // (they don't count for that host) and no launch, in its steps or its
+  // details. A GC_HOST that is no host name says so instead. A public host
+  // with no token still gets the export step.
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    for (const platform of ['linux', 'win32']) {
+      for (const [host, line, other] of [
+        ['git.example.com', tr('settings.gitcodeSelfHosted'), tr('settings.gitcodeInvalidHost')],
+        ['localhost:8080', tr('settings.gitcodeInvalidHost'), tr('settings.gitcodeSelfHosted')],
+      ]) {
+        const harness = settingsHarness({ snapshotPayload: inbox(), t: tr, configExtra: { ...gitcodeConfig, platform } })
+        harness.host.gitcode = gitcodeState('no-token', { host, selfHosted: true, invalidHost: host === 'localhost:8080' })
+        await openSettings(harness, tr)
+        harness.click(summaryOf(harness, tr('settings.gitcodeTitle')))
+        const text = harness.text()
+        const label = lang + ' ' + platform + ' ' + host
+        assert.ok(text.includes(line) && !text.includes(other), label + ': the host is named: ' + text)
+        for (const unwanted of ['GITCODE_TOKEN', 'GC_TOKEN', 'ATOMGIT_TOKEN', 'setx', 'export ', 'auth login', tr('settings.gitcodeAgents')]) assert.ok(!text.includes(unwanted), label + ': no ' + unwanted)
+        assert.ok(!harness.nodes().some((node) => node.props?.className === 'adx-gitcode-command'), label + ': no command to copy')
+        assert.ok(!harness.nodes().some((node) => node.props?.href === GITCODE_TOKEN_PAGE), label + ': no public token page')
+        assert.ok(harness.nodes().some((node) => node.type === 'button' && flattenTree(node.props.children).includes(tr('settings.gitcodeCheck'))), label + ': Check again')
+        assert.ok(detailsOf(harness, tr('settings.gitcodeDetails')), label + ': the details stay reachable')
+        harness.dispose()
+      }
+    }
+    const harness = settingsHarness({ snapshotPayload: inbox(), t: tr, configExtra: gitcodeConfig })
+    harness.host.gitcode = gitcodeState('no-token')
+    await openSettings(harness, tr)
+    harness.click(summaryOf(harness, tr('settings.gitcodeTitle')))
+    assert.ok(harness.text().includes('export GITCODE_TOKEN=<token>') && harness.text().includes(tr('settings.gitcodeAgents')) && !harness.text().includes(tr('settings.gitcodeSelfHosted')), lang + ': the public host keeps its steps')
+    harness.dispose()
+  }
+}
+
+{
+  // A row of a self-hosted GitCode, which the host marks with the link's host
+  // (`unsupportedHost`), can't launch: its button is disabled up front with
+  // the reason, and the group leaves it out. Public GitCode and GitHub rows
+  // launch as before.
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeRow = (number, title, extra = {}) => ({
+    ...pull('review', number), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#' + number,
+    title, url: 'https://gitcode.com/cann/ops-nn/merge_requests/' + number, reasonDetail: 'direct approval request', ...extra,
+  })
+  const selfHosted = gitcodeRow(6, 'Self-hosted GitCode PR', { url: 'https://git.example.com/cann/ops-nn/merge_requests/6', unsupportedHost: 'git.example.com' })
+  const mixed = {
+    ...inbox({ review: [pull('review', 1), gitcodeRow(5, 'Public GitCode PR'), selfHosted] }),
+    sources: [tester, acme, cann],
+    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
+  }
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    const harness = settingsHarness({ snapshotPayload: mixed, t: tr, configExtra: { supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'] } })
+    await harness.flush()
+    const button = (title) => flattenTree(rowNodes(harness, title)[0].props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn')
+    const why = tr('launch.hostUnavailable', { forge: 'GitCode', host: 'git.example.com' })
+    assert.ok(!why.includes('launch.'), lang + ': a real string')
+    assert.deepEqual([button('Self-hosted GitCode PR').props.disabled, button('Self-hosted GitCode PR').props.title], [true, why], lang + ': the self-hosted row says why')
+    for (const title of ['Public GitCode PR', 'PR 1']) assert.deepEqual([button(title).props.disabled, button(title).props.title], [false, tr('launch.title')], lang + ': ' + title + ' launches')
+    harness.click(harness.nodes().find((node) => node.type === 'button' && node.props['aria-label'] === tr('launch.sectionTitle')))
+    harness.click(menuAction(harness, tr('launch.prepare')))
+    await harness.flush()
+    assert.deepEqual(harness.launches.at(-1).body.urls, ['https://github.com/acme/app/pull/1', 'https://gitcode.com/cann/ops-nn/merge_requests/5'], lang + ': the group leaves the self-hosted row out')
+    harness.dispose()
   }
 }
 

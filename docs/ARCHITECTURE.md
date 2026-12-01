@@ -180,8 +180,9 @@ files `npm pack` ships and fails on a missing one.
   `createGitcodeAccount`, `gitcodeForge`), `credential.js` (`lookupGitcodeCredential`: `GC_TOKEN`,
   `GITCODE_TOKEN`, `ATOMGIT_TOKEN` in the plugin's environment, then the
   login shell (`shellProbe`) or the Windows user and machine environment
-  (`windowsProbe`), then the `gc` login file; `GC_HOST`; a `fingerprint`,
-  never the token), `http.js` (`createFetchTransport`: Bearer header,
+  (`windowsProbe`), then the `gc` login file; `GC_HOST`, whose host the
+  lookup resolves with the credential, also when none is found; a
+  `fingerprint`, never the token), `http.js` (`createFetchTransport`: Bearer header,
   `User-Agent`, `redirect: 'error'`, request timeout), `api.js`
   (`createGitcodeClient`, whose `get(path, query, { api })` reads `v5` or
   GitCode Actions' `v8`; `createRequestLimiter` under half of the documented
@@ -259,12 +260,15 @@ files `npm pack` ships and fails on a missing one.
   reads an ISO time without a zone in GitCode's `+08:00`, and `gitcodeTime`,
   which writes one there; identity fields
   only, never an email), `connection.js` (the Settings
-  card's state: `checkGitcodeConnection`, `noteGitcodeRead`; `selfHosted`
-  from `credential.js`'s `PUBLIC_HOSTS`), `settings.js`
+  card's state: `checkGitcodeConnection`, `noteGitcodeRead`; `host` from
+  the account's last lookup, token or not, `selfHosted` from
+  `credential.js`'s `PUBLIC_HOSTS` and `invalidHost` from its
+  `normalizeHost`), `settings.js`
   (`gitcodeSettings`), `links.js` (`parseGitcodeUrl`, both web hosts),
   `slug.js` (nested owners), and its launch module ([Launching](#launching)):
   `launch.js` (`gitcodeLaunch`: the public web hosts as links and remote
-  hosts; a self-hosted `GC_HOST`'s rows are refused), `prompts.js`
+  hosts, also the adapter's `parseUrl`; a self-hosted `GC_HOST`'s rows are
+  read but refused, and marked `unsupportedHost` in the snapshot), `prompts.js`
   (`gitcodePrompt` per built-in scenario and shell, `gitcodeToolingNote`,
   and `gitcodeReadCommand` / `gitcodeWriteCommand`, the commands the texts
   embed and `dev/smoke-gitcode-launch.mjs` runs) and `launch-credential.js`
@@ -331,7 +335,10 @@ files `npm pack` ships and fails on a missing one.
     conflict and review pills (a `draft` row shows the draft pill instead). A fact's `display` holds forge-specific row fields the rules and
     the pills don't read (GitHub: `reviewDecision`, `mergeable`,
     `mergeStateStatus`) and is copied onto the row unchanged; it cannot
-    replace a field the classifier sets. GitCode's is empty.
+    replace a field the classifier sets. GitCode's is empty. A row whose
+    web link is on a host its forge's `parseUrl` parses no link of (a
+    self-hosted GitCode's) also carries `unsupportedHost`, that host
+    (`snapshot.js`).
 - `launcher.js` — the launcher layer's public entry: named re-exports only.
   Names it does not re-export are internal to `launcher/`. Modules:
   - `agent-command.js` — `commandWords` (static word decoding with raw spans),
@@ -699,7 +706,8 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   - **URL parsing**: `parseUrl` for row URLs of the forge's web hosts (pull
     or merge request, issue, branch and repository, nested owners, paths
     after the number), also returned by the adapter as `parseUrl`, with
-    `urls` cases in its contract run;
+    `urls` cases in its contract run; a row whose link it refuses is marked
+    `unsupportedHost` in the snapshot, so its launch button is disabled;
   - **Remote host patterns**: `remoteHosts.any` and `remoteHosts.ssh`, the
     hosts clone remotes and SSH aliases name, locally and over SSH
     (self-hosted deployments add theirs);
@@ -877,6 +885,12 @@ its route and the `forges.gitcode` block of a save. `launchForges` lists the
 forges whose rows can launch an agent (`FORGE_LAUNCH`); a row of another
 forge gets a disabled launch button and stays out of section groups, and
 without the list the client keeps its older rule (rows with GitHub URLs).
+A snapshot row whose web link is on a host its forge's launch module parses
+no link of (a self-hosted GitCode's) carries `unsupportedHost`, that host
+(`withLaunchHost` in `snapshot.js`, by the adapter's `parseUrl`): it gets a
+disabled launch button that names the host and stays out of section groups
+too. An older host sends no such field; the client enables the row and the
+host refuses its launch.
 `supportsForgeRepoKeys` gates `repoPaths` keys with a forge prefix: an older
 host's key check rejects `:`. The SSH host check's `credentials` is additive:
 an older host sends none, and the client then shows no credential line; the

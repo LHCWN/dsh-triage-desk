@@ -180,7 +180,10 @@ token variables then don't count and the token comes from the `gc` login for
 that host. A `GC_HOST` that is not a host name (such as `localhost:8080`)
 finds no token at all, so a self-hosted token never reaches the public API.
 The Settings card shows which variable was used (or "the gc
-login"), never the token.
+login"), never the token, and names the host `GC_HOST` sets whether or not
+a token is found (the connection's `host`: `GC_HOST` as a host name, as set
+when it is not one, else `gitcode.com`; `selfHosted` when it is neither
+public host, `invalidHost` when it is not a host name).
 
 **Token permissions.** The inbox only reads. Under **Select scopes** on
 GitCode's token page, each section and item is Read-write, Read-only or
@@ -551,8 +554,12 @@ links under its own heading, with GitCode's tooling note under GitCode's.
   endpoints. An edited template gets GitCode's tooling note, which allows
   them only when the template asks for them.
 - *Self-hosted.* Rows of a self-hosted GitCode (`GC_HOST`) can't launch
-  agents yet: the launch, or a group that includes such a row, is refused
-  with the reason.
+  agents yet. The snapshot marks such a row with its link's host
+  (`unsupportedHost`, set when the forge's launch `parseUrl` parses no link
+  on that host); its launch button is disabled with a title that says
+  why, and a group launch from the panel leaves it out. A launch or group
+  that includes such a row anyway (an older panel, a direct request) is
+  refused with the reason.
 - *Time limit.* The launch script's login-shell probe gets 8 seconds, as the
   host's does, so a login shell stuck in its rc files can't hold the agent
   up. GNU and busybox `timeout` stop everything the rc files started; on
@@ -609,9 +616,7 @@ says in one line what GitCode adds and numbers the setup: 1. create a token on
 GitCode's [token page](https://atomgit.com/setting/token-classic) with the
 permissions it lists ("Permissions (Read-only): Users; Organizations;
 Repositories → PR, Issue, Notes, Action", in the token page's English labels
-in both languages, the same names a missing permission is given; a
-self-hosted GitCode's token is made on that host, so no link is offered
-there), 2. add `export GITCODE_TOKEN=<token>` to the shell profile (on
+in both languages, the same names a missing permission is given), 2. add `export GITCODE_TOKEN=<token>` to the shell profile (on
 Windows `setx`), with a copy action, 3. **Check again**. A folded *Other ways
 to connect and details* holds the `gc` CLI sign-in, the lookup order, where
 the token goes, and what GitCode adds to each section, listed from the
@@ -621,9 +626,18 @@ host sends none and the list is left out). Once connected the steps are gone:
 the card shows where the token came from with **Check again**, a warning two
 weeks before the token expires (the header's dot turns to a warning then too), the organizations GitCode lists for you
 (`/users/orgs`; none checked means every organization), the personal
-repositories toggle and the folded details. With a self-hosted `GC_HOST`, it
-also names that host. A rejected token or a missing permission shows the
-token step again, unnumbered, under what went wrong. A
+repositories toggle and the folded details. A rejected token or a missing
+permission shows the token step again, unnumbered, under what went wrong.
+
+A self-hosted `GC_HOST` is named once, in the header. Self-hosted GitCode
+isn't fully supported yet, so where the token step would be (in place of the
+numbered steps with no token, and under a rejected token or a missing
+permission) the card says so instead: its token is read only from a `gc`
+login to that host, and its rows can't launch agents. No token page link and
+no token variable is offered there or in the folded details, which drop the
+variable order, the `gc` sign-in line and the agents line for a self-hosted
+host. A `GC_HOST` that is not a host name gets a line saying so instead: no
+token is looked up for it, so it has to become a host name or go. A
 check makes three requests: `/user`, `/users/orgs` and one `/user/pulls` row.
 It tells these states apart, and opens itself for all but the first:
 

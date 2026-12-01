@@ -107,6 +107,27 @@ function forgesMeta(reads) {
 }
 
 /**
+ * `item`, with `unsupportedHost` when its link is on a web host its forge's
+ * launch module parses no link of (a self-hosted GitCode's, `GC_HOST`): that
+ * host, so the panel disables the row's launch and says why. The launch
+ * route refuses such a row by the same `parseUrl`. A link the forge refuses
+ * on one of its own hosts is not marked: its host is not the reason.
+ */
+function withLaunchHost(item, adapter) {
+  if (typeof item.url !== 'string' || adapter.parseUrl(item.url) !== null) return item
+  let url
+  try {
+    url = new URL(item.url)
+  } catch {
+    return item
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return item
+  // Whether the forge parses a plain repository link on that host.
+  const ownHost = adapter.parseUrl(`${url.protocol}//${url.host}/owner/repo`) !== null
+  return ownHost ? item : { ...item, unsupportedHost: url.hostname }
+}
+
+/**
  * The snapshot fields of the reads that have rows. `generatedAt` is the oldest
  * read among the forges shown live (every shown forge when `live` is false).
  */
@@ -119,8 +140,9 @@ function assemble(reads, settings, { now, startedAt, live }) {
   )
   // A section a forge's adapter cannot fill stays empty of that forge's rows.
   const capable = new Map(shown.map((read) => [read.adapter.id, new Set(read.adapter.capabilities.sections)]))
+  const adapters = new Map(shown.map((read) => [read.adapter.id, read.adapter]))
   const sections = Object.fromEntries(Object.entries(classified).map(([id, items]) =>
-    [id, items.filter((item) => capable.get(item.forge).has(id))]))
+    [id, items.filter((item) => capable.get(item.forge).has(id)).map((item) => withLaunchHost(item, adapters.get(item.forge)))]))
   const counts = {}
   let total = 0
   for (const id of Object.keys(sections)) {

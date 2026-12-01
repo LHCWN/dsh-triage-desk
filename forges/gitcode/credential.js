@@ -132,8 +132,10 @@ function loginFileToken(auth, host) {
  * `process.platform`, `runProcess(argv, { timeoutMs })` the host's process
  * runner (`{ code, stdout }`), `readFile(path)` reads a file as text,
  * `homedir` the user's home and `shell` the login shell (macOS: zsh).
- * Resolves a `GitcodeCredential`, or null when no token is found.
- * @returns {Promise<GitcodeCredential | null>}
+ * Resolves the credential (null when no token is found) and the host it is
+ * for, found or not: `GC_HOST` as a host name, as set when it is not one,
+ * else `gitcode.com`.
+ * @returns {Promise<{ credential: GitcodeCredential | null, host: string }>}
  */
 export async function lookupGitcodeCredential({ env, platform, runProcess, readFile, homedir, shell }) {
   const layers = [{ where: 'process', values: Object.fromEntries(VARIABLES.map((name) => [name, typeof env[name] === 'string' ? env[name].trim() : ''])) }]
@@ -145,10 +147,16 @@ export async function lookupGitcodeCredential({ env, platform, runProcess, readF
     // The probe could not run: the plugin's environment and the login file still count.
   }
   const first = (name) => layers.map((layer) => layer.values[name]).find((value) => typeof value === 'string' && value !== '') || ''
-  const found = (token, source) => ({ token, host, source, fingerprint: fingerprint(host, source, token) })
+  const setHost = first('GC_HOST')
+  const host = setHost === '' ? DEFAULT_HOST : normalizeHost(setHost)
   // A GC_HOST that is not a host name finds no credential: its token must never go to the public API.
-  const host = first('GC_HOST') === '' ? DEFAULT_HOST : normalizeHost(first('GC_HOST'))
-  if (host === null) return null
+  if (host === null) return { credential: null, host: setHost }
+  return { credential: await findCredential(layers, host, first('GC_CONFIG_DIR') || path.join(homedir, '.config', 'gc'), readFile), host }
+}
+
+/** The credential for `host` in the probe's `layers` or the gc login file in `dir`, or null. */
+async function findCredential(layers, host, dir, readFile) {
+  const found = (token, source) => ({ token, host, source, fingerprint: fingerprint(host, source, token) })
   if (PUBLIC_HOSTS.includes(host)) {
     for (const layer of layers) {
       for (const variable of TOKEN_VARIABLES) {
@@ -157,7 +165,6 @@ export async function lookupGitcodeCredential({ env, platform, runProcess, readF
       }
     }
   }
-  const dir = first('GC_CONFIG_DIR') || path.join(homedir, '.config', 'gc')
   let auth = null
   try {
     auth = JSON.parse(await readFile(path.join(dir, 'auth.json')))

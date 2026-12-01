@@ -65,6 +65,21 @@ test('a second forge contributes rows to the same sections as GitHub, each row n
   assert.equal(snapshot.user.login, 'me', 'the top-level user is GitHub\'s')
 })
 
+test('a row whose link its forge launches from no host of (a self-hosted GitCode\'s) names that host, so the panel disables its launch; other rows carry nothing', async () => {
+  const { store } = harness({
+    fake: { sources: [fakeSource('org', 'team', { pulls: [fakePull('fake', 'team/app', 1), fakePull('fake', 'team/app', 2, { url: 'https://Code.Example.com/team/app/pulls/2' }),
+      // A link on the forge's own host that its parser refuses blames no host: the launch says why.
+      fakePull('fake', 'team/app', 3, { url: 'https://forge.example/team' })] })] },
+  })
+  const snapshot = await store().cache.read(false)
+  assert.deepEqual(items(snapshot).map((item) => [item.id, item.unsupportedHost]), [
+    ['acme/app#7', undefined],
+    ['fake:pr:team/app#1', undefined],
+    ['fake:pr:team/app#2', 'code.example.com'],
+    ['fake:pr:team/app#3', undefined],
+  ])
+})
+
 test('a pull request and an issue with the same number in one fake-forge repository stay two rows', async () => {
   const { store } = harness({
     fake: { sources: [fakeSource('org', 'team', { pulls: [fakePull('fake', 'team/app', 3)], assignedIssues: [fakeIssue('fake', 'team/app', 3)] })] },

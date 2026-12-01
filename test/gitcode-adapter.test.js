@@ -11,7 +11,7 @@ import { ForgeError } from '../forges/contract.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { CONCURRENCY, MAX_PENDING_LOGS, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_CREDENTIAL, FAKE_TOKEN, fakeGitcode, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, fakeGitcode, lookedUp, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
 import { tick, ticks } from './helpers/ticks.js'
 
@@ -20,7 +20,7 @@ const credential = FAKE_CREDENTIAL
 
 async function setup({ fake = {}, config = {}, clock = fixedClock(NOW) } = {}) {
   const api = fakeGitcode(fake)
-  const account = createGitcodeAccount({ lookup: async () => credential, clock })
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(credential), clock })
   await account.refresh()
   const settings = normalizeSettings({ forges: { gitcode: config } })
   const adapter = createGitcodeAdapter({ settings, transport: api.transport, clock, account })
@@ -404,4 +404,13 @@ test('without a total_page header, a full last page still reports that later req
   ])
   const short = await (await setup({ fake: { requests: requestsOf(rows.slice(0, 120)), pagingHeaders: false } })).adapter.fetch()
   assert.deepEqual(short.warnings.map((warning) => warning.params.read), [MAX_PULLS], 'a last page that is not full means the list ended')
+})
+
+test('with a self-hosted GC_HOST the adapter parses links as its launch module does, so the snapshot marks that host\'s rows as not launchable', async () => {
+  const selfHosted = { ...FAKE_CREDENTIAL, host: 'git.example.com', source: { file: 'gc' } }
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(selfHosted), clock: fixedClock(NOW) })
+  await account.refresh()
+  const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport: fakeGitcode().transport, clock: fixedClock(NOW), account })
+  assert.equal(adapter.parseUrl('https://git.example.com/team/app/merge_requests/4'), null)
+  assert.equal(adapter.parseUrl('https://gitcode.com/team/app/merge_requests/4').number, '4')
 })

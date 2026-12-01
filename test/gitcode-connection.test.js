@@ -10,7 +10,7 @@ import { ForgeError } from '../forges/contract.js'
 import { checkGitcodeConnection } from '../forges/gitcode/connection.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_TOKEN, fakeGitcode, recorded } from './fixtures/fake-gitcode.js'
+import { FAKE_TOKEN, fakeGitcode, lookedUp, recorded } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
 import { tick } from './helpers/ticks.js'
 
@@ -20,7 +20,7 @@ const credentialOf = (token, fingerprint) => ({ token, host: 'gitcode.com', sour
 async function setup({ override } = {}) {
   const clock = fixedClock(NOW)
   let found = credentialOf(FAKE_TOKEN, 'fp-a')
-  const account = createGitcodeAccount({ lookup: async () => found, clock })
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(found), clock })
   await account.refresh()
   const api = fakeGitcode({ override: (path, query) => (override ? override.current?.(path, query) : undefined) })
   const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport: api.transport, clock, account })
@@ -98,13 +98,30 @@ test('a read that started with the previous token never writes onto the new toke
 test('the state says whether the token is for a self-hosted GitCode (GC_HOST), so the card can name its host', async () => {
   const clock = fixedClock(NOW)
   const unreachable = { get: async () => { throw new ForgeError('network', 'GitCode could not be reached (ENOTFOUND)', { reason: 'network' }) } }
-  const stateFor = async (credential) => {
-    const account = createGitcodeAccount({ lookup: async () => credential, clock })
-    const { host, selfHosted } = await checkGitcodeConnection({ account, transport: unreachable, clock })
-    return { host, selfHosted }
+  const stateFor = async (credential, host = credential.host) => {
+    const account = createGitcodeAccount({ lookup: async () => lookedUp(credential, host), clock })
+    const { state, host: shown, selfHosted } = await checkGitcodeConnection({ account, transport: unreachable, clock })
+    return { state, host: shown, selfHosted }
   }
-  assert.deepEqual(await stateFor({ ...credentialOf(FAKE_TOKEN, 'fp-a'), host: 'git.example.com', source: { file: 'gc' } }), { host: 'git.example.com', selfHosted: true })
-  assert.deepEqual(await stateFor(credentialOf(FAKE_TOKEN, 'fp-a')), { host: 'gitcode.com', selfHosted: false })
-  assert.deepEqual(await stateFor({ ...credentialOf(FAKE_TOKEN, 'fp-a'), host: 'atomgit.com' }), { host: 'atomgit.com', selfHosted: false })
-  assert.deepEqual(await stateFor(null), { host: null, selfHosted: false })
+  assert.deepEqual(await stateFor({ ...credentialOf(FAKE_TOKEN, 'fp-a'), host: 'git.example.com', source: { file: 'gc' } }), { state: 'unreachable', host: 'git.example.com', selfHosted: true })
+  assert.deepEqual(await stateFor(credentialOf(FAKE_TOKEN, 'fp-a')), { state: 'unreachable', host: 'gitcode.com', selfHosted: false })
+  assert.deepEqual(await stateFor({ ...credentialOf(FAKE_TOKEN, 'fp-a'), host: 'atomgit.com' }), { state: 'unreachable', host: 'atomgit.com', selfHosted: false })
+  assert.deepEqual(await stateFor(null, 'gitcode.com'), { state: 'no-token', host: 'gitcode.com', selfHosted: false })
+})
+
+test('with no token found, the state still names a self-hosted GC_HOST, so the card does not suggest the ignored token variables', async () => {
+  const clock = fixedClock(NOW)
+  const unused = { get: async () => { throw new Error('no request without a token') } }
+  let host = 'git.example.com'
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(null, host), clock })
+  const { state, source, host: shown, selfHosted } = await checkGitcodeConnection({ account, transport: unused, clock })
+  assert.deepEqual({ state, source, host: shown, selfHosted }, { state: 'no-token', source: null, host: 'git.example.com', selfHosted: true })
+  assert.equal((await checkGitcodeConnection({ account, transport: unused, clock })).invalidHost, false)
+  host = 'localhost:8080'
+  const invalid = await checkGitcodeConnection({ account, transport: unused, clock })
+  assert.deepEqual([invalid.host, invalid.selfHosted, invalid.invalidHost], ['localhost:8080', true, true], 'a GC_HOST that is no host name says so: no gc login can help')
+  host = 'gitcode.com'
+  assert.equal(await account.refresh(), true, 'a changed GC_HOST is a change, so the kept status is dropped')
+  assert.equal(account.status(), null)
+  assert.equal(account.host(), 'gitcode.com')
 })

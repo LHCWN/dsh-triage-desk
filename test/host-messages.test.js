@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { normalizeSettings } from '../settings.js'
-import { ACCEPTED, FAKE_CREDENTIAL, acceptedRequest, fakeGitcode, myPulls, recorded } from './fixtures/fake-gitcode.js'
+import { ACCEPTED, FAKE_CREDENTIAL, acceptedRequest, fakeGitcode, lookedUp, myPulls, recorded } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
 import { launchFor } from './helpers/launch.js'
 
@@ -16,7 +16,7 @@ const NOW = Date.parse('2026-12-01T00:00:00.000Z')
 
 async function gitcodeRead({ requests, override } = {}) {
   const api = fakeGitcode({ ...(requests ? { requests } : {}), override })
-  const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock: fixedClock(NOW) })
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(FAKE_CREDENTIAL), clock: fixedClock(NOW) })
   await account.refresh()
   const settings = normalizeSettings({ forges: { gitcode: {} } })
   return createGitcodeAdapter({ settings, transport: api.transport, clock: fixedClock(NOW), account }).fetch()

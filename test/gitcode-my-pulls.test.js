@@ -12,7 +12,7 @@ import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/in
 import { normalizeSettings } from '../settings.js'
 import { READ_DEADLINE } from '../host/snapshot.js'
 import { CONCURRENCY, MAX_PULLS } from '../forges/gitcode/scan.js'
-import { FAKE_CREDENTIAL, FAKE_TOKEN, asViewer, commentOf as comment, commenter, fakeGitcode, minePulls, myPulls, recorded, replyOf, requestsOf, syntheticRow, threadOf } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, asViewer, commentOf as comment, commenter, fakeGitcode, lookedUp, minePulls, myPulls, recorded, replyOf, requestsOf, syntheticRow, threadOf } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
 import { mixedSnapshot } from './helpers/mixed-snapshot.js'
 import { tick } from './helpers/ticks.js'
@@ -27,7 +27,7 @@ const RULES = { includeBotReviews: false, requireGreenChecks: true }
 
 async function setup({ fake = {}, config = {}, clock = fixedClock(NOW), shared = {} } = {}) {
   const api = fakeGitcode({ requests: myPulls(), ...fake })
-  const account = createGitcodeAccount({ lookup: async () => credential, clock })
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(credential), clock })
   await account.refresh()
   const settings = normalizeSettings({ ...shared, forges: { gitcode: config } })
   const adapter = createGitcodeAdapter({ settings, transport: api.transport, clock, account })

@@ -8,8 +8,9 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { HOUR, createGitcodeClient, createRequestLimiter } from './api.js'
+import { DEFAULT_HOST, HOUR, createGitcodeClient, createRequestLimiter } from './api.js'
 import { noteGitcodeRead } from './connection.js'
+import { gitcodeLaunch } from './launch.js'
 import { WEB_HOSTS, parseGitcodeUrl } from './links.js'
 import { createScanCache, scanGitcode } from './scan.js'
 import { gitcodeInputs, gitcodeRowInputs, gitcodeSettings, gitcodeSettingsSummary } from './settings.js'
@@ -43,14 +44,16 @@ function cacheTime(ttlMs, cost, budget) {
 }
 
 /**
- * The plugin's GitCode account: the credential the last lookup found, the
- * request budget every read and check share (GitCode counts requests per
- * user), and the connection state Settings shows. It outlives settings saves.
- * `lookup()` resolves a credential or null (`lookupGitcodeCredential` bound
- * to the machine); `clock` is a `Clock`.
+ * The plugin's GitCode account: the credential the last lookup found and the
+ * host it is for, the request budget every read and check share (GitCode
+ * counts requests per user), and the connection state Settings shows. It
+ * outlives settings saves. `lookup()` resolves `{ credential, host }`, the
+ * credential null when no token is found (`lookupGitcodeCredential` bound to
+ * the machine); `clock` is a `Clock`.
  */
 export function createGitcodeAccount({ lookup, clock }) {
   let current = null
+  let host = DEFAULT_HOST
   let pending = null
   let first = null
   let status = null
@@ -58,6 +61,8 @@ export function createGitcodeAccount({ lookup, clock }) {
     limiter: createRequestLimiter({ clock }),
     /** The credential of the last lookup, or null. */
     current: () => current,
+    /** The host of the last lookup, also when it found no token (`gitcode.com` before any). */
+    host: () => host,
     /** Resolves once the first lookup has ended, starting it when none ran. */
     ready: () => first || account.refresh(),
     /**
@@ -68,10 +73,11 @@ export function createGitcodeAccount({ lookup, clock }) {
       if (pending === null) {
         pending = Promise.resolve()
           .then(() => lookup())
-          .catch(() => null)
+          .catch(() => ({ credential: null, host }))
           .then((found) => {
-            const changed = (found && found.fingerprint) !== (current && current.fingerprint)
-            current = found
+            const changed = (found.credential && found.credential.fingerprint) !== (current && current.fingerprint) || found.host !== host
+            current = found.credential
+            host = found.host
             if (changed) status = null
             return changed
           })
@@ -90,6 +96,9 @@ export function createGitcodeAccount({ lookup, clock }) {
   }
   return account
 }
+
+/** The web hosts a read with `credential` parses links on: the public ones, and a self-hosted `GC_HOST`. */
+const readHosts = (credential) => (WEB_HOSTS.includes(credential.host) ? WEB_HOSTS : [...WEB_HOSTS, credential.host])
 
 /**
  * GitCode as one of the host's forges (`createSnapshotStore`): its ID, the
@@ -120,10 +129,6 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
   const cache = createScanCache()
   // The cache time, planned from the last read's request count.
   let ttlMs = settings.ttlMs
-  const hosts = () => {
-    const credential = account.current()
-    return credential === null || WEB_HOSTS.includes(credential.host) ? WEB_HOSTS : [...WEB_HOSTS, credential.host]
-  }
   return {
     id: GITCODE_ID,
     kind: 'gitcode',
@@ -141,7 +146,7 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
       if (credential === null) throw new ForgeError('unauthenticated', 'no GitCode token was found', { reason: 'no-token' })
       const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
       try {
-        const scanned = await scanGitcode({ settings: own, client, signal, cache, now: clock.now(), parseUrl: (url) => parseGitcodeUrl(url, hosts()) })
+        const scanned = await scanGitcode({ settings: own, client, signal, cache, now: clock.now(), parseUrl: (url) => parseGitcodeUrl(url, readHosts(credential)) })
         const { budget } = account.limiter
         ttlMs = cacheTime(settings.ttlMs, client.requests, budget)
         // GitCode sends no rate-limit headers (#70): this is the plugin's own count.
@@ -161,7 +166,8 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
     },
     cacheTtlMs: () => ttlMs,
     parseSlug,
-    parseUrl: (url) => parseGitcodeUrl(url, hosts()),
+    // The launch module's: a self-hosted GC_HOST's rows are read, not launched.
+    parseUrl: gitcodeLaunch.parseUrl,
     settingsSummary: () => gitcodeSettingsSummary(own),
   }
 }

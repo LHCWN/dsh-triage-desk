@@ -13,7 +13,7 @@ import { classify } from '../classify.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { MAX_NOTIFIED, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_CREDENTIAL, fakeGitcode, notificationOf, pushLog, recorded, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, fakeGitcode, lookedUp, notificationOf, pushLog, recorded, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
 import { manualClock } from './fixtures/fake-forge.js'
 import { fixedClock } from './helpers/forge-contract.js'
 
@@ -22,7 +22,7 @@ const NOTIFIED = '/notifications?type=pull_request&state=all&since=2026-11-01T08
 
 async function setup({ config = {}, clock = fixedClock(NOW), ...fake } = {}) {
   const api = fakeGitcode(fake)
-  const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(FAKE_CREDENTIAL), clock })
   await account.refresh()
   const adapter = createGitcodeAdapter({ settings: normalizeSettings({ forges: { gitcode: config } }), transport: api.transport, clock, account })
   return { api, adapter, clock }
