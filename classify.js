@@ -541,7 +541,9 @@ export function classifyForges(forges, settings, now) {
   function classifyMention(mention, sourceRef, me) {
     const { author, comments } = mention
     const mine = comments.filter((comment) => comment.author && me.has(comment.author.login))
-    const others = comments.filter((comment) => comment.author && !me.has(comment.author.login))
+    // A known bot's comment, as on a pull request, is neither somebody
+    // waiting for me nor my reply, unless the bot is one of my logins.
+    const others = comments.filter((comment) => comment.author && !me.has(comment.author.login) && comment.author.isBot !== true)
     // Owning the issue or pull request does not answer somebody else's
     // mention. Only ignore self-authored hits with no activity from anyone else.
     if (me.has(author.login) && others.length === 0) return

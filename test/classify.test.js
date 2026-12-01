@@ -316,3 +316,26 @@ test('a bot\'s comment on my pull request is neither feedback nor my reply, what
     assert.equal(sections.feedback.find((item) => item.number === 3).lastActivity.at, '2026-01-06T11:00:00Z', 'an ignored bot comment is not the last activity')
   }
 })
+
+test('a bot\'s comment on a mention is neither somebody\'s activity nor my reply, unless the bot is one of my logins', () => {
+  const comment = (login, at, isBot = false) => ({ author: { login, isBot }, at, body: 'text', replyTo: null })
+  const mentions = [
+    // My reply, then a bot's comment (a CI notice): answered.
+    mentionFact(1, 'issue', { comments: [comment('me', '2026-01-06T10:00:00Z'), comment('ci-bot', '2026-01-06T11:00:00Z', true)] }),
+    // My reply, a person's comment, then a bot's: the person's comment is the latest activity.
+    mentionFact(2, 'pull', { comments: [comment('me', '2026-01-06T10:00:00Z'), comment('bob', '2026-01-06T11:00:00Z'), comment('ci-bot', '2026-01-06T12:00:00Z', true)] }),
+    // My own issue with only a bot's comment: nobody else is waiting for me.
+    mentionFact(3, 'issue', { author: person('me'), comments: [comment('ci-bot', '2026-01-06T11:00:00Z', true)] }),
+    // No reply yet, only a bot's comment: the mention still waits, and the bot is no activity.
+    mentionFact(4, 'issue', { comments: [comment('ci-bot', '2026-01-06T11:00:00Z', true)] }),
+    // A person's comment, then a reply by a bot that is one of my logins: answered.
+    mentionFact(5, 'issue', { comments: [comment('bob', '2026-01-06T10:00:00Z'), comment('helper-bot', '2026-01-06T11:00:00Z', true)] }),
+  ]
+  const sections = classify(facts({ mentions }), { ...SETTINGS, me: ['me', 'helper-bot'] }, NOW)
+  assert.deepEqual(reasons(sections), { respond: ['acme/app#2 mentioned', 'acme/app#4 mentioned'] })
+  const row = (number) => sections.respond.find((item) => item.number === number)
+  assert.equal(row(2).lastActivity.at, '2026-01-06T11:00:00Z', 'an ignored bot comment is not the last activity')
+  assert.equal(row(2).reasonDetail, 'you were @-mentioned; the latest comment is newer than your reply (2026-01-06T11:00:00Z)')
+  assert.equal(row(4).reasonDetail, 'you were @-mentioned and have not replied yet')
+  assert.equal(row(4).lastActivity, null)
+})

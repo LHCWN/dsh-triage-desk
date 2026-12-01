@@ -89,6 +89,26 @@ test('a GitHub App named in meLogins, with its [bot] suffix, replies as me', asy
   assert.deepEqual(failing.lastActivity, { kind: 'comment', author: null, at: '2026-01-06T11:00:00Z', mine: true })
 })
 
+test('a bot\'s comment after my reply to a mention leaves it answered; a GitHub App named in meLogins replies as me', async () => {
+  const replied = (number, kind, ...comments) => issue('me/app', number, {
+    url: `https://github.com/me/app/${kind}/${number}`,
+    comments: { nodes: [comment(ME, '2026-01-07T10:00:00Z', 'Done'), ...comments] },
+  })
+  const mentions = [
+    replied(41, 'issues', comment('ci-bot', '2026-01-07T11:00:00Z', 'Labelled', 'Bot')),
+    replied(42, 'pull', comment('ci-bot', '2026-01-07T11:00:00Z', 'Preview deployed', 'Bot')),
+    replied(43, 'issues', comment('teammate', '2026-01-07T11:00:00Z'), comment('ci-bot', '2026-01-07T12:00:00Z', 'Labelled', 'Bot')),
+    issue('me/app', 44, { comments: { nodes: [comment('teammate', '2026-01-07T10:00:00Z'), comment('helper-bot', '2026-01-07T11:00:00Z', 'On it', 'Bot')] } }),
+  ]
+  const answers = { issues: (login) => ok(issueData(login === ME ? { mentions: issuePage(mentions) } : {})) }
+  const mentioned = async (config) => (await build(answers, config)).snapshot.sections.find((section) => section.id === 'respond').items
+    .filter((item) => item.reason === 'mentioned')
+  const rows = await mentioned()
+  assert.deepEqual(rows.map((item) => item.number), [43, 44])
+  assert.equal(rows[0].lastActivity.at, '2026-01-07T11:00:00Z', 'the bot\'s later comment is not the last activity')
+  assert.deepEqual((await mentioned({ meLogins: ['helper-bot[bot]'] })).map((item) => item.number), [43])
+})
+
 test('a comment window of bots only says so in the history warning', async () => {
   const own = pr({ number: 61, headOid: 'h61', repo: 'me/app', author: ME })
   own.comments = { pageInfo: { hasPreviousPage: true }, nodes: [comment('ci-bot', '2026-01-06T12:00:00Z', 'Preview deployed', 'Bot')] }

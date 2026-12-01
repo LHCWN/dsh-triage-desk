@@ -193,7 +193,7 @@ fragment IssueNode on Issue {
   author { login ... on User { name } }
   labels(first: 10) { nodes { name color } }
   assignees(first: 5) { nodes { login } }
-  comments(last: 5) { totalCount nodes { author { login } createdAt } }
+  comments(last: 5) { totalCount nodes { author { __typename login } createdAt } }
 }
 
 fragment MentionPull on PullRequest {
@@ -209,7 +209,7 @@ fragment MentionPull on PullRequest {
   author { __typename login }
   reviewDecision
   mergeable
-  comments(last: 5) { totalCount nodes { author { login } createdAt } }
+  comments(last: 5) { totalCount nodes { author { __typename login } createdAt } }
 }
 `
 

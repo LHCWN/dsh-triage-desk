@@ -169,22 +169,37 @@ function selectionOf(text, field) {
   return ''
 }
 
+const COMMENT_AUTHORS = { path: ['comments', 'nodes', 'author'], nodes: (node) => nodesOf(node.comments) }
+const isPullNode = (node) => typeof node.url === 'string' && node.url.includes('/pull/')
+
 /** The review and comment authors of a pull request, by their path in `AttentionPR`. */
-const PULL_AUTHORS = [
-  { path: ['reviews', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviews) },
-  { path: ['comments', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.comments) },
-  { path: ['reviewThreads', 'nodes', 'comments', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviewThreads).flatMap((thread) => nodesOf(thread.comments)) },
+const PULL_AUTHORS = [{
+  fragment: 'fragment AttentionPR',
+  matches: () => true,
+  authors: [
+    { path: ['reviews', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviews) },
+    COMMENT_AUTHORS,
+    { path: ['reviewThreads', 'nodes', 'comments', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviewThreads).flatMap((thread) => nodesOf(thread.comments)) },
+  ],
+}]
+
+/** The comment authors of an issue search node, by its type's fragment. */
+const ISSUE_AUTHORS = [
+  { fragment: 'fragment IssueNode', matches: (node) => !isPullNode(node), authors: [COMMENT_AUTHORS] },
+  { fragment: 'fragment MentionPull', matches: isPullNode, authors: [COMMENT_AUTHORS] },
 ]
 
 /**
- * A pull request answer as GitHub would send it for `query`: GitHub returns
- * `__typename` only where the query selects it, so review and comment
- * authors lose theirs unless their selection asks for it. Non-JSON output
- * passes through.
+ * An answer as GitHub would send it for `query`: GitHub returns `__typename`
+ * only where the query selects it, so the authors `fragments` name lose
+ * theirs unless their selection asks for it. Non-JSON output passes through.
  */
-function asSelected(query, reply) {
-  const pull = selectionOf(query.replace(/#[^\n]*/g, ''), 'fragment AttentionPR')
-  const unselected = PULL_AUTHORS.filter(({ path }) => !path.reduce(selectionOf, pull).includes('__typename'))
+function asSelected(query, reply, fragments = PULL_AUTHORS) {
+  const text = query.replace(/#[^\n]*/g, '')
+  const unselected = fragments.map(({ fragment, matches, authors }) => {
+    const selection = selectionOf(text, fragment)
+    return { matches, authors: authors.filter(({ path }) => !path.reduce(selectionOf, selection).includes('__typename')) }
+  }).filter(({ authors }) => authors.length > 0)
   if (unselected.length === 0) return reply
   let data
   try {
@@ -193,8 +208,11 @@ function asSelected(query, reply) {
     return reply
   }
   for (const results of Object.values((data && data.data) || {})) {
-    for (const pr of nodesOf(results)) {
-      for (const { nodes } of unselected) for (const node of nodes(pr)) if (node.author) delete node.author.__typename
+    for (const item of nodesOf(results)) {
+      for (const { matches, authors } of unselected) {
+        if (!matches(item)) continue
+        for (const { nodes } of authors) for (const node of nodes(item)) if (node.author) delete node.author.__typename
+      }
     }
   }
   return { ...reply, collected: { ...reply.collected, stdout: handle(0, JSON.stringify(data)).collected.stdout } }
@@ -252,7 +270,7 @@ export function fakeCtx(answers = {}) {
     }
     if (operation === 'IssueSearch') {
       calls.push('issues:' + login)
-      return reply(answers.issues, () => issueData(), login, vars, spec)
+      return asSelected(query, reply(answers.issues, () => issueData(), login, vars, spec), ISSUE_AUTHORS)
     }
     if (operation === 'PullSearchPage') {
       calls.push('page:' + login)
@@ -408,7 +426,8 @@ export function everySection() {
     assignedIssues: issuePage([issue('me/app', 30, { assignees: { nodes: [{ login: ME }] } })]),
     newIssues: { issueCount: 1, pageInfo: { hasNextPage: false }, nodes: [{ ...newIssue('me/app', 32), createdAt: '2026-01-04T08:00:00Z' }] },
     mentions: issuePage([
-      issue('me/app', 31, { author: { login: ME }, comments: { nodes: [{ author: { login: 'teammate' }, createdAt: '2026-01-07T11:00:00Z' }] } }),
+      // A teammate's comment on my issue, then a bot's: the bot's is no activity.
+      issue('me/app', 31, { author: { login: ME }, comments: { nodes: [comment('teammate', '2026-01-07T11:00:00Z'), comment('ci-bot', '2026-01-07T12:00:00Z', 'Labelled', 'Bot')] } }),
       // A teammate's draft and ready pull requests that mention me.
       mentionedPull(33, true),
       mentionedPull(34, false),
