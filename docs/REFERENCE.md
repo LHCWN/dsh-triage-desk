@@ -932,7 +932,9 @@ A section launch always opens a fresh tab or window for its batch.
 - **Windows**: Windows Terminal (`wt.exe`) opens each launch as a new tab in the
   shared window (`wt -w 0 new-tab`); when the tab cannot be opened, a new Windows
   Terminal window (`wt -w -1 new-tab`) is tried. The PowerShell choice opens a
-  new console window (`cmd.exe /c start`). Windows Terminal multiplexes tabs into
+  new console window through PowerShell's `Start-Process`, never `cmd.exe`,
+  so a path with `&`, `^` or `%NAME%` in it (a Windows user name may hold
+  them) is not read as commands or variables. Windows Terminal multiplexes tabs into
   one host window, so a re-launch opens another tab there; per-tab focus by title
   is not available. Launch scripts are PowerShell 5.1 `.ps1` files.
 
@@ -1121,7 +1123,10 @@ program Settings reports even when its own aliases, functions or `PATH` differ:
   even when it looks like `VAR=value`, because PowerShell has no such prefix:
   detection looks for a program of that name and reports the agent as not
   installed. `PATH` is not changed. Every Windows launcher runs the path as a
-  PowerShell literal, so a backtick or `$(` in it is not expanded. A
+  PowerShell literal, so a backtick or `$(` in it is not expanded, and a
+  typographic single quote (`‘ ’ ‚ ‛`, which PowerShell reads like `'`) is
+  doubled like `'`; working copies, titles and launch files are written the
+  same way. A
   `.cmd`/`.bat` agent runs through `cmd.exe` (a batch file needs `cmd.exe /c`),
   as it would when found by name, so static arguments in its configured command
   are parsed by `cmd.exe`. They are your own configuration, and prompts never go

@@ -109,7 +109,9 @@ files `npm pack` ships and fails on a missing one.
     and `reason` (`unknown-agent`: `not-configured`, `ssh` or the saved
     agent's invalid reason; `agent-missing`: the detection reason), `reason`
     (`bad-prompt`: `no-items-fit` or `draft`; `clipboard-failed`: `no-tool`
-    or `copy-failed`) and `path` (`not-a-repo`).
+    or `copy-failed`) and `path` (`not-a-repo`). A launch or prompt request whose
+    `number` is not digits fails with `bad-number` (no fields; the panel
+    never sends one, so it shows the host's message).
 - `snapshot.js` — the shared snapshot layer: `composeSnapshot(reads,
   settings, { now, startedAt })` classifies the facts of every forge read
   with `classifyForges` and wraps the sections in the snapshot contract
@@ -471,7 +473,10 @@ files `npm pack` ships and fails on a missing one.
     forges' launch-environment lines, checked by `environmentLines` in
     `common.js` and run before the agent or shell), `openTerminalPlan(platform, capabilities)` (macOS `app`:
     iTerm2 or Ghostty tab, Terminal.app window; shared-window tabs on
-    Windows/Linux; `wt: ''` asks for a plain PowerShell window),
+    Windows/Linux; `wt: ''` asks for a plain PowerShell window, opened by
+    `Start-Process` from `powershell.exe -EncodedCommand`, never through
+    `cmd.exe`), every PowerShell literal through `windowsQuote` (doubles
+    `'` and U+2018–U+201B),
     `focusTerminalPlan(platform, capabilities)` (best-effort raise-by-title
     for focus-or-reuse in iTerm2, Ghostty, wmctrl/xdotool; `null` when
     unsupported), and
@@ -1134,6 +1139,14 @@ binding persist.
     `test/pinned/github-*-prompts.json`.
   - `test/host-messages.test.js` — the `code` and `params` the panel words
     host warnings and launch errors from, next to their English `message`.
+  - `test/windows-quoting.test.js` with `test/fixtures/windows-quotes.js` —
+    what PowerShell 5.1 parses out of every Windows launcher, the executable
+    probe and the PowerShell window opener, checked by a port of its
+    single-quoted string and `--%` scanning: `'` and U+2018–U+201B stay
+    inside one literal, a `|` stays on a `--%` line, and the opener never
+    hands the script path to `cmd.exe`; plus the refusal of a launch request
+    whose `number` isn't digits. `dev/smoke-windows.mjs` runs the same values
+    through the real PowerShell 5.1 on `windows-latest`.
   - `test/bots.test.js` — the name rule (`namedBot`): the logins and
     display names that name a bot, and `bot` inside a word, which doesn't.
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written

@@ -5,9 +5,16 @@
 import { environmentLines, terminalTitle } from './common.js'
 import { assertDraftFlag, assertSafeAgentCommand, commandWords, promptWord } from './agent-command.js'
 
-/** PowerShell 5.1 single-quoted literal: embedded quotes are doubled. */
+/**
+ * PowerShell 5.1 single-quoted literal. The tokenizer ends a single-quoted
+ * string at `'` and at the typographic quotes U+2018, U+2019, U+201A and
+ * U+201B, and reads any two of them in a row as one literal quote
+ * (PowerShell/PowerShell src/System.Management.Automation/engine/parser:
+ * CharTraits.cs IsSingleQuote, tokenizer.cs ScanStringLiteral), so each is
+ * doubled; dev/smoke-windows.mjs checks every one in the real 5.1.
+ */
 export function windowsQuote(value) {
-  return "'" + String(value).split("'").join("''") + "'"
+  return "'" + String(value).replace(/['\u2018-\u201B]/g, '$&$&') + "'"
 }
 
 function windowsTokens(command) {
@@ -64,10 +71,29 @@ function escapeArgQuotes(value) {
  * such text is expanded there; agent commands are trusted configuration and
  * this form is used only when 5.1 cannot pass an argument at all.
  */
-function windowsCommandLineArg(value) {
+export function windowsCommandLineArg(value) {
   const text = String(value)
-  if (text !== '' && !/[\s"]/.test(text)) return text
+  if (text !== '' && !/[\s"|]/.test(text)) return text
   return '"' + escapeArgQuotes(text).replace(/(\\+)$/, '$1$1') + '"'
+}
+
+/**
+ * The `--%` tail of a line from command-line arguments. `--%` lasts only to a
+ * `|` outside double quotes, where any of `"` and U+201C-U+201E toggles them
+ * (PowerShell/PowerShell parser: tokenizer.cs GetVerbatimCommandArgument,
+ * CharTraits.cs IsDoubleQuote; about_Parsing: "effective only until the next
+ * newline or pipeline character"). windowsCommandLineArg quotes an argument
+ * with `|`; a tail whose own quotes still leave one outside PowerShell's
+ * count cannot be passed and is refused.
+ */
+function verbatimTail(args) {
+  const tail = args.join(' ')
+  let inQuotes = false
+  for (const char of tail) {
+    if (/["\u201C-\u201E]/.test(char)) inQuotes = !inQuotes
+    else if (char === '|' && !inQuotes) throw new Error('the agent command cannot pass through PowerShell 5.1: ' + tail)
+  }
+  return tail
 }
 
 /**
@@ -99,7 +125,7 @@ function windowsBareInvocation(bareCommand) {
   if (tokens.length === 0) throw new Error('bare agent command is required')
   const [executable, ...rest] = tokens.map((token) => token.value)
   const args = rest.map(windowsNativeArg)
-  if (args.includes(null)) return '& ' + windowsQuote(executable) + ' --% ' + rest.map(windowsCommandLineArg).join(' ')
+  if (args.includes(null)) return '& ' + windowsQuote(executable) + ' --% ' + verbatimTail(rest.map(windowsCommandLineArg))
   return ['& ' + windowsQuote(executable), ...args].join(' ')
 }
 
@@ -124,7 +150,7 @@ function windowsDraftInvocationLines(agentCommand, draftFlag) {
   const nativeStatic = [...before, ...after].map(windowsNativeArg)
   const promptArg = prefix === '' ? '$tdArg' : '(' + windowsQuote(prefix) + ' + $tdArg)'
   const normal = [executable, ...before.map(windowsNativeArg), windowsQuote(draftFlag), promptArg, ...after.map(windowsNativeArg)].join(' ')
-  const verbatim = [executable, '--%', ...before.map(windowsCommandLineArg), draftFlag, '%TD_PROMPT_ARG%', ...after.map(windowsCommandLineArg)].join(' ')
+  const verbatim = executable + ' --% ' + verbatimTail([...before.map(windowsCommandLineArg), draftFlag, '%TD_PROMPT_ARG%', ...after.map(windowsCommandLineArg)])
   const verbatimLines = [
     "  $env:TD_PROMPT_ARG = " + windowsQuote(prefix) + " + '\"' + ($prompt -replace '(\\\\+)\\z', '$1$1') + '\"'",
     '  ' + verbatim,
@@ -226,7 +252,7 @@ export function buildWindowsClipboardLauncherScript({ cwd, title, bareCommand, e
  * (about_PowerShell_exe, 5.1: "Accepts a base-64-encoded string version of a
  * command"), so the agent invocation needs no command-line quoting.
  */
-function encodedCommand(script) {
+export function encodedCommand(script) {
   return Buffer.from(script, 'utf16le').toString('base64')
 }
 

@@ -20,7 +20,12 @@
  *     `.cmd` gets no native draft from the host, and the paste launcher types
  *     the hostile prompt through it intact (issue #12); a symlink to it in
  *     another folder is recognized too (when the shell may create symlinks);
- *   - every launcher removes itself and its per-launch directory.
+ *   - every launcher removes itself and its per-launch directory;
+ *   - `'` and the typographic single quotes U+2018–U+201B stay inside one
+ *     PowerShell literal in quoted values, working copies, titles, agent paths
+ *     and the executable probe, and the PowerShell window opener starts a
+ *     launcher whose path holds `&`, `^`, `%PATH%` and quotes without cmd.exe
+ *     (issue #138).
  *
  * Run with `npm run smoke:windows`. Not shipped in the npm package.
  */
@@ -39,12 +44,15 @@ import {
   buildWindowsPasteLauncherScript,
   draftCommandForStatus,
   isWindowsShim,
+  openTerminalPlan,
   sanitizePastePrompt,
   windowsQuote,
   withAgentExecutable,
 } from '../launcher.js'
+import { createProcesses } from '../host/processes.js'
 import { assertUnsentPaste } from './fixtures/paste.mjs'
 import { removeOnExit } from './fixtures/platform.mjs'
+import { SINGLE_QUOTES, breakout, recordingSubprocess } from '../test/fixtures/windows-quotes.js'
 
 if (process.platform !== 'win32') {
   console.log('windows smoke SKIPPED (runs only on Windows)')
@@ -378,6 +386,93 @@ await check('a symlink in another folder to an .exe shim is recognized through i
     throw error
   }
   assert.equal(await isWindowsShim(link), true)
+})
+
+// Issue #138: PowerShell ends a single-quoted string at `'` and at U+2018,
+// U+2019, U+201A and U+201B. Each payload below is valid PowerShell once a
+// quote breaks out, so a broken quoting runs it and creates the canary.
+const quoteCanary = path.join(root, 'quote-canary.txt')
+process.env.TD_CANARY = quoteCanary
+const quoted = path.join(root, 'O\u2019Brien\'s \u2018q\u201A \u201B')
+
+await check('PowerShell 5.1 reads every value windowsQuote writes as one literal, whatever single quotes it holds', async () => {
+  const values = SINGLE_QUOTES.flatMap((quote) => [quote, quote + quote, 'O' + quote + 'Brien', breakout(quote)])
+  const run = await runLauncher(() =>
+    '[System.IO.File]::WriteAllText($env:TD_RECORD, (ConvertTo-Json -Compress -InputObject @(' + values.map(windowsQuote).join(', ') + ')))\n')
+  assert.deepEqual(run.recorded, values, run.result.stdout + run.result.stderr)
+  assert.equal(existsSync(quoteCanary), false, 'no payload ran')
+})
+
+await check('launchers keep a working copy, title and agent path with every single quote intact', async () => {
+  const quotedClone = path.join(quoted, 'repo')
+  await fs.mkdir(quotedClone, { recursive: true })
+  const agentDir = path.join(quoted, 'agent')
+  await fs.mkdir(agentDir, { recursive: true })
+  await fs.copyFile(recorder, path.join(agentDir, 'record-args.mjs'))
+  const agent = path.join(agentDir, 'record-args.cmd')
+  await fs.writeFile(agent, '@"' + process.execPath + '" "%~dp0record-args.mjs" %*\r\n')
+  const draft = await runLauncher((dir) => {
+    const promptFile = path.join(dir, 'prompt.txt')
+    writeFileSync(promptFile, 'O\u2019Brien\'s prompt', 'utf8')
+    return buildWindowsDraftLauncherScript({
+      cwd: quotedClone, title: breakout('\u2019'), agentCommand: '"' + process.execPath + '" "' + path.join(agentDir, 'record-args.mjs') + '" {prompt}', promptFile, draftFlag: '--prefill',
+    })
+  })
+  assert.deepEqual(draft.recorded?.argv, ['--prefill', 'O\u2019Brien\'s prompt'], draft.result.stdout + draft.result.stderr)
+  const runs = [draft]
+  // One title per quote: a terminal title is cut at 90 characters.
+  for (const quote of SINGLE_QUOTES) {
+    const run = await runLauncher(() => buildWindowsClipboardLauncherScript({ cwd: quotedClone, title: breakout(quote), bareCommand: '"' + agent + '" --label "O\u2019Brien \u2018x\u201B" --yes' }))
+    assert.deepEqual(run.recorded?.argv, ['--label', 'O\u2019Brien \u2018x\u201B', '--yes'], run.result.stdout + run.result.stderr)
+    runs.push(run)
+  }
+  for (const run of runs) {
+    assert.equal(realpathSync.native(run.recorded.cwd), realpathSync.native(quotedClone), 'the working copy survives')
+    assert.equal(run.dirLeft, false)
+  }
+  assert.equal(existsSync(quoteCanary), false, 'nothing in the title ran')
+})
+
+// `--%` lasts only to a `|` outside double quotes; an empty argument sends the line through it.
+await check('a static argument with | reaches the agent through --% intact', async () => {
+  const run = await runLauncher(() => buildWindowsClipboardLauncherScript({
+    cwd: clone, title: 't', bareCommand: '"' + process.execPath + '" "' + recorder + '" --model "" --pipe "a|b" --yes',
+  }))
+  assert.deepEqual(run.recorded?.argv, ['--model', '', '--pipe', 'a|b', '--yes'], run.result.stdout + run.result.stderr)
+})
+
+await check('the Windows executable probe looks up agent names with every single quote as names', async () => {
+  const { ctx, argvs } = recordingSubprocess()
+  const names = SINGLE_QUOTES.map(breakout)
+  await createProcesses({ ctx, settings: { cwd: root }, platform: 'win32' }).locateExecutables(names, 1000)
+  const [argv] = argvs
+  const result = spawnSync(argv[0], argv.slice(1), { encoding: 'utf8', timeout: 60_000 })
+  const answers = result.stdout.split(/\r?\n/).filter((line) => line.startsWith('__td__\t'))
+  assert.equal(answers.length, names.length, result.stdout + result.stderr)
+  assert.equal(existsSync(quoteCanary), false, 'no name ran')
+})
+
+// Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is
+// `md x`), drop `^`, and expand %PATH% even inside quotes. The PowerShell
+// window plan starts the launcher through Start-Process instead; the started
+// script records its own path and ends its -NoExit window.
+await check('the PowerShell window opener starts a launcher whose path holds cmd.exe metacharacters', async () => {
+  const opener = await fs.mkdtemp(path.join(root, 'opener-'))
+  for (const [index, name] of ['t&md,pwned-cmd^x', 'O\u2019Brien\'s %PATH% ^ & !OS! (x)'].entries()) {
+    const dir = path.join(root, name)
+    await fs.mkdir(dir, { recursive: true })
+    const scriptPath = path.join(dir, 'launch.ps1')
+    const record = path.join(root, 'opened-' + index + '.json')
+    await fs.writeFile(scriptPath, '\uFEFF[System.IO.File]::WriteAllText($env:TD_RECORD, (ConvertTo-Json -InputObject $PSCommandPath))\r\n[Environment]::Exit(0)\r\n', 'utf8')
+    const plan = openTerminalPlan('win32', { scriptPath, title: 'Triage Desk', wt: '' })
+    const result = spawnSync(plan.argv[0], plan.argv.slice(1), { cwd: opener, env: { ...process.env, TD_RECORD: record }, encoding: 'utf8', timeout: 60_000 })
+    assert.equal(result.status, 0, result.stdout + result.stderr)
+    const deadline = Date.now() + 60_000
+    while (!existsSync(record) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 250))
+    assert.ok(existsSync(record), 'the launcher ran in a new window: ' + name)
+    assert.equal(realpathSync.native(JSON.parse(await fs.readFile(record, 'utf8'))), realpathSync.native(scriptPath), name)
+  }
+  assert.deepEqual(await fs.readdir(opener), [], 'cmd.exe ran nothing from the path')
 })
 
 const failed = checks.filter((entry) => entry.ok === false)

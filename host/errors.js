@@ -29,6 +29,7 @@ export function errorMessage(error) {
 
 export const LAUNCH_ERROR_STATUS = {
   'bad-url': 400,
+  'bad-number': 400,
   'unsupported-host': 400,
   'bad-path': 400,
   'bad-scenario': 400,

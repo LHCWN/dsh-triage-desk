@@ -179,6 +179,11 @@ export function createLaunch({
    * parses the URL: snapshot fields when cached, body fields win.
    */
   const itemLaunchContext = (body, url) => {
+    // The number reaches the terminal title, so a request may name digits only.
+    const number = Number.isSafeInteger(body.number) && body.number >= 0 ? String(body.number) : body.number
+    if (number != null && number !== '' && !(typeof number === 'string' && /^\d+$/.test(number))) {
+      throw new LaunchError('bad-number', 'the item number must be a whole number of digits')
+    }
     const { link, entry: snapshotEntry, refusal } = lookupLink(url)
     if (refusal !== null) throw refusal
     if (link === null) return null

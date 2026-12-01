@@ -537,6 +537,12 @@ await recordAsync('prompt route renders item and section prompts without launchi
   })
   assert.equal(badUrl.statusCode, 400)
   assert.equal((await json(badUrl)).error.code, 'bad-url')
+  // The number reaches the terminal title (issue #138).
+  for (const route of ['/triage-desk/prompt', '/triage-desk/launch']) {
+    const badNumber = await callHandler(route, 'POST', { url: PR_URL, number: "1'; calc; '" })
+    assert.equal(badNumber.statusCode, 400, route)
+    assert.deepEqual((await json(badNumber)).error, { code: 'bad-number', message: 'the item number must be a whole number of digits' }, route)
+  }
   assert.equal(captured.opens.length, 0)
 })
 
