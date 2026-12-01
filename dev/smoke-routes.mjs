@@ -1785,6 +1785,9 @@ await recordAsync('GitCode without a token: the forge is skipped, the card says 
     assert.deepEqual(config.forges.gitcode, { orgs: [], includePersonal: true, sourcesAuto: true })
     const card = await connection(host.routes, 'GET')
     assert.deepEqual([card.state, card.source, card.login], ['no-token', null, null])
+    // The card lists what GitCode adds from the adapter's declared sections, also before a token is set.
+    const answer = await json(await callHandler('/triage-desk/connections/gitcode', 'GET', undefined, host.routes))
+    assert.deepEqual(answer.sections, ['review', 'rereview', 'feedback', 'merge', 'respond', 'ci'])
     const snapshot = await snapshotOf(host.routes)
     assert.equal(snapshot.meta.forges.gitcode.outcome, 'skipped')
     assert.equal(snapshot.meta.forges.gitcode.label, 'GitCode')

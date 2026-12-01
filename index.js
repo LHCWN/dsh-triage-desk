@@ -26,7 +26,7 @@ import { githubForge } from './forges/github/index.js'
 import { checkGitcodeConnection } from './forges/gitcode/connection.js'
 import { lookupGitcodeCredential } from './forges/gitcode/credential.js'
 import { createFetchTransport } from './forges/gitcode/http.js'
-import { createGitcodeAccount, gitcodeForge } from './forges/gitcode/index.js'
+import { GITCODE_SECTIONS, createGitcodeAccount, gitcodeForge } from './forges/gitcode/index.js'
 import { normalizeSettings, REFRESH_SECONDS } from './settings.js'
 import {
   DEFAULT_CLONE_DIRS,
@@ -612,12 +612,14 @@ export function apply(ctx, config = {}) {
    * GitCode's connection card: GET answers the last known state (checking
    * once when there is none), POST ("Check again") looks the token up again
    * and checks it. Neither answer carries the token, only where it came from.
+   * `sections` are the ones the adapter fills (`capabilities.sections`),
+   * which the card lists.
    */
   route(GITCODE_CONNECTION_PATH, ['GET', 'POST'], 'triage-desk: GET/POST /triage-desk/connections/gitcode', async (req, res) => {
     try {
       await gitcodeAccount.ready()
       const known = req.method === 'GET' ? gitcodeAccount.status() : null
-      sendJson(res, 200, { ok: true, connection: known || await checkGitcode(req.method === 'POST') })
+      sendJson(res, 200, { ok: true, connection: known || await checkGitcode(req.method === 'POST'), sections: GITCODE_SECTIONS })
     } catch (error) {
       safeLog('warn', 'GitCode connection check failed: %s', errorMessage(error))
       sendJson(res, 500, { ok: false, error: { code: 'check-failed', message: 'the GitCode connection could not be checked' } })

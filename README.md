@@ -278,35 +278,48 @@ request lists, so they are found through your GitCode pull request
 notifications: a request to test shows up while its notification is less
 than 30 days old.
 
-1. Create a personal access token on GitCode (AtomGit) ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).
-   On the token page, set **Users** and **Organizations** to Read-only, and give
-   it read-only access to pull requests (`read_pr`), issues (`read_issue`) and
-   notes, that is comments and logs (`read_note`), plus read access to GitCode
-   Actions. A token with every permission lists Actions as `all_action`, but
-   GitCode's refusal names no scope, so which read-only item covers pipeline
-   runs isn't confirmed: if the inbox warns that it can't read them, allow
-   Actions on the token page. Notifications need nothing more.
-2. Make it available where DSH starts, in one of these ways:
-   - export `GITCODE_TOKEN` (or `GC_TOKEN`, or `ATOMGIT_TOKEN`) in your shell
-     profile, such as `~/.zshrc`; DSH finds it even when started from the dock
-     or start menu;
-   - on Windows, `setx GITCODE_TOKEN "<token>"`;
-   - or sign in with the [`gc` CLI](https://gitcode.com/atomgit-cli/cli): `gc auth login`
-     (on Windows `gitcode auth login`, since `gc` is PowerShell's `Get-Content` alias).
-3. Open Settings → **Connections** → **GitCode (AtomGit)** and press **Check
-   again**. No restart is needed.
+Settings → **Connections** → **GitCode (AtomGit)** walks you through the
+same three steps:
 
-<img src="docs/screenshots/connections.png" width="680" alt="Settings, Connections: the GitHub card collapsed with its account, and the GitCode (AtomGit) card connected, with the token's source, the organization filter and the personal repositories toggle">
+1. **Create a token on GitCode.** On the
+   [token page](https://atomgit.com/setting/token-classic), set **Users**,
+   **Organizations**, **Pull requests**, **Issues** and **Notes** to Read-only
+   (the scopes `read_user`, `read_groups`, `read_pr`, `read_issue` and
+   `read_note`; notes are comments and logs). CI runs also need read access
+   to GitCode Actions. A token with every permission lists Actions as
+   `all_action`, but GitCode's refusal names no scope, so which read-only item
+   covers pipeline runs isn't confirmed: if the inbox warns that it can't read
+   them, allow Actions on the token page. Notifications need nothing more.
+2. **Add it to your shell profile**, such as `~/.zshrc`:
+   `export GITCODE_TOKEN=<token>`. DSH finds it even when started from the
+   dock or start menu. On Windows, run `setx GITCODE_TOKEN "<token>"`.
+3. Press **Check again**. No restart is needed.
 
-The variables are checked in the order `GC_TOKEN`, `GITCODE_TOKEN`,
-`ATOMGIT_TOKEN`, as the `gc` CLI does, so the inbox and `gc` use the same
-account; the card shows which one was used. The token stays on your
-computer: DSH never saves it, and it is sent only to the GitCode API.
+<img src="docs/screenshots/connections.png" width="680" alt="Settings, Connections: the GitHub card with its account in the header, and the GitCode (AtomGit) card not connected yet, with its status, the three numbered steps and the folded details">
 
-Once connected, the card shows the account, where the token came from, an
-organization filter (none checked means every organization) and the personal
-repositories toggle. It tells a missing token, a rejected or expired token, a
-missing permission, a rate limit and an unreachable GitCode apart. GitCode
+The card's header always shows the status: not connected, connected (with
+the account), a missing permission, a rejected or expired token, a rate
+limit, an unreachable GitCode, and the host of a self-hosted GitCode. A
+broken connection opens the card and says what to do; a missing permission
+is named as the token page names it.
+
+**Other ways to connect and details**, folded at the bottom of the card:
+
+- instead of a variable, sign in with the [`gc` CLI](https://gitcode.com/atomgit-cli/cli):
+  `gc auth login` (on Windows `gitcode auth login`, since `gc` is
+  PowerShell's `Get-Content` alias);
+- `GC_TOKEN` and `ATOMGIT_TOKEN` work too. The variables are checked in the
+  order `GC_TOKEN`, `GITCODE_TOKEN`, `ATOMGIT_TOKEN`, as the `gc` CLI does,
+  so the inbox and `gc` use the same account; the card shows which one was
+  used;
+- the token stays on your computer: DSH never saves it, and it is sent only
+  to the GitCode API;
+- what GitCode adds to each section, listed from the sections the GitCode
+  adapter fills.
+
+Once connected, the steps fold away: the card shows where the token came
+from with **Check again**, an organization filter (none checked means every
+organization) and the personal repositories toggle. GitCode
 has no bot flag, so bots are recognised by their names, and slash commands
 such as `/retest` are neither feedback nor a reply. With
 sources of both forges, source chips read "GitCode · cann" and rows show a small

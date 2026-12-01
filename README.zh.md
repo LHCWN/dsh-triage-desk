@@ -131,18 +131,24 @@ Toast 提示会写明智能体和终端，例如*已在 Ghostty 中打开 Codex�
 
 gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会加入**等待我审核**，你已通过、之后又有新提交或作者回复的请求会加入**等待我复审**，你自己未关闭的 GitCode 拉取请求会加入**我的 PR 收到的反馈**（你最后一条评论之后的评论，包括讨论串中的回复）、**可以合并**（GitCode 报告的所有合并门禁均通过）、**需要你处理**（合并冲突）和 **CI 失败**（头提交的 GitCode Actions 运行）；分配给你的未关闭议题，以及最近 30 天内在 GitCode 上仍为未读的提及，会加入**需要你处理**。在项目工作流中标为“已完成”但未关闭的议题仍会列出，因为 GitCode 的已分配议题列表不包含工作流状态；可以将其**延后**。GitCode 的提及在你从 GitCode 的通知中打开之前一直是未读（直接打开议题或拉取请求页面不会将其标为已读），将鼠标悬停在原因上即可看到这一说明；在别处已回复的提及，可以将其**延后**。GitHub 照常工作。只使用 GitHub 时，除了设置中一行折叠的 GitCode 条目外，不会看到任何变化。新议题目前只来自 GitHub；外部机器人只通过标签或评论报告的 CI 不会读取；GitCode 请求不经过 `HTTPS_PROXY`。GitCode 没有审核记录列表，因此复审依据它记录推送和通过操作的日志以及评论。作者推送后，GitCode 会重置你的通过状态；此时请求会以新提交为原因进入**等待我复审**，与 GitHub 拉取请求相同。没有新提交的重置（例如更换目标分支）会让请求回到**等待我审核**。作者通常会发表新评论，而不是在你的讨论串中回复，因此作者在你通过或你最后一条评论之后发表的评论都算作回复，除非它 @ 提及了其他人。GitCode 的拉取请求列表都不包含测试请求，因此测试请求通过你的 GitCode 拉取请求通知查找：通知发出不到 30 天时，测试请求会显示出来。
 
-1. 在 GitCode（AtomGit）上创建个人访问令牌（[方法](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)）。在令牌页面上把**用户**和**组织**设为只读，并授予拉取请求（`read_pr`）、议题（`read_issue`）和 notes（即评论和日志，`read_note`）的只读权限，以及 GitCode Actions 的读取权限。拥有全部权限的令牌把 Actions 列为 `all_action`，但 GitCode 拒绝时不说明缺少哪个权限，因此尚未确认哪一个只读项涵盖流水线运行：如果收件箱提示无法读取它们，请在令牌页面上允许 Actions。通知不需要额外权限。
-2. 用以下任一方式让 DSH 启动时能读取到它：
-   - 在 shell 配置文件（如 `~/.zshrc`）中导出 `GITCODE_TOKEN`（或 `GC_TOKEN`、`ATOMGIT_TOKEN`）；即使从程序坞或开始菜单启动 DSH 也能找到；
-   - 在 Windows 上执行 `setx GITCODE_TOKEN "<token>"`；
-   - 或使用 [`gc` CLI](https://gitcode.com/atomgit-cli/cli) 登录：`gc auth login`（Windows 上用 `gitcode auth login`，因为 `gc` 是 PowerShell 中 `Get-Content` 的别名）。
-3. 打开设置 → **连接** → **GitCode（AtomGit）**，点击**重新检查**。无需重启。
+设置 → **连接** → **GitCode（AtomGit）** 会带你完成同样的三个步骤：
 
-<img src="docs/screenshots/connections.png" width="680" alt="设置中的连接：GitHub 卡片折叠并显示账号，GitCode（AtomGit）卡片已连接，显示令牌来源、组织筛选和个人仓库开关">
+1. **在 GitCode 上创建令牌。** 在[令牌页面](https://atomgit.com/setting/token-classic)上把**用户**、**组织**、**拉取请求**、**议题**和 **Notes** 设为只读（对应权限 `read_user`、`read_groups`、`read_pr`、`read_issue` 和 `read_note`；notes 即评论和日志）。CI 运行还需要 GitCode Actions 的读取权限。拥有全部权限的令牌把 Actions 列为 `all_action`，但 GitCode 拒绝时不说明缺少哪个权限，因此尚未确认哪一个只读项涵盖流水线运行：如果收件箱提示无法读取它们，请在令牌页面上允许 Actions。通知不需要额外权限。
+2. **添加到 shell 配置文件**（如 `~/.zshrc`）：`export GITCODE_TOKEN=<token>`。即使从程序坞或开始菜单启动 DSH 也能找到。在 Windows 上执行 `setx GITCODE_TOKEN "<token>"`。
+3. 点击**重新检查**。无需重启。
 
-环境变量按 `GC_TOKEN`、`GITCODE_TOKEN`、`ATOMGIT_TOKEN` 的顺序查找，与 `gc` CLI 相同，因此收件箱和 `gc` 使用同一账号；卡片会显示使用的是哪一个。令牌只保留在你的电脑上：DSH 从不保存它，也只会把它发送给 GitCode API。
+<img src="docs/screenshots/connections.png" width="680" alt="设置中的连接：GitHub 卡片标题中显示账号，GitCode（AtomGit）卡片尚未连接，显示状态、三个编号步骤和折叠的详细信息">
 
-连接后，卡片显示账号、令牌来源、组织筛选（不勾选表示所有组织）和个人仓库开关，并能区分未找到令牌、令牌被拒绝或已过期、缺少权限、请求受限以及无法连接 GitCode 这几种情况。GitCode 没有机器人标记，因此按账号名称识别机器人；`/retest` 之类的斜杠命令既不算反馈，也不算回复。同时有两个平台的来源时，来源标签显示为“GitCode · cann”，每行带有小的平台标记。
+卡片标题始终显示状态：未连接、已连接（显示账号）、缺少权限、令牌被拒绝或已过期、请求受限、无法连接 GitCode，以及自托管 GitCode 的主机。连接出错时卡片会展开并说明如何处理；缺少的权限按令牌页面上的名称显示。
+
+卡片底部折叠的**其他连接方式和详细信息**：
+
+- 也可以不设置变量，改用 [`gc` CLI](https://gitcode.com/atomgit-cli/cli) 登录：`gc auth login`（Windows 上用 `gitcode auth login`，因为 `gc` 是 PowerShell 中 `Get-Content` 的别名）；
+- 也可以使用 `GC_TOKEN` 和 `ATOMGIT_TOKEN`。环境变量按 `GC_TOKEN`、`GITCODE_TOKEN`、`ATOMGIT_TOKEN` 的顺序查找，与 `gc` CLI 相同，因此收件箱和 `gc` 使用同一账号；卡片会显示使用的是哪一个；
+- 令牌只保留在你的电脑上：DSH 从不保存它，也只会把它发送给 GitCode API；
+- GitCode 在各分区中添加的内容，按 GitCode 适配器填充的分区列出。
+
+连接后，步骤会收起：卡片显示令牌来源和**重新检查**按钮、组织筛选（不勾选表示所有组织）和个人仓库开关。GitCode 没有机器人标记，因此按账号名称识别机器人；`/retest` 之类的斜杠命令既不算反馈，也不算回复。同时有两个平台的来源时，来源标签显示为“GitCode · cann”，每行带有小的平台标记。
 
 **在 GitCode 的行上启动智能体。** GitCode 的行与 GitHub 的行一样可以启动智能体、终端和 DSH 对话，分组也可以同时包含两个平台的行。内置模板有 GitCode 版本：用 `curl` 调用 GitCode API，并使用普通的 `git`，因此设置了令牌时不需要 GitCode CLI。审核模板逐条发表评论，从不批准、标记测试通过、解决讨论或合并。令牌从不经过 DSH：启动脚本在智能体运行的机器上（这台电脑，或使用自己令牌的 SSH 主机）按上面的顺序查找令牌，并以 `GITCODE_TOKEN` 交给智能体；找不到时会给出提示，但仍会启动智能体。要发表评论，该令牌需要拉取请求和议题的写权限。智能体通过标准输入把令牌交给 `curl`，从不作为命令参数。在 DSH 对话或复制的提示中，智能体使用它自己环境中的 `GITCODE_TOKEN` 或 `GC_TOKEN`，否则通过 `gc api`（Windows 上为 `gitcode api`）调用 API，因此从不读取 `gc` 的登录文件。为 GitCode 的行选择 SSH 主机时，会显示该主机是否有令牌。智能体在本地 Windows 电脑上运行时命令使用 PowerShell 语法，其他情况（包括 SSH 主机）使用 POSIX 语法。自托管 GitCode（`GC_HOST`）的行暂时不能启动智能体。详情与限制见[参考文档](docs/REFERENCE.md#gitcode-atomgit)。
 
