@@ -17,6 +17,7 @@
  *     BSD-style one whose probe shell leaves its process group, and the
  *     watchdog used without either; in a terminal (a pty), a zsh probe,
  *     ended or stopped, leaves the agent in the terminal's foreground;
+ *   - the SSH host check finds a profile token under a fish login shell;
  *   - the read and write commands the GitCode prompts give the agent
  *     (`gitcodeReadCommand`, `gitcodeWriteCommand`) are run against a local
  *     raw TCP server with a dummy token: the recorded request carries exactly
@@ -36,7 +37,7 @@ import path from 'node:path'
 import { VARIABLES } from '../forges/gitcode/credential.js'
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { gitcodeReadCommand, gitcodeWriteCommand, GITCODE_API } from '../forges/gitcode/prompts.js'
-import { buildClipboardLauncherScript, buildWindowsClipboardLauncherScript } from '../launcher.js'
+import { buildClipboardLauncherScript, buildWindowsClipboardLauncherScript, sshAgentProbe } from '../launcher.js'
 import { pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
 
 const windows = process.platform === 'win32'
@@ -329,7 +330,36 @@ async function posixCredentialCases() {
   console.log('timeout(1): %s', /\((GNU|uutils) coreutils\)/.test(version) ? version.split('\n')[0] : `${timeout || 'none'}, not GNU or uutils: the watchdog stops the probe`)
 }
 
-if (!windows) await posixCredentialCases()
+/**
+ * The SSH host check as an SSH host runs it: its login shell gets the
+ * `sh -c '…'` argument of `sshAgentProbe`. fish reads `\'` and `\\` inside
+ * single quotes as escapes, so the GitCode lines must reach sh unchanged
+ * under fish as under sh. Skipped without fish.
+ */
+async function sshHostCheckCases() {
+  const fish = which('fish')
+  if (!fish) {
+    console.log('skip the SSH host check under fish: no fish here')
+    return
+  }
+  const argument = sshAgentProbe('build', [gitcodeLaunch]).at(-1)
+  for (const loginShell of ['/bin/sh', fish]) {
+    // A token in the profile only, so the login-shell probe's printf (the line fish could break) must find it.
+    const home = await makeHome({ '.profile': 'export GITCODE_TOKEN=profile-token\n' })
+    const result = spawnSync(loginShell, ['-c', argument], {
+      encoding: 'utf8', timeout: 30_000, input: '',
+      env: { ...baseEnv, HOME: home, SHELL: loginShell },
+    })
+    const out = assertNoTokens(result.stdout + result.stderr, loginShell + ': the SSH host check')
+    assert.match(out, /__td_credential__gitcode\tpresent/, `${loginShell}: the SSH host check finds the token\n${out}`)
+  }
+  console.log('SSH host check: sh and fish (%s)', spawnSync(fish, ['--version'], { encoding: 'utf8' }).stdout.trim())
+}
+
+if (!windows) {
+  await posixCredentialCases()
+  await sshHostCheckCases()
+}
 
 /* ------------------------------------------- credential: PowerShell */
 
