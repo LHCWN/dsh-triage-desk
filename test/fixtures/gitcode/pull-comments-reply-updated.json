@@ -1,0 +1,200 @@
+{
+  "request": "GET /api/v5/repos/mindspore/hyper-parallel/pulls/2087/comments?direction=desc&per_page=50&page=1",
+  "status": 200,
+  "headers": {
+    "total_count": "10",
+    "total_page": "1"
+  },
+  "body": [
+    {
+      "id": 205813142,
+      "discussion_id": "35a321dc129f4b17a5f734ff1c4ee0cc635fd2e1",
+      "body": "<redacted>",
+      "created_at": "2026-12-01T17:27:24+08:00",
+      "updated_at": "2026-12-01T17:27:24+08:00",
+      "user": {
+        "id": "000000000000000000000d01",
+        "login": "ci-bot-e",
+        "name": "ci-bot-e",
+        "html_url": "https://gitcode.com/ci-bot-e"
+      },
+      "comment_type": "diff_comment",
+      "resolved": false,
+      "diff_position": {
+        "start_new_line": 1,
+        "end_new_line": 1,
+        "position_type": "text"
+      },
+      "reply": [
+        {
+          "id": 205814949,
+          "body": "<redacted>",
+          "created_at": "2026-12-01T17:29:59+08:00",
+          "updated_at": "2026-12-01T17:29:59+08:00",
+          "user": {
+            "id": "000000000000000000000d01",
+            "login": "ci-bot-e",
+            "name": "ci-bot-e",
+            "html_url": "https://gitcode.com/ci-bot-e"
+          }
+        },
+        {
+          "id": 205814950,
+          "body": "<redacted>",
+          "created_at": "2026-12-01T17:29:59+08:00",
+          "updated_at": "2026-12-01T17:29:59+08:00",
+          "user": {
+            "id": "000000000000000000000d01",
+            "login": "ci-bot-e",
+            "name": "ci-bot-e",
+            "html_url": "https://gitcode.com/ci-bot-e"
+          }
+        }
+      ]
+    },
+    {
+      "id": 205813121,
+      "discussion_id": "8bb4e4a068152603f94852392c3b9afb82b9fe59",
+      "body": "<redacted>",
+      "created_at": "2026-12-01T17:27:22+08:00",
+      "updated_at": "2026-12-01T17:27:22+08:00",
+      "user": {
+        "id": "000000000000000000000d01",
+        "login": "ci-bot-e",
+        "name": "ci-bot-e",
+        "html_url": "https://gitcode.com/ci-bot-e"
+      },
+      "comment_type": "diff_comment",
+      "resolved": false,
+      "diff_position": {
+        "start_new_line": 1,
+        "end_new_line": 1,
+        "position_type": "text"
+      }
+    },
+    {
+      "id": 205811967,
+      "discussion_id": "84e38c6167e6b97c77b91f01ab73cdcd344ac1b0",
+      "body": "<redacted>",
+      "created_at": "2026-12-01T17:25:27+08:00",
+      "updated_at": "2026-12-01T17:25:27+08:00",
+      "user": {
+        "id": "000000000000000000000d01",
+        "login": "ci-bot-e",
+        "name": "ci-bot-e",
+        "html_url": "https://gitcode.com/ci-bot-e"
+      },
+      "comment_type": "diff_comment",
+      "resolved": false,
+      "diff_position": {
+        "start_new_line": 1,
+        "end_new_line": 1,
+        "position_type": "text"
+      }
+    },
+    {
+      "id": 205811921,
+      "discussion_id": "4f6af631b79233e49c4f79fb764f2078f1fa3416",
+      "body": "<redacted>",
+      "created_at": "2026-12-01T17:25:23+08:00",
+      "updated_at": "2026-12-01T17:25:23+08:00",
+      "user": {
+        "id": "000000000000000000000d01",
+        "login": "ci-bot-e",
+        "name": "ci-bot-e",
+        "html_url": "https://gitcode.com/ci-bot-e"
+      },
+      "comment_type": "diff_comment",
+      "resolved": false,
+      "diff_position": {
+        "start_new_line": 1,
+        "end_new_line": 1,
+        "position_type": "text"
+      }
+    },
+    {
+      "id": 205127469,
+      "discussion_id": "3e916e60e4a7d174c78575cb4378cbf05fda152e",
+      "body": "<redacted>",
+      "created_at": "2026-11-29T23:50:25+08:00",
+      "updated_at": "2026-11-29T23:50:25+08:00",
+      "user": {
+        "id": "000000000000000000000d02",
+        "login": "ci-bot-f",
+        "name": "ci-bot-f",
+        "html_url": "https://gitcode.com/ci-bot-f"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204821711,
+      "discussion_id": "b2f7b262b794a10699db6afe58c6045080ddd42c",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T11:01:53+08:00",
+      "updated_at": "2026-11-28T11:01:53+08:00",
+      "user": {
+        "id": "000000000000000000000d03",
+        "login": "ci-bot-g",
+        "name": "ci-bot-g",
+        "html_url": "https://gitcode.com/ci-bot-g"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204821479,
+      "discussion_id": "e88b1d96b73250d58c2ba186eff997c10ef8169b",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T11:01:25+08:00",
+      "updated_at": "2026-11-28T11:01:25+08:00",
+      "user": {
+        "id": "000000000000000000000d03",
+        "login": "ci-bot-g",
+        "name": "ci-bot-g",
+        "html_url": "https://gitcode.com/ci-bot-g"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204821458,
+      "discussion_id": "52af1f745b87e257261183371287a543ebe06dbe",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T11:01:23+08:00",
+      "updated_at": "2026-11-28T11:01:23+08:00",
+      "user": {
+        "id": "000000000000000000000d04",
+        "login": "user-dd",
+        "name": "user-dd（机器人）",
+        "html_url": "https://gitcode.com/user-dd"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204821397,
+      "discussion_id": "efb72afde5157cbf1c23475715fad3ef85db991d",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T11:01:13+08:00",
+      "updated_at": "2026-11-28T11:01:13+08:00",
+      "user": {
+        "id": "000000000000000000000d03",
+        "login": "ci-bot-g",
+        "name": "ci-bot-g",
+        "html_url": "https://gitcode.com/ci-bot-g"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 204821388,
+      "discussion_id": "daeeb06dd70532cc48ffecbd45431f86c57dd5e4",
+      "body": "<redacted>",
+      "created_at": "2026-11-28T11:01:12+08:00",
+      "updated_at": "2026-11-28T11:01:12+08:00",
+      "user": {
+        "id": "000000000000000000000d03",
+        "login": "ci-bot-g",
+        "name": "ci-bot-g",
+        "html_url": "https://gitcode.com/ci-bot-g"
+      },
+      "comment_type": "pr_comment"
+    }
+  ]
+}

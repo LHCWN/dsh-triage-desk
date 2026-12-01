@@ -197,8 +197,11 @@ files `npm pack` ships and fails on a missing one.
   is not read again until a newer notification about it; for each of
   the viewer's pull requests, those
   checked longest ago first, its detail, its head commit's pipeline runs and
-  its comments newest first until the newest one from a person, bots and
-  bot commands skipped (a `truncated-history` limit past 60); last, queued
+  its comments with their threads, newest first, at most `MAX_THREAD_PAGES`
+  (`threadComments`; a thread sits at its opening comment, so any thread
+  may hold the newest reply), kept as the newest from a person, bots, bot
+  commands and GitCode's "changed this line" push notes skipped (a
+  `truncated-history` limit past 150 threads); last, queued
   once its detail says so, for a request the viewer accepted in every role
   naming them (`viewerAccepted`, with `viewerReviewState`), its log (`operate_logs`, newest first until
   the viewer's newest acceptance, `MAX_LOG_PAGES`) and its comments with
@@ -922,8 +925,9 @@ binding persist.
     recorded repository issue rows for `/user/issues` rows (`assignedIssue`),
     mention notifications in the recorded entry shape (`mentionOf`), the
     viewer put into recorded detail roles or made the author for
-    `created_by_me` (`myPulls`, `minePulls`), and comments and v8 pipeline
-    runs served per pull request; `acceptedRequest` is the recorded
+    `created_by_me` (`myPulls`, `minePulls`), and comments (threads built
+    with `threadOf` and `replyOf`) and v8 pipeline runs served per pull
+    request; `acceptedRequest` is the recorded
     openHiTLS/openhitls#1120 as a request the viewer accepted, with its log
     (`acceptedLog`), pushes (`pushLog`) and a review thread (`reviewThread`);
     `resetRequest` is the recorded sandbox me/td-sandbox-a#6, an assignee
@@ -934,7 +938,7 @@ binding persist.
     request budget, no token or email in any output);
     `test/gitcode-my-pulls.test.js` the viewer's pull requests (the gates
     failing closed, CI from runs and the green-checks setting, feedback and
-    bots, zone-less times, comment caching, re-checks and their order, the
+    bots, replies in threads and push notes, zone-less times, comment caching, re-checks and their order, the
     cap, a refresh at the cap under simulated latency and the read deadline,
     an hour at the shortest interval, and one snapshot store over GitHub and
     GitCode); `test/gitcode-issues-mentions.test.js` assigned issues and

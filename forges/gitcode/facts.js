@@ -297,11 +297,11 @@ const MENTION = /(?:^|[^\w-])@[\w-]/
 const mentions = (body) => typeof body === 'string' && MENTION.test(body.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]*`/g, ' '))
 
 /**
- * A review request's comments (`rows`, any order) as `Comment`s, each thread
+ * A pull request's comments (`rows`, any order) as `Comment`s, each thread
  * flattened: a comment's `reply` list holds the replies of its thread (#74,
  * `pull-comments-reply`), which GitCode does not list on their own. A reply
  * answers the comment before it in the thread (`replyTo`), as GitCode shows
- * a thread. A top-level comment of the pull request's `author` that
+ * a thread. A top-level comment of the pull request's `author` (if given) that
  * @-mentions no one answers the viewer: authors answer a review with a new
  * comment rather than inside the reviewer's thread (issue 84,
  * `pull-comments-top-level-reply`), and such a comment names no one it

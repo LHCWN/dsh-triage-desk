@@ -402,3 +402,30 @@ test('the author answers a review with a new top-level comment, not a reply in t
   assert.notEqual(answer.discussion_id, mine.discussion_id)
   assert.ok(Date.parse(answer.created_at) > Date.parse(mine.created_at))
 })
+
+test('newest first, a thread stays at its opening comment: a reply in an older thread can be the newest comment, and the reply leaves the thread\'s updated_at', () => {
+  const answer = fixture('pull-comments-thread-reply')
+  const opened = answer.body.map((comment) => Date.parse(comment.created_at))
+  assert.deepEqual(opened, [...opened].sort((a, b) => b - a))
+  const newestTop = Math.max(...opened)
+  const last = answer.body.at(-1)
+  const newestReply = last.reply.at(-1)
+  assert.ok(Date.parse(newestReply.created_at) > newestTop, 'the last thread read holds the newest comment')
+  assert.ok(Date.parse(last.updated_at) < Date.parse(newestReply.created_at))
+  // The pull request's author answers inside the reviewer's threads, and GitCode notes a push to a commented line there in the author's name.
+  assert.notEqual(newestReply.user.login, last.user.login)
+  assert.ok(last.reply.some((reply) => reply.user.login === newestReply.user.login && /^changed this line on \[[0-9a-f]{8}\]\(/.test(reply.body)))
+})
+
+test('a reply in a thread moves the pull request\'s updated_at, and notes counts top-level comments only', () => {
+  const comments = fixture('pull-comments-reply-updated')
+  const [row] = body('repo-pulls-reply-updated')
+  const [thread] = comments.body
+  const newest = thread.reply.at(-1).created_at
+  assert.ok(comments.body.every((comment) => Date.parse(comment.created_at) < Date.parse(newest)), 'the newest comment is a reply')
+  assert.equal(row.updated_at, newest)
+  // The whole answer: notes and total_count count its top-level comments, not the replies.
+  assert.equal(comments.body.length, Number(comments.headers.total_count))
+  assert.equal(row.notes, comments.body.length)
+  assert.ok(thread.reply.length > 0)
+})

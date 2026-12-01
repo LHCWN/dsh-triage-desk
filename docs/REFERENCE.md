@@ -207,9 +207,11 @@ you or the machine.
    then for each of your pull requests its detail (the merge gates: list rows
    don't carry them, and their `mergeable` can be out of date), its pipeline
    runs (`GET /api/v8/repos/{owner}/{repo}/actions/runs?pull_request_id=N`)
-   and its comments, newest first, until the newest one from a person. Comments are
+   and its comments with their threads (`GET …/pulls/{number}/comments?direction=desc`,
+   50 a page, at most 3 pages). Comments are
    read again only when the pull request's `updated_at` or comment count
-   changed; gates and CI are read on every refresh, because a pipeline can
+   changed (a reply in a thread changes `updated_at` but not the count);
+   gates and CI are read on every refresh, because a pipeline can
    finish and a conflict appear without either changing;
 5. last, for each request you accepted in every role that names you, its log
    (`GET …/pulls/{number}/operate_logs`, newest first, 50 a page, until your
@@ -263,17 +265,16 @@ and only if GitCode sent one.
 whether GitCode notifies a tester added after the pull request was opened.
 Where the detail read doesn't name you in any role, the row is shown rather
 than dropped. For your pull requests: what `ci_state_passed` says for a
-failing pipeline the repository doesn't require, and which events change
-`updated_at` and the comment count. For issues and mentions: that an issue
+failing pipeline the repository doesn't require, and which events besides a
+push, a comment and a reply change `updated_at` and the comment count. For issues and mentions: that an issue
 "in progress" is listed (it should be: see below), what a real mention's
 link and text look like, and
 which token permission `/notifications` needs. For re-review: whether a
 rejected approval keeps `accept` true,
 whether every repository logs acceptances and resets as the public ones do,
-whether a push resets an approver's or a tester's acceptance as it does a
-reviewer's, and whether a reply inside a thread changes `updated_at` (a push
-and a top-level comment do; until then the log and comments of a request you
-accepted are read on every refresh).
+and whether a push resets an approver's or a tester's acceptance as it does a
+reviewer's. The log and comments of a request you accepted are read on every
+refresh.
 
 **Your pull requests.**
 
@@ -300,7 +301,11 @@ accepted are read on every refresh).
   an external bot reports only through labels (`CI:successful`) or comments
   isn't read.
 - *Feedback on my PRs* lists a pull request with a comment from someone else
-  after your last comment. Comments made only of slash commands for GitCode's
+  after your last comment. A reply inside a thread counts like any comment,
+  someone else's as feedback and yours as your answer, wherever its thread
+  started. GitCode's "changed this line on …" note, which it adds to a thread
+  in your name when a push changes the commented line, is not an answer.
+  Comments made only of slash commands for GitCode's
   bots (`/lgtm`, `/approve`, `/retest`, `/compile` and the like), yours
   included, are neither feedback nor a reply. GitCode has no bot flag, so an
   account counts as a bot when its login contains `bot` or `robot` as a word
@@ -309,8 +314,10 @@ accepted are read on every refresh).
   reviews as mine* setting: CI notices posted on every push ask nothing of
   you and don't answer anyone. If your agent replies through a bot account,
   add that login to `forges.gitcode.meLogins` so its replies count as yours.
-  Comments are read newest first up to 60; when all 60 are from bots, the
-  refresh notes that older comments weren't read (`truncated-history`).
+  Comments are read with their threads up to 150 threads, newest first by
+  when the thread started; on a longer pull request the refresh notes that
+  older threads weren't read (`truncated-history`), since one of them may
+  hold a newer reply.
 - Times GitCode sends without a zone are read in its `+08:00`, the zone of
   every time it sends with one.
 

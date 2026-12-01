@@ -251,7 +251,8 @@ gitcode.com and atomgit.com are one platform. Connecting it adds its review
 requests to **Awaiting my review**, the requests you accepted that got new
 commits or a reply from the author since to **Awaiting my re-review**, and
 your own open GitCode pull requests to
-**Feedback on my PRs** (comments after your last one), **Ready to merge**
+**Feedback on my PRs** (comments after your last one, replies inside
+discussion threads included), **Ready to merge**
 (every merge gate GitCode reports passes), **Needs your action** (merge
 conflicts) and **CI is failing** (the GitCode Actions runs of the head
 commit). Open issues assigned to you, and mentions from the last 30 days that

@@ -29,10 +29,10 @@
  *    `mergeable_state`, and their `mergeable` can be stale, #70), its
  *    pipeline runs (`/api/v8/…/actions/runs?pull_request_id=N`) and, unless
  *    its `updated_at` and comment count (`notes`) are unchanged since the
- *    last read, its comments, newest first, until the newest one from a
- *    person; last, for each review request the viewer accepted in every role
- *    that names them, its log (`…/operate_logs`, newest first until the
- *    viewer's newest acceptance) and its comments with their threads, for
+ *    last read, its comments with their threads, newest first; last, for
+ *    each review request the viewer accepted in every role that names
+ *    them, its log (`…/operate_logs`, newest first until the viewer's
+ *    newest acceptance) and its comments with their threads, for
  *    re-review (#74); and for each one still pending for the viewer, unless
  *    it is unchanged since the last read (below), at most
  *    `MAX_PENDING_LOGS` a read, its log the same way, and only when that
@@ -41,16 +41,17 @@
  * No repository is enumerated.
  *
  * Gates and CI are read on every refresh: a pipeline can finish, and a
- * conflict appear, without `updated_at` changing (#70). The viewer's pull
+ * conflict appear, without `updated_at` changing (#70). Comments are not:
+ * a comment, and a reply in a thread, change `updated_at` (issue 84, and
+ * for a reply `repo-pulls-reply-updated`, issue 97). The viewer's pull
  * requests checked longest ago go first, so a refresh the budget or the
  * deadline cuts short checks the rest next time; one left unchecked keeps
  * its last state, which never counts as ready to merge.
  *
  * The log and comments of an accepted request are read on every refresh as
- * well: a push and a top-level comment change `updated_at`, accepting does
- * not (issue 84), but whether a reply inside a thread changes it is to be
- * confirmed, and missing one would hide the row. When they can't be read,
- * the viewer's acceptance counts as unknown, so the request is shown under
+ * well, although everything they hold (a push, a comment, a reply) changes
+ * `updated_at`; accepting does not (issue 84). When they can't be read, the
+ * viewer's acceptance counts as unknown, so the request is shown under
  * review rather than lost. What a pending request's log said is kept: one
  * found reset by a push until its `updated_at` moves (a comment, or another
  * push), one found not reset until its head moves, since only a push brings
@@ -59,7 +60,7 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { checksOf, commentFact, gitcodeTime, headTime, issueFact, latestIso, logFacts, loginOf, mentionFact, namesViewer, notifiedPull, pullFact, pullRepo, threadComments, utcIso, viewerAccepted, viewerReviewState, viewerRoles } from './facts.js'
+import { checksOf, gitcodeTime, headTime, issueFact, latestIso, logFacts, loginOf, mentionFact, namesViewer, notifiedPull, pullFact, pullRepo, threadComments, utcIso, viewerAccepted, viewerReviewState, viewerRoles } from './facts.js'
 import { parseGitcodeUrl } from './links.js'
 
 /**
@@ -118,13 +119,11 @@ const MAX_PAGES = 4
  * organization's few requests stay found behind hundreds of newer ones.
  */
 const MAX_FILTERED_PAGES = 10
-/** Comments are read newest first, this many a page, until the newest one from a person. */
-const COMMENT_PAGE_SIZE = 20
-const MAX_COMMENT_PAGES = 3
 /**
  * A review request the viewer accepted: its log (`operate_logs`, newest
- * first) this many a page, until the viewer's newest acceptance, and its
- * comments with their threads, this many a page. GitCode has no reviews list
+ * first) this many a page, until the viewer's newest acceptance. Its
+ * comments, and the viewer's own pull requests' comments, are read with
+ * their threads, this many a page. GitCode has no reviews list
  * (#70), so these say what followed the acceptance: a push, logged as "added
  * N commit(s)", or the author's reply. How a person's acceptance and its
  * reset are logged comes from public pull requests (#74) and, for an
@@ -135,6 +134,7 @@ const LOG_PAGE_SIZE = 50
 const MAX_LOG_PAGES = 3
 const THREAD_PAGE_SIZE = 50
 const MAX_THREAD_PAGES = 3
+const MAX_THREADS = MAX_THREAD_PAGES * THREAD_PAGE_SIZE
 /** Pipeline runs of one pull request, this many a page. */
 const RUN_PAGE_SIZE = 50
 const MAX_RUN_PAGES = 2
@@ -153,6 +153,12 @@ const commandsOnly = (body) => typeof body === 'string' && body.trim() !== '' &&
     const command = /^\/([\w-]+)(?:\s|$)/.exec(line.trim())
     return line.trim() === '' || (command !== null && BOT_COMMANDS.has(command[1].toLowerCase()))
   })
+/**
+ * GitCode's note in a thread when a push changes the line it comments on
+ * ("changed this line on [<sha>](…)", `pull-comments-reply`), in the
+ * pusher's name: a push, neither feedback nor a reply.
+ */
+const pushNote = (body) => typeof body === 'string' && /^changed this line on \[[0-9a-f]{7,40}\]\(/.test(body)
 /** Whether a comment gives a review command (`/lgtm`, `/approve`): a reviewer's approval in repositories whose bots act on them. */
 const reviewCommand = (body) => typeof body === 'string' && /^\s*\/(?:lgtm|approve)(?:\s|$)/im.test(body)
 
@@ -585,11 +591,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     // Reset with no push since the acceptance (a target-branch change): open again, nothing new to look at.
     if (pending && !pushedAfter(headTime(log, headOf(pull.detail), log.acceptedAt), log.acceptedAt)) return true
     try {
-      const rows = []
-      await readCommentPages(pull, THREAD_PAGE_SIZE, MAX_THREAD_PAGES, (body) => {
-        rows.push(...body)
-        return false
-      })
+      const { rows } = await readThreads(pull)
       if (aborted()) return false
       // A slash command to a bot is no one's reply and no review (`/compile`
       // after a push is not a look at it), unless it is the viewer's `/lgtm` or `/approve`.
@@ -611,12 +613,22 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     }
     return false
   }
-  // A pull request's comments, newest first, `size` a page, at most `max` pages, until `take(rows)` says it has what it needs.
-  const readCommentPages = (pull, size, max, take) => readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/comments`, { direction: 'desc' },
-    { size, max, api: 'v5' }, ({ body }) => {
-      if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered comments with something other than a list', { reason: 'bad-response' })
-      return take(body)
-    })
+  // A pull request's comments with their threads (`reply`), newest first,
+  // at most `MAX_THREAD_PAGES` pages; resolves the rows and whether they are
+  // all of them. A thread sits at its opening comment, and a reply moves
+  // neither the thread's `updated_at` nor the pull request's `notes`
+  // (`pull-comments-thread-reply`, issue 97), so any thread may hold the
+  // newest reply.
+  const readThreads = async (pull) => {
+    const rows = []
+    const complete = await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/comments`, { direction: 'desc' },
+      { size: THREAD_PAGE_SIZE, max: MAX_THREAD_PAGES, api: 'v5' }, ({ body }) => {
+        if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered comments with something other than a list', { reason: 'bad-response' })
+        rows.push(...body)
+        return false
+      })
+    return { rows, complete }
+  }
   // A token that may not read GitCode Actions is told once: no further runs are read this time.
   let runsForbidden = false
   const readRuns = async (pull) => {
@@ -641,27 +653,25 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       failed(error, `GitCode pipeline runs of ${pull.repo.slug}#${pull.number}`)
     }
   }
-  // Newest first until the newest comment from a person: the viewer's own
-  // (answered) or someone else's (newer than the viewer's last, so
-  // feedback). This mirrors the feedback rule in `classify.js`.
+  // Every comment with its thread, kept as the newest from a person: the
+  // viewer's own (answered) or someone else's (newer than the viewer's last,
+  // so feedback). This mirrors the feedback rule in `classify.js`. A reply
+  // in any thread counts like a top-level comment.
   const readComments = async (pull) => {
     try {
-      const comments = []
-      const reached = await readCommentPages(pull, COMMENT_PAGE_SIZE, MAX_COMMENT_PAGES, (body) => {
-        for (const row of body) {
-          const comment = commentFact(row)
-          if (comment === null || comment.author === null || commandsOnly(comment.body)) continue
-          // Bots are ignored (`classify.js`), unless the viewer named one in `meLogins`.
-          if (comment.author.isBot === true && !isViewer(me, comment.author.login)) continue
-          comments.push(comment)
-          return true
-        }
-        return false
-      })
+      const { rows, complete } = await readThreads(pull)
       if (aborted()) return
+      // Threads flattened, with no author to answer the viewer: their own.
+      // Bots are ignored (`classify.js`), unless the viewer named one in
+      // `meLogins`: `threadComments` spells the viewer's logins as `me[0]`.
+      const newest = threadComments(rows, viewerIs, me[0])
+        .filter((comment) => comment.author !== null && (comment.author.isBot !== true || comment.author.login === me[0]) &&
+          !commandsOnly(comment.body) && !pushNote(comment.body))
+        .reduce((kept, comment) => (kept === null || (comment.at || '') > (kept.at || '') ? comment : kept), null)
+      const comments = newest === null ? [] : [newest]
       pull.comments = comments
-      // `reached`: false when the read stopped at the window with only bots read.
-      cache.comments.set(pull.id, { updatedAt: pull.row.updated_at, notes: pull.row.notes, comments, reached })
+      // `complete`: false when threads were left unread, which may hold a newer reply.
+      cache.comments.set(pull.id, { updatedAt: pull.row.updated_at, notes: pull.row.notes, comments, complete })
     } catch (error) {
       failed(error, `GitCode comments of ${pull.repo.slug}#${pull.number}`)
     }
@@ -773,10 +783,10 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       `GitCode: on ${cutLogs} review requests you accepted, the newest ${MAX_LOG_PAGES * LOG_PAGE_SIZE} log entries show neither your acceptance nor a push, so they are listed under review`))
   }
   // Counted over the comments shown, read now or cached, so a cut read stays reported.
-  const unreached = shownMine.filter((pull) => !gone.has(pull.id) && cache.comments.has(pull.id) && !cache.comments.get(pull.id).reached).length
+  const unreached = shownMine.filter((pull) => !gone.has(pull.id) && cache.comments.has(pull.id) && !cache.comments.get(pull.id).complete).length
   if (unreached > 0) {
-    warnings.push(limitWarning('truncated-history', { comments: MAX_COMMENT_PAGES * COMMENT_PAGE_SIZE, pulls: unreached },
-      `GitCode: on ${unreached} of your pull requests, only the newest ${MAX_COMMENT_PAGES * COMMENT_PAGE_SIZE} comments were read, all from bots`))
+    warnings.push(limitWarning('truncated-history', { comments: MAX_THREADS, pulls: unreached },
+      `GitCode: on ${unreached} of your pull requests, only the ${MAX_THREADS} most recently started comment threads were read`))
   }
 
   // Assigned issues and mentions: no further request. A mention's

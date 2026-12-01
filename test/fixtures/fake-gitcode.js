@@ -167,6 +167,12 @@ export const commentOf = (id, login, at, body = '<redacted>', name = login) => (
   id, discussion_id: String(id).padStart(40, '0'), comment_type: 'pr_comment', body, created_at: at, updated_at: at, user: commenter(login, name),
 })
 
+/** A reply in a thread as GitCode nests it (`pull-comments-reply`), by `login` at `at`. */
+export const replyOf = (id, login, at, body = '<redacted>') => ({ id, body, created_at: at, updated_at: at, user: commenter(login) })
+
+/** `comment` (`commentOf`) as an inline comment opening a thread that holds `replies` (`replyOf`); a reply leaves its `updated_at`. */
+export const threadOf = (comment, ...replies) => ({ ...comment, comment_type: 'diff_comment', resolved: false, reply: replies })
+
 /** The key of openHiTLS/openhitls#1120, the recorded pull request of `acceptedRequest`. */
 export const ACCEPTED = 'openHiTLS/openhitls#1120'
 
