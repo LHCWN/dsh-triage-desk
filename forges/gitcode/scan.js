@@ -35,10 +35,10 @@
  *    viewer's newest acceptance) and its comments with their threads, for
  *    re-review (#74); and for each one still pending for the viewer, unless
  *    it is unchanged since the last read (below), at most
- *    `MAX_PENDING_LOGS` a read, the first log page,
- *    and only when that shows a reset of the viewer's acceptance, the rest
- *    of the log up to that acceptance and, after a push since it, the
- *    comments (issue 84: a push resets an acceptance).
+ *    `MAX_PENDING_LOGS` a read, its log up to the newest push (at most
+ *    `MAX_LOG_PAGES`), and only when that shows a reset of the viewer's
+ *    acceptance, the rest of the log up to that acceptance and, after a push
+ *    since it, the comments (issue 84: a push resets an acceptance).
  * No repository is enumerated.
  *
  * Gates and CI are read on every refresh: a pipeline can finish, and a
@@ -523,9 +523,9 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // request stays `unconfirmed`. A 403 or 404 on the log turns re-review off
   // for that repository in this read: one organization's policy, or a
   // deployment without the endpoint.
-  // A pending request (not `accepted`) reads its log only while it shows a
-  // reset of the viewer: its first page shows none for a request never
-  // accepted (one request); reset with no push since the acceptance, or
+  // A pending request (not `accepted`) reads its log until the newest push,
+  // and past it only after a reset of the viewer: for a request never
+  // accepted, usually one page; reset with no push since the acceptance, or
   // with the acceptance older than the pages read, it reads no comments.
   // Resolves true once the request is decided (read, or found to need no
   // more), so the scan cache can keep the answer. A refused log decides a
@@ -555,7 +555,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       complete = await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/operate_logs`, {}, { size: LOG_PAGE_SIZE, max: MAX_LOG_PAGES, api: 'v5' }, ({ body }) => {
         if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered a log with something other than a list', { reason: 'bad-response' })
         log = logFacts(body, viewerIs, log)
-        return log.acceptedAt !== null || (pending && log.resetAt === null)
+        // Pending: the newest push without a reset of the viewer before it says no push reset them since.
+        return log.acceptedAt !== null || (pending && log.resetAt === null && log.pushedAt !== null)
       })
     } catch (error) {
       if (error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {

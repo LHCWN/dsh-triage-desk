@@ -216,9 +216,10 @@ you or the machine.
    newest acceptance, at most 3 pages) and its comments with their threads
    (`GET …/pulls/{number}/comments?direction=desc`, 50 a page, at most 3
    pages), for re-review (below), read again on every refresh. For each
-   request still pending for you, its log's first page, to see whether a
-   push reset your acceptance: only when that page shows a reset of yours
-   are the next pages read, up to your acceptance, and only when a push
+   request still pending for you, its log up to the newest push (one page
+   for most requests, at most 3), to see whether a push reset your
+   acceptance: only when it shows a reset of yours is the log read further,
+   up to your acceptance, and only when a push
    followed your acceptance are the comments read. A push or a comment
    changes the pull request's `updated_at`, an acceptance doesn't. A request
    found reset is read again once `updated_at` changes; one found not reset

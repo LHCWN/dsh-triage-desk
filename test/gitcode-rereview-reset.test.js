@@ -70,9 +70,10 @@ test('a pending request\'s log is read again only once its updated_at moved: a p
 
 test('a request I never accepted reads one log page, no comments, and no log again until a push', async () => {
   const requests = requestsOf([syntheticRow('cann/ops-nn', 7)])
-  // A busy log: 50 newest entries without a reset of mine, more behind them.
+  // A busy log: the newest push on the first page, without a reset of mine, and more entries behind it.
   const label = acceptedLog().find((entry) => entry.action === 'label')
-  requests.logs = { 'cann/ops-nn#7': Array.from({ length: 120 }, (_, index) => ({ ...label, id: index })) }
+  const churn = Array.from({ length: 120 }, (_, index) => ({ ...label, id: index }))
+  requests.logs = { 'cann/ops-nn#7': [...churn.slice(0, 10), pushLog('2026-11-30T10:00:00+08:00', 'c0ffee00'), ...churn.slice(10)] }
   const { read } = await setup(requests)
   const first = await read()
   assert.deepEqual(reasons(first.classified), { review: ['gitcode:pr:cann/ops-nn#7 review-requested'] })
@@ -107,6 +108,23 @@ test('my acceptance after the reset closes the request: it is mine again, read a
   }))
   const { classified } = await read()
   assert.deepEqual(reasons(classified), {})
+})
+
+test('a reset behind a full first page without a push is found on the next pages; without a push or reset in three pages, the request stays open', async () => {
+  const [push, reset, accept] = recorded('pull-operate-logs-reset-push').body
+  const label = acceptedLog().find((entry) => entry.action === 'label')
+  const churn = (count) => Array.from({ length: count }, (_, index) => ({ ...label, id: index, created_at: '2026-12-01T20:00:00+08:00' }))
+  // 60 newer entries (labels, gates): the push and its reset on page 2.
+  const behind = await setup(resetRequest({ logs: [...churn(60), push, reset, accept] }))
+  const found = await behind.read()
+  assert.deepEqual(reasons(found.classified), { rereview: [`${ID} changes-after-my-review`] })
+  assert.equal(found.seen.filter((entry) => entry.startsWith(LOGS)).length, 2)
+  // 150 newer entries: three pages without a push or a reset, read once, then kept until a push.
+  const far = await setup(resetRequest({ logs: [...churn(150), push, reset, accept] }))
+  const cut = await far.read()
+  assert.deepEqual(reasons(cut.classified), { review: [`${ID} review-requested`] })
+  assert.equal(cut.seen.filter((entry) => entry.startsWith(LOGS)).length, 3)
+  assert.deepEqual((await far.read()).seen, [PULL])
 })
 
 test('a reset on the first log page is followed to my acceptance; with my acceptance older than the pages read, the request stays open', async () => {
