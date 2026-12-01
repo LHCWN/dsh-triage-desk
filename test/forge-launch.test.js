@@ -337,16 +337,16 @@ test('every registered forge tells an agent how to reach it: its own text for ev
   }
 })
 
-test('a template that is only the link asks the agent nothing, so it gets no note; the host\'s draft fallback does', () => {
+test('a template that is only the link keeps the note of a forge that has one there, and gets no GitHub note, as before', () => {
   const config = { scenarios: [
     { id: 'just-link', label: 'Just the link', scope: 'item', sections: ['review'], prompt: '{url}' },
     { id: 'just-links', label: 'Just the links', scope: 'section', sections: ['review'], prompt: ' {links}\n' },
   ] }
   const { renderScenarioPrompt } = launchFor({ config })
   assert.equal(renderScenarioPrompt({ url: GITHUB_PR, scenario: 'just-link' }).prompt, GITHUB_PR)
-  assert.equal(renderScenarioPrompt({ url: FAKE_MR, scenario: 'just-link' }).prompt, FAKE_MR)
+  assert.equal(renderScenarioPrompt({ url: FAKE_MR, scenario: 'just-link' }).prompt, FAKE_MR + '\n\n' + NOTE('posix'), 'an agent given only a link would reach for gh')
   const group = renderScenarioPrompt({ scenario: 'just-links', section: 'review', urls: [GITHUB_PR, FAKE_MR] }).prompt
-  assert.ok(!group.includes(GITHUB_NOTE) && !group.includes(NOTE('posix')), group)
+  assert.ok(!group.includes(GITHUB_NOTE) && group.includes('### Fake\n\n' + NOTE('posix')), group)
   // No template applies to a row of an unknown section: the host's draft asks the agent to work on it.
   const draft = launchFor({ config }).renderScenarioPrompt({ url: 'https://github.com/acme/widgets/tree/main' }).prompt
   assert.equal(draft, 'Work on https://github.com/acme/widgets/tree/main\n\n' + GITHUB_NOTE)

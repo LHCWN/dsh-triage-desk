@@ -718,7 +718,7 @@ edited template, a custom one, a group that mixes forges, and the plain draft
 a row gets when no template applies get each forge's tooling note: on GitHub
 rows the `gh` commands for pull requests, issues, reviews and replies, on
 GitCode rows the API commands and the token rules. A template that is only the
-link (`{url}` or `{links}`) gets no note. The preview of a built-in template
+link (`{url}` or `{links}`) gets GitCode's note but not GitHub's. The preview of a built-in template
 says which forges in your inbox use their own text instead.
 On GitHub, the review scenarios (*Review this PR*, *Re-review after changes*, *Review
 everything awaiting me*) flag only problems the PR introduces that are worth

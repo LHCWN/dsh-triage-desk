@@ -69,7 +69,13 @@ export function githubPrompt(id) {
   return Object.hasOwn(TEMPLATES, id) ? TEMPLATES[id] : null
 }
 
-/** Told to an agent whose prompt is not GitHub's own text: an edited prompt, a group spanning forges. */
-export function githubToolingNote() {
+/**
+ * Told to an agent whose prompt is not GitHub's own text: an edited prompt, a
+ * group spanning forges. Nothing for a template that is only the link: an
+ * agent given a GitHub link reaches for `gh` by itself, and GitHub rows got
+ * no note there before GitHub had one.
+ */
+export function githubToolingNote({ linkOnly = false } = {}) {
+  if (linkOnly) return ''
   return 'GitHub items: use the `gh` CLI with `-R OWNER/REPO` (OWNER/REPO and N from the item\'s link). Read a pull request with `gh pr view N --json headRefOid` and `gh pr diff N`, check it out with `gh pr checkout N`, and read failing checks with `gh pr checks N` and `gh run view <run-id> --log-failed`. Read an issue with `gh issue view N --comments`, search open issues with `gh issue list --search <words>`, and list labels with `gh label list`. Post a review as one `gh api repos/OWNER/REPO/pulls/N/reviews` call with commit_id set to the head you reviewed, event COMMENT and inline comments (path, line, side RIGHT, or LEFT for a removed line); a GET on that endpoint lists earlier reviews with their commit_id. Reply to a review comment with `gh api repos/OWNER/REPO/pulls/N/comments/<comment_id>/replies`, otherwise with `gh pr comment N` or `gh issue comment N`. Don\'t approve, request changes or merge unless this prompt asks for it.'
 }

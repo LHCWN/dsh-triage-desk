@@ -166,13 +166,12 @@ export function buildItemsBlock(items, forges = FORGE_LAUNCH) {
 
 /**
  * What forge `forge` tells an agent whose template (`scenarioTemplate`) is
- * not its `own` text. A template that is only the link (`{url}`, `{links}`)
- * asks the agent nothing, so it gets no note.
+ * not its `own` text. `linkOnly` tells the forge the template is only the
+ * link (`{url}`, `{links}`), where it may say nothing (`''`).
  */
 function toolingNote(forge, { text, own }, target) {
   if (own || typeof forge.toolingNote !== 'function') return ''
-  if (text.replace(/\{(?:url|links)\}/g, '').trim() === '') return ''
-  return forge.toolingNote(target)
+  return forge.toolingNote({ ...target, linkOnly: text.replace(/\{(?:url|links)\}/g, '').trim() === '' })
 }
 
 const SCENARIO_TOKEN_PATTERN = /\{([A-Za-z0-9_-]+)\}/g

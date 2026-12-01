@@ -117,6 +117,15 @@ test('an edited prompt gets the tooling note of its row\'s forge', () => {
     `Look at acme/widgets#288: ${GH_PR}\n\n` + githubLaunch.toolingNote({ shell: 'posix' }))
 })
 
+test('a template that is only the link keeps GitCode\'s note on a GitCode row and gets no note on a GitHub row, as before', () => {
+  const config = { scenarios: [{ id: 'just-link', label: 'Just the link', scope: 'item', sections: ['review'], prompt: '{url}' }] }
+  for (const [shell, { platform }] of Object.entries(SHELLS)) {
+    const { renderScenarioPrompt } = launchFor({ rows: ROWS, config, platform })
+    assert.equal(renderScenarioPrompt({ url: GC_PR, scenario: 'just-link' }).prompt, GC_PR + '\n\n' + gitcodeLaunch.toolingNote({ shell }), shell)
+    assert.equal(renderScenarioPrompt({ url: GH_PR, scenario: 'just-link' }).prompt, GH_PR, shell)
+  }
+})
+
 test('the shell follows where the agent runs: a Windows host launching over SSH gets POSIX commands, a local Windows launch PowerShell', () => {
   const windows = launchFor({ rows: ROWS, platform: 'win32' })
   const local = windows.renderScenarioPrompt({ url: GC_PR, scenario: 'review-pr' }).prompt

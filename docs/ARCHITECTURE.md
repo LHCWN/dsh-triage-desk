@@ -675,8 +675,8 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   `prompt(id, { shell })` for an unedited built-in, else the neutral
   built-in; when the text is not the forge's own (an edited prompt, the
   neutral built-in, the host's draft fallback), its `toolingNote({ shell })`
-  is added at the end, unless the template is only the link (`{url}`,
-  `{links}`). A
+  is added at the end. The note's `linkOnly` says the template is only the
+  link (`{url}`, `{links}`): GitHub's note is then empty, GitCode's is not. A
   group spanning forges gets the neutral built-in (or the user's text) and
   lists each forge's links under `### <label>` with that forge's note. `shell` is where the agent runs
   commands: `posix` for macOS, Linux and every SSH host, `powershell` for a
