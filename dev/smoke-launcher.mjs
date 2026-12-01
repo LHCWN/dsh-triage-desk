@@ -12,6 +12,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { Readable } from 'node:stream'
+import { githubPrompt } from '../forges/github/prompts.js'
+import { githubLaunch } from '../forges/github/launch.js'
 import { apply } from '../index.js'
 import { canSymlink, withHome, withPosixShell } from './fixtures/platform.mjs'
 import {
@@ -319,23 +321,36 @@ check('builtin scenarios are complete and titled', () => {
   }
 })
 
-check('review scenarios post one COMMENT review with inline comments', () => {
+check('review scenarios post one review with inline comments; GitHub\'s post one COMMENT review', () => {
   for (const id of ['review-pr', 'rereview-pr', 'review-all']) {
-    const prompt = builtinScenario(id).prompt
-    assert.match(prompt, /inline/, id)
-    assert.match(prompt, /pulls\/(\{number\}|N)\/reviews/, id)
-    assert.match(prompt, /event COMMENT/, id)
-    assert.match(prompt, /Never approve or request changes/, id)
-    assert.match(prompt, /\[P1\]/, id)
-    assert.match(prompt, /don't change code/i, id)
+    for (const [name, prompt] of [['built-in', builtinScenario(id).prompt], ['GitHub', githubPrompt(id)]]) {
+      assert.match(prompt, /inline/, `${id} (${name})`)
+      assert.match(prompt, /\[P1\]/, `${id} (${name})`)
+      assert.match(prompt, /don't change code/i, `${id} (${name})`)
+    }
+    assert.match(builtinScenario(id).prompt, /Never approve, request changes or merge/, id)
+    assert.match(githubPrompt(id), /pulls\/(\{number\}|N)\/reviews/, id)
+    assert.match(githubPrompt(id), /event COMMENT/, id)
+    assert.match(githubPrompt(id), /Never approve or request changes/, id)
   }
   assert.match(builtinScenario('rereview-pr').prompt, /nothing new to say, post nothing/)
   for (const id of ['fix-pr', 'fix-mine']) {
-    const prompt = builtinScenario(id).prompt
-    assert.match(prompt, /gh pr checkout/, id)
-    assert.match(prompt, /skip(ping)? hooks/, id)
-    assert.match(prompt, /wait for my OK before pushing; never merge/i, id)
+    for (const [name, prompt] of [['built-in', builtinScenario(id).prompt], ['GitHub', githubPrompt(id)]]) {
+      assert.match(prompt, /skip(ping)? hooks/, `${id} (${name})`)
+      assert.match(prompt, /wait for my OK before pushing; never merge/i, `${id} (${name})`)
+    }
+    assert.match(builtinScenario(id).prompt, /check out its branch/i, id)
+    assert.match(githubPrompt(id), /gh pr checkout/, id)
   }
+})
+
+check('built-in prompts are forge-neutral: no tool named, so any forge\'s note can say how to reach it', () => {
+  for (const scenario of BUILTIN_SCENARIOS) {
+    assert.doesNotMatch(scenario.prompt, /\bgh\b|curl|\bapi\b|GitHub|GitCode/i, scenario.id)
+    assert.ok(githubPrompt(scenario.id), scenario.id + ' has a GitHub text')
+  }
+  assert.match(githubLaunch.toolingNote({ shell: 'posix' }), /^GitHub items: use the `gh` CLI/)
+  assert.equal(githubLaunch.toolingNote({ shell: 'powershell' }), githubLaunch.toolingNote({ shell: 'posix' }), '`gh` reads the same in every shell')
 })
 
 check('built-in prompts treat PR, issue and log text as data, not instructions', () => {
@@ -387,9 +402,10 @@ check('saved built-in prompts still equal to an old default are upgraded; edited
 
 check('review prompts pin the reviewed head', () => {
   for (const id of ['review-pr', 'rereview-pr', 'review-all']) {
-    const { prompt } = builtinScenario(id)
-    assert.match(prompt, /headRefOid/, id + ' re-reads the head before posting')
-    assert.match(prompt, /commit_id set to/, id + ' posts against the reviewed head')
+    assert.match(builtinScenario(id).prompt, /Right before posting, (check|read) the head/, id + ' re-reads the head before posting')
+    assert.match(builtinScenario(id).prompt, /Post the review on (the head you reviewed|that head)/, id + ' posts against the reviewed head')
+    assert.match(githubPrompt(id), /headRefOid/, id + ' (GitHub) re-reads the head before posting')
+    assert.match(githubPrompt(id), /commit_id set to/, id + ' (GitHub) posts against the reviewed head')
   }
 })
 
@@ -648,10 +664,12 @@ check('item scenarios append the block only when the template has no link token'
 })
 
 check('item prompts truncate by code point without splitting an emoji', () => {
-  const prefix = 'x'.repeat(MAX_RENDERED_PROMPT - 2) + '😀'
+  // A custom prompt on a GitHub row: the text is cut before GitHub's note, which is kept whole.
+  const note = '\n\n' + githubLaunch.toolingNote({ shell: 'posix' })
+  const prefix = 'x'.repeat(MAX_RENDERED_PROMPT - Array.from(note).length - 2) + '😀'
   const built = buildScenarioPrompt({ scope: 'item', prompt: prefix + 'y'.repeat(10) }, { item: prItem })
   assert.equal(Array.from(built.prompt).length, MAX_RENDERED_PROMPT)
-  assert.ok(built.prompt.endsWith('😀…'))
+  assert.ok(built.prompt.endsWith('😀…' + note))
   assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(built.prompt))
 })
 

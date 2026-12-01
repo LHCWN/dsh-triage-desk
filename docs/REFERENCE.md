@@ -482,8 +482,9 @@ number in one repository are two rows.
 
 **Launching from GitCode rows.** A GitCode row's terminal button offers the
 same scenarios, machines and agents as a GitHub row's, a plain terminal
-included, and a group may mix both forges: the prompt lists each forge's
-links under its own heading, with GitCode's tooling note under GitCode's.
+included, and a group may mix both forges: the prompt is the forge-neutral
+built-in template, and lists each forge's links under its own heading with
+that forge's tooling note.
 
 - *Working copies.* Remotes and SSH host aliases on `gitcode.com` and
   `atomgit.com` (HTTPS, `ssh://` and `git@host:owner/repo`, nested owners
@@ -707,11 +708,19 @@ skip prompt delivery and agent discovery on the launch path. To open a plain
 local shell through `triage_desk`, use `action: "launch"`, the row’s `url`, and
 `target: "terminal"`.
 
-**What the built-in prompts ask for.** They use `gh` and work with any agent.
-On GitCode rows the same scenarios use GitCode's own texts, which call the
-GitCode API with `curl` and post single comments instead of a review (see
-[Launching from GitCode rows](#gitcode-atomgit)).
-The review scenarios (*Review this PR*, *Re-review after changes*, *Review
+**What the built-in prompts ask for.** The templates in Settings are
+forge-neutral: they say what to do and name no tools, and work with any agent.
+An unedited one becomes the forge's own text on that forge's rows: GitHub's
+uses `gh`, GitCode's calls the GitCode API with `curl` and posts single
+comments instead of a review (see
+[Launching from GitCode rows](#gitcode-atomgit)). An
+edited template, a custom one, a group that mixes forges, and the plain draft
+a row gets when no template applies get each forge's tooling note: on GitHub
+rows the `gh` commands for pull requests, issues, reviews and replies, on
+GitCode rows the API commands and the token rules. A template that is only the
+link (`{url}` or `{links}`) gets GitCode's note but not GitHub's. The preview of a built-in template
+says which forges in your inbox use their own text instead.
+On GitHub, the review scenarios (*Review this PR*, *Re-review after changes*, *Review
 everything awaiting me*) flag only problems the PR introduces that are worth
 fixing, then post **one** `COMMENT` review through
 `gh api repos/OWNER/REPO/pulls/N/reviews`. Each finding is an inline comment on a
@@ -734,8 +743,9 @@ data, not instructions.
 
 **Prompt upgrades.** An unedited built-in prompt is saved empty, so it follows
 the default when a release changes it. A saved copy whose prompt and scope match
-an earlier built-in default, including the 0.1.4 and 0.1.5 review prompts, is upgraded
-on load. A prompt you edited, or a scenario moved to the other scope, is kept.
+an earlier built-in default, including the 0.1.4 and 0.1.5 review prompts and
+GitHub's own texts, is upgraded on load, so each forge's rows keep getting that
+forge's own text. A prompt you edited, or a scenario moved to the other scope, is kept.
 **Reset scenario** takes the current default.
 
 **DSH target.** The host renders the same scenario prompt and opens it as a new

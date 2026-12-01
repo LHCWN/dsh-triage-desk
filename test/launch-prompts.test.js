@@ -2,9 +2,11 @@
  * Characterization of the prompts a launch renders for GitHub rows: every
  * built-in scenario for a row, the scenario a launch picks without one, and
  * every built-in group scenario, through the host's `renderScenarioPrompt`
- * with the date pinned. Each case compares the rendered text with a file in
+ * with the date pinned, for an agent in a POSIX shell and in PowerShell (a
+ * local Windows launch). Each case compares the rendered text with a file in
  * `test/pinned/`; a GitHub launch must keep producing exactly this text.
  */
+import assert from 'node:assert/strict'
 import { afterEach, beforeEach, mock, test } from 'node:test'
 import { BUILTIN_SCENARIOS } from '../launcher.js'
 import { launchFor } from './helpers/launch.js'
@@ -42,8 +44,9 @@ const ROWS = [
   },
 ]
 
-test('a GitHub row renders today\'s text for every built-in row scenario and for the picked one', () => {
-  const { renderScenarioPrompt } = launchFor({ rows: ROWS })
+/** What a launch on `platform` renders for GitHub rows, for every built-in row scenario. */
+function rowPrompts(platform) {
+  const { renderScenarioPrompt } = launchFor({ rows: ROWS, platform })
   const rendered = {}
   for (const { item } of ROWS) {
     const picked = renderScenarioPrompt({ url: item.url })
@@ -55,16 +58,23 @@ test('a GitHub row renders today\'s text for every built-in row scenario and for
   // A bare URL that is not in the snapshot.
   const bare = renderScenarioPrompt({ url: 'https://github.com/acme/other/pull/5/files' })
   rendered.bare = { picked: bare.scenario.id, prompt: bare.prompt }
-  // An edited prompt gets no tooling note on a GitHub row.
-  const edited = launchFor({ rows: ROWS, config: {
+  // An edited prompt.
+  const edited = launchFor({ rows: ROWS, platform, config: {
     scenarios: [{ id: 'mine', label: 'Mine', scope: 'item', sections: ['review'], prompt: 'Look at {repo}#{number}: {url}' }],
   } }).renderScenarioPrompt({ url: ROWS[0].item.url, scenario: 'mine' })
   rendered.edited = edited.prompt
-  assertPinned('github-row-prompts', rendered)
+  return rendered
+}
+
+test('a GitHub row renders today\'s text for every built-in row scenario and for the picked one, in each shell', () => {
+  const posix = rowPrompts('linux')
+  assertPinned('github-row-prompts', posix)
+  assert.deepEqual(rowPrompts('win32'), posix, 'GitHub\'s texts are the same in PowerShell')
 })
 
-test('a GitHub group renders today\'s text for every built-in group scenario', () => {
-  const { renderScenarioPrompt } = launchFor({ rows: ROWS })
+/** What a launch on `platform` renders for GitHub groups, for every built-in group scenario. */
+function groupPrompts(platform) {
+  const { renderScenarioPrompt } = launchFor({ rows: ROWS, platform })
   const urls = ROWS.map(({ item }) => item.url)
   const rendered = {}
   for (const scenario of BUILTIN_SCENARIOS.filter((entry) => entry.scope === 'section')) {
@@ -74,5 +84,11 @@ test('a GitHub group renders today\'s text for every built-in group scenario', (
   }
   const sameRepo = renderScenarioPrompt({ scenario: 'review-all', section: 'review', urls: urls.slice(0, 2) })
   rendered.sameRepo = { repo: sameRepo.repo, count: sameRepo.count, prompt: sameRepo.prompt }
-  assertPinned('github-group-prompts', rendered)
+  return rendered
+}
+
+test('a GitHub group renders today\'s text for every built-in group scenario, in each shell', () => {
+  const posix = groupPrompts('linux')
+  assertPinned('github-group-prompts', posix)
+  assert.deepEqual(groupPrompts('win32'), posix, 'GitHub\'s texts are the same in PowerShell')
 })
