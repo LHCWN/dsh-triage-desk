@@ -2,9 +2,10 @@
  * Triage Desk — Client half.
  *
  * A global sidebar panel ("Triage") plus its page in the keyed `main` slot.
- * The page renders a GitHub triage inbox for the configured organization; data
- * comes from this bundle's Host half over the same-origin exact route
- * `/triage-desk/snapshot` (the same snapshot backs the `triage_desk` tool).
+ * The page renders the triage inbox of the connected forges (GitHub, and
+ * GitCode with a token); data comes from this bundle's Host half over the
+ * same-origin exact route `/triage-desk/snapshot` (the same snapshot backs the
+ * `triage_desk` tool).
  *
  * Plain JavaScript, no build step: loaded as a classic same-origin script by the
  * DSH client module system. Only `react` is required from the platform seed table.
@@ -65,6 +66,10 @@ window.__ModuleLoader__.load({
       'panel.label': 'Triage',
       'page.title': 'Triage',
       'page.subtitle': 'GitHub triage',
+      'page.subtitleForges': '{forges} triage',
+      'page.subtitleAny': 'Triage inbox',
+      'page.forgeList': '{first} and {last}',
+      'page.listSep': ', ',
       'page.sources': 'Sources: {list}',
       'page.updated': 'updated {time}',
       'page.updatedAgo': '{age} ago',
@@ -74,9 +79,15 @@ window.__ModuleLoader__.load({
       'page.searchClear': 'Clear search',
       'page.filterAll': 'All',
       'page.footer': 'Source: GitHub through the gh CLI · refreshes every {sec}s',
+      'page.footerForges': 'Sources: {forges} · refreshes every {sec}s',
+      'page.footerAny': 'Refreshes every {sec}s',
       'page.footerRate': ' · API calls left: {n}',
-      'page.loading': 'Reading the GitHub state…',
+      'page.footerRateForges': ' · API calls left: {list}',
+      'page.footerRateForge': '{forge} {n}',
+      'page.loading': 'Reading the inbox…',
       'page.error': 'Could not read data from GitHub',
+      'page.errorForges': 'Could not read data from {forges}',
+      'page.errorAny': 'Could not load the inbox',
       'page.retry': 'Retry',
       'page.empty': 'Nothing needs your attention',
       'page.emptyHint': 'Close the panel and get back to work.',
@@ -208,6 +219,8 @@ window.__ModuleLoader__.load({
       'page.settings': 'Settings',
       'page.back': 'Back',
       'page.refreshHint': 'Ask GitHub for a fresh state, bypassing the cache',
+      'page.refreshHintForges': 'Ask {forges} for a fresh state, bypassing the cache',
+      'page.refreshHintAny': 'Read a fresh state, bypassing the cache',
       'page.orgAuto': 'Sources detected automatically: {list}',
       'page.orgAutoAction': 'Configure',
       'settings.title': 'Settings',
@@ -272,6 +285,8 @@ window.__ModuleLoader__.load({
       'settings.sourcesEffective': 'Connected: {list}',
       'settings.refresh': 'Auto-refresh',
       'settings.refreshHint': 'How often the page polls the snapshot. The Refresh button in the header always asks GitHub for fresh data.',
+      'settings.refreshHintForges': 'How often the page polls the snapshot. The Refresh button in the header always asks {forges} for fresh data.',
+      'settings.refreshHintAny': 'How often the page polls the snapshot. The Refresh button in the header always reads fresh data.',
       'settings.green': 'Only green CI in "Ready to merge"',
       'settings.greenHint': 'Turn off when a repository allows merging with red checks.',
       'settings.bots': 'Count bot reviews as mine',
@@ -496,6 +511,10 @@ window.__ModuleLoader__.load({
       'panel.label': '分诊',
       'page.title': '分诊',
       'page.subtitle': 'GitHub 分诊',
+      'page.subtitleForges': '{forges} 分诊',
+      'page.subtitleAny': '分诊收件箱',
+      'page.forgeList': '{first} 和 {last}',
+      'page.listSep': '、',
       'page.sources': '来源：{list}',
       'page.updated': '更新于 {time}',
       'page.updatedAgo': '{age}前',
@@ -505,9 +524,15 @@ window.__ModuleLoader__.load({
       'page.searchClear': '清除搜索',
       'page.filterAll': '全部',
       'page.footer': '数据来自通过 gh CLI 访问的 GitHub · 每 {sec} 秒自动刷新',
+      'page.footerForges': '数据来自 {forges} · 每 {sec} 秒自动刷新',
+      'page.footerAny': '每 {sec} 秒自动刷新',
       'page.footerRate': ' · 剩余 API 调用：{n}',
-      'page.loading': '正在读取 GitHub 状态…',
+      'page.footerRateForges': ' · 剩余 API 调用：{list}',
+      'page.footerRateForge': '{forge} {n}',
+      'page.loading': '正在读取收件箱…',
       'page.error': '无法从 GitHub 读取数据',
+      'page.errorForges': '无法从 {forges} 读取数据',
+      'page.errorAny': '无法加载收件箱',
       'page.retry': '重试',
       'page.empty': '没有需要你关注的事项',
       'page.emptyHint': '可以关闭面板，继续工作。',
@@ -639,6 +664,8 @@ window.__ModuleLoader__.load({
       'page.settings': '设置',
       'page.back': '返回',
       'page.refreshHint': '向 GitHub 请求最新状态（绕过缓存）',
+      'page.refreshHintForges': '向 {forges} 请求最新状态（绕过缓存）',
+      'page.refreshHintAny': '读取最新状态（绕过缓存）',
       'page.orgAuto': '已自动检测到来源：{list}',
       'page.orgAutoAction': '配置',
       'settings.title': '设置',
@@ -703,6 +730,8 @@ window.__ModuleLoader__.load({
       'settings.sourcesEffective': '已连接：{list}',
       'settings.refresh': '自动刷新',
       'settings.refreshHint': '页面轮询快照的频率。标题栏的“刷新数据”按钮始终请求 GitHub 的最新数据。',
+      'settings.refreshHintForges': '页面轮询快照的频率。标题栏的“刷新数据”按钮始终请求 {forges} 的最新数据。',
+      'settings.refreshHintAny': '页面轮询快照的频率。标题栏的“刷新数据”按钮始终读取最新数据。',
       'settings.green': '“可以合并”中只显示 CI 通过的',
       'settings.greenHint': '如果仓库允许在检查失败时合并，请关闭此项。',
       'settings.bots': '将机器人的审核算作我的审核',
@@ -1980,6 +2009,41 @@ window.__ModuleLoader__.load({
     function forgeLabelOf(forges, forge) {
       const known = forges && forges[forge]
       return (known && known.label) || forge
+    }
+
+    /**
+     * The forges the inbox reads, as `{ id, label, rateLimit }` in the host's
+     * order: those `meta.forges` doesn't report as skipped (not connected). An
+     * older host without `meta.forges` reads GitHub alone, its rate limit the
+     * top-level one; null (unknown) before the first snapshot and for an answer
+     * without `meta`, such as the route's own failure.
+     */
+    function connectedForges(data) {
+      if (!data || !data.meta) return null
+      const forges = data.meta && data.meta.forges
+      if (!forges) return [{ id: 'github', label: 'GitHub', rateLimit: data.meta ? data.meta.rateLimit : null }]
+      return Object.keys(forges).filter((id) => forges[id].outcome !== 'skipped')
+        .map((id) => ({ id, label: forgeLabelOf(forges, id), rateLimit: forges[id].rateLimit }))
+    }
+
+    /** Whether GitHub is the only forge the inbox reads: its own wording is then true. */
+    function githubOnly(forges) {
+      return forges !== null && forges.length === 1 && forges[0].id === 'github'
+    }
+
+    /**
+     * `key`'s text for the forges the inbox reads (`connectedForges`), so no
+     * text claims a forge it doesn't read: the key itself, GitHub's wording,
+     * when GitHub is the only one; else `key + 'Forges'` with `{forges}`
+     * naming them; `key + 'Any'`, naming none, before the first snapshot or
+     * with none connected.
+     */
+    function forgeText(t, key, forges, params) {
+      if (forges === null || forges.length === 0) return t(key + 'Any', params)
+      if (githubOnly(forges)) return t(key, params)
+      const labels = forges.map((forge) => forge.label)
+      const last = labels.pop()
+      return t(key + 'Forges', { ...params, forges: labels.length === 0 ? last : t('page.forgeList', { first: labels.join(t('page.listSep')), last }) })
     }
 
     /** A forge's mark: the capitals of its label (GitHub: GH, GitCode: GC), else its first two letters. */
@@ -6112,7 +6176,7 @@ window.__ModuleLoader__.load({
           ),
           h(
             Field,
-            { label: t('settings.refresh'), hint: t('settings.refreshHint'), htmlFor: 'adx-refresh' },
+            { label: t('settings.refresh'), hint: forgeText(t, 'settings.refreshHint', connectedForges(state.data)), htmlFor: 'adx-refresh' },
             h(
               'div',
               { className: 'adx-select-custom' },
@@ -6639,8 +6703,12 @@ window.__ModuleLoader__.load({
         if (next !== stuck) setStuck(next)
       }
 
-      const rateLimit = data && data.meta ? data.meta.rateLimit : null
-      const remaining = rateLimit && Number.isFinite(rateLimit.remaining) ? rateLimit.remaining : null
+      const forges = connectedForges(data)
+      const counted = (forges || []).filter((forge) => forge.rateLimit && Number.isFinite(forge.rateLimit.remaining))
+      // GitHub alone keeps its one count; with other forges, each names its own.
+      const footerRate = counted.length === 0 ? ''
+        : githubOnly(forges) ? t('page.footerRate', { n: counted[0].rateLimit.remaining })
+          : t('page.footerRateForges', { list: counted.map((forge) => t('page.footerRateForge', { forge: forge.label, n: forge.rateLimit.remaining })).join(t('page.listSep')) })
       const pollSeconds = Number.isFinite(Number(state.pollSeconds)) ? Number(state.pollSeconds) : 1200
 
       const sectionTone = (id) =>
@@ -6722,7 +6790,7 @@ window.__ModuleLoader__.load({
                       { className: 'adx-sub' },
                       sources.length > 0
                         ? h('span', null, t('page.sources', { list: sourceLabels.join(' + ') }))
-                        : h('span', null, t('page.subtitle')),
+                        : h('span', null, forgeText(t, 'page.subtitle', forges)),
                       sourcesAuto ? h('span', { className: 'adx-sub-sep' }, '·') : null,
                       sourcesAuto ? h('span', null, t('settings.auto')) : null,
                       user && user.login ? h('span', { className: 'adx-sub-sep' }, '·') : null,
@@ -6748,7 +6816,7 @@ window.__ModuleLoader__.load({
                       {
                         type: 'button',
                         className: 'adx-btn adx-btn--outline',
-                        title: t('page.refreshHint'),
+                        title: forgeText(t, 'page.refreshHint', forges),
                         onClick: () => void store.load(true),
                         disabled: state.refreshing === true,
                       },
@@ -6913,7 +6981,7 @@ window.__ModuleLoader__.load({
                   (status === 'error' && data === null) || hostError
                     ? h(Notice, {
                         tone: 'error',
-                        title: t('page.error'),
+                        title: forgeText(t, 'page.error', hostError ? forges : null),
                         detail: hostError
                           ? [errorPayload && errorPayload.message, hint].filter(Boolean).join(' — ')
                           : [errorText, hint].filter(Boolean).join(' — '),
@@ -7029,8 +7097,7 @@ window.__ModuleLoader__.load({
                   h(
                     'footer',
                     { className: 'adx-foot' },
-                    t('page.footer', { sec: pollSeconds }) +
-                      (remaining === null ? '' : t('page.footerRate', { n: remaining })),
+                    forgeText(t, 'page.footer', forges, { sec: pollSeconds }) + footerRate,
                   ),
                 ),
           ),

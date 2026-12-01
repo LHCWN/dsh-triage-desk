@@ -32,6 +32,14 @@ error notice has a **Sign in to GitHub** action; Settings also shows whether
 `gh` is installed and which account is connected, and its **Sign in to GitHub**
 button opens an interactive `gh auth login` in a terminal.
 
+The page names the forges it reads: with GitHub alone, the footer says the
+data comes from GitHub through the `gh` CLI and **Refresh** asks GitHub; once
+GitCode is connected too, the footer, **Refresh**, the refresh hint in
+Settings and a failed load name both, and the footer shows the API calls each
+forge has left (GitCode's within the plugin's own hourly budget, see
+[GitCode (AtomGit)](#gitcode-atomgit)). The plugin's tool description and system prompt section tell
+the agent about both forges.
+
 The **Reviews** tab groups the three review queues. Select a group to filter further.
 
 - **Awaiting my review** lists direct and team requests on PRs you have never
@@ -1269,7 +1277,9 @@ Checks:
   fixture snapshot (catches components that read missing props/state and
   capability-gated controls that should be hidden), and drives settings flows,
   the minute tick, and launch-menu interactions through a deterministic hook
-  runner (not a browser DOM).
+  runner (not a browser DOM). It also checks, in English and Chinese, that a
+  GitHub-only inbox never names GitCode outside its Connections line and that
+  with both forges no page text names GitHub alone.
 - `npm run smoke:launcher`: checks scenario prompts and tokens, clone
   discovery and matching, terminal plans, the native draft launcher
   (`--prefill`), and the paste and clipboard launch scripts.
@@ -1316,6 +1326,14 @@ Checks:
   `head.sha` (GET only). It prints the connection state, where the
   token came from and counts, never the token, the login or an email, and
   fails when the token or an email reaches the result. Not part of
+  `npm run check` or CI.
+- `npm run screenshots`: **opt-in**. Rewrites `docs/screenshots/inbox.png`,
+  `reviews.png` and `connections.png` by running the real client in headless
+  Chrome against the invented accounts and rows in `dev/screenshots.mjs`;
+  every route is answered inside the page, so no host, network or account is
+  used. `CHROME` names the browser binary when none is on PATH, and
+  `CHROME_NO_SANDBOX=1` starts it without its sandbox where the OS refuses
+  one. The other screenshots are taken by hand from the panel. Not part of
   `npm run check` or CI.
 
 ## Releasing (maintainers)

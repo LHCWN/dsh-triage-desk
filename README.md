@@ -11,12 +11,13 @@
 
 A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH)
 plugin that answers one question every morning: **what needs me right now?** It
-turns GitHub activity into a single inbox panel: reviews waiting on you, your
-merge-ready PRs, threads that need an answer, failing CI, and new or assigned
-issues. Copy a scenario prompt or open it as a draft in DSH, a local agent or
-a named SSH host. The inbox reads GitHub through the signed-in local CLI.
+turns GitHub and GitCode activity into a single inbox panel: reviews
+waiting on you, your merge-ready PRs, threads that need an answer, failing CI,
+and new or assigned issues. Copy a scenario prompt or open it as a draft in
+DSH, a local agent or a named SSH host. The inbox reads GitHub through the
+signed-in local CLI and, once you add a token, GitCode through its API.
 
-<img src="docs/screenshots/inbox.png" width="900" alt="All sources in the triage inbox, grouped into re-review requests, feedback on my PRs, and merge-ready PRs">
+<img src="docs/screenshots/inbox.png" width="900" alt="The triage inbox with a GitHub and a GitCode source: review requests, re-reviews, feedback, merge-ready pull requests, a mention and failing CI, each row marked GH or GC">
 
 [简体中文](README.zh.md) · [Reference](docs/REFERENCE.md) · [Architecture](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
 
@@ -34,7 +35,7 @@ a named SSH host. The inbox reads GitHub through the signed-in local CLI.
 - **Large organizations**: organizations as big as `llvm` load in a lighter mode instead of failing ([details](docs/REFERENCE.md#large-sources)).
 - **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review**, those you accepted that got new commits or a reply from the author since under **Awaiting my re-review**, your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, and issues assigned to you and unread mentions under **Needs your action**, next to GitHub's. Agents launch from GitCode rows too ([setup](#gitcode-atomgit)).
 
-<img src="docs/screenshots/reviews.png" width="900" alt="Reviews tab showing a PR with new commits since my review and feedback on my own PRs">
+<img src="docs/screenshots/reviews.png" width="900" alt="Reviews tab with GitHub and GitCode rows: review requests, re-reviews after new commits or a re-request, and feedback on my own pull requests">
 
 The count next to *Triage* is what needs you; hover or focus it to see what it
 leaves out.
@@ -275,6 +276,8 @@ a request whose acceptance GitCode reset is open again and goes back to
      (on Windows `gitcode auth login`, since `gc` is PowerShell's `Get-Content` alias).
 3. Open Settings → **Connections** → **GitCode (AtomGit)** and press **Check
    again**. No restart is needed.
+
+<img src="docs/screenshots/connections.png" width="680" alt="Settings, Connections: the GitHub card collapsed with its account, and the GitCode (AtomGit) card connected, with the token's source, the organization filter and the personal repositories toggle">
 
 The variables are checked in the order `GC_TOKEN`, `GITCODE_TOKEN`,
 `ATOMGIT_TOKEN`, as the `gc` CLI does, so the inbox and `gc` use the same
