@@ -82,7 +82,7 @@ test('an assigned issue GitCode returns for state=open is listed whatever its st
   assert.deepEqual(rowsOf(await adapter.fetch()).filter((row) => row.kind === 'issue').map((row) => row.number).sort(), [1, 4])
 })
 
-test('an issue whose workflow state is "in progress" is listed: that is issue_state, while state stays open (#70)', async () => {
+test('an issue "in progress" is listed whatever workflow fields its row carries: that is issue_state, while state stays open (#70)', async () => {
   const inProgress = assignedIssue('cann/cann-local-lm', 80, { issue_state: '进行中', issue_state_detail: { title: '<redacted>', serial: 1, id: 288 } })
   const { adapter } = await setup({ requests: account({ issues: [inProgress] }) })
   assert.ok(respond(await adapter.fetch()).includes('gitcode:issue:cann/cann-local-lm#80 assigned-to-you'))

@@ -9,7 +9,9 @@ which role each `/user/pulls` scope lists, a request to test, the
 notifications that announce requests, a push that reset an acceptance, and
 six 403s of a token that has only Users set to Read-only. Three more come
 from public repositories on 2026-12-01 (issue 97): how a thread's replies are
-ordered and what they change. Each file is one request:
+ordered and what they change. Two more come from the sandbox repositories on
+2026-12-01 (issue 94): an issue where workflow states are off, and the
+assigned-issue list. Each file is one request:
 
 ```json
 { "request": "GET /api/v5/…", "status": 200, "headers": { … }, "body": … }
@@ -25,8 +27,9 @@ for leaked personal data.
 - Host `api.gitcode.com`, read-only token of the recording account, sent as
   `Authorization: Bearer`, GET only. `api.atomgit.com` returned the same data,
   with links on its own host.
-- The recording account has no pull requests, review requests, assigned issues
-  or mentions, so its own lists are empty. Populated shapes come from public
+- Outside the sandbox repositories below, the recording account has no pull
+  requests, review requests, assigned issues or mentions, so its own lists
+  were empty when first recorded. Populated shapes come from public
   repositories: `atomgit-cli/cli` (the `gc` CLI, which uses GitCode Actions),
   `openHiTLS/openhitls`, `cann/ops-nn`, `cann/cann-local-lm`,
   `mindspore/hyper-parallel` and `hf_mirrors/Qwen/Qwen3-0.6B`.
@@ -38,11 +41,13 @@ for leaked personal data.
 - The sandbox answers (`user-pulls-roles-*`, `pull-detail-role-*`,
   `pull-detail-merge-by-self`, `pull-operate-logs-test-gate`,
   `pull-operate-logs-reset-push`, `pull-comments-top-level-reply`,
-  `notifications-pull-request`) come from throwaway repositories of the
+  `notifications-pull-request`, `issue-state-off`,
+  `user-issues-assigned-sandbox`) come from throwaway repositories of the
   recording account (`me/td-sandbox-a`, `me/td-sandbox-b`, and
   `my-org/td-sandbox-org`), where helper accounts (`user-a`, `user-b`)
   opened pull requests naming the recording account in one role each, and it
-  accepted some.
+  accepted some, and issues assigned to it were opened by `user-a` and by
+  the recording account itself.
 
 ## Sanitizing
 
@@ -103,7 +108,9 @@ for leaked personal data.
 | `pull-reviews-not-found.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls/2118/reviews` | 404 with a third error shape `{ timestamp, status, error, path }`. |
 | `actions-runs-pull.json` | `GET /api/v8/repos/atomgit-cli/cli/actions/runs?pull_request_id=646` | The run of the PR's head commit. `head_sha` equals the detail's `head.sha`. |
 | `actions-runs-mr.json` | `GET /api/v8/repos/atomgit-cli/cli/actions/runs?event=MR` | Runs of several PRs in one read. Status `COMPLETED`/`FAILED`, times in epoch milliseconds, `pull_request_id` as a string. |
-| `repo-issues.json` | `GET /api/v5/repos/cann/cann-local-lm/issues?state=open` | `number` as a string. `issue_state` is a workflow state (`已完成` "done", `待办的` "to do") and is separate from `state`. |
+| `repo-issues.json` | `GET /api/v5/repos/cann/cann-local-lm/issues?state=open` | `number` as a string. `issue_state` is a workflow state (`已完成` "done", `待办的` "to do") and is separate from `state`: the done issue is still `open`. `issue_state_detail.serial` is `0` for both. |
+| `issue-state-off.json` | `GET /api/v5/repos/my-org/td-sandbox-org/issues/1` | Sandbox organization repository without workflow states, read after setting a state through the API answered 400 "This feature is not enabled": `issue_state: "待办的"` ("to do") with `issue_state_detail: { title: "待办的", serial: 0 }`. The state name is kept. |
+| `user-issues-assigned-sandbox.json` | `GET /api/v5/user/issues?filter=assigned&state=open&sort=updated_at&direction=desc&per_page=50&page=1` | Sandbox. The adapter's query with four open issues assigned to the viewer, in a personal and an organization repository, two opened by a helper. The rows carry no `issue_state` or `issue_state_detail`, unlike repository issue reads. |
 | `repo-issues-state-progressing.json` | `GET /api/v5/repos/atomgit-cli/cli/issues?state=progressing` | 400 as well. |
 | `org-repos.json` | `GET /api/v5/orgs/cann/repos` | `full_name` is a display name (`CANN / cann-local-lm`). Use `path` and `namespace.path`. |
 | `repo-nested-owner.json` | `GET /api/v5/repos/hf_mirrors%2FQwen/Qwen3-0.6B` | A three-segment repository. The owner is one `%2F`-encoded segment. |

@@ -544,11 +544,12 @@ function issueLink(row, parseUrl) {
 /**
  * A `/user/issues` row as an `IssueFact`, or null when it is closed or
  * rejected, or has no repository, number or link. Any other `state` counts
- * as open: the list asked for `state=open`, and whether an issue "in
- * progress" comes back as `open` or `progressing` is to be confirmed (#84). `parseUrl` is the adapter's link parser. The ID carries
- * the kind (`gitcode:issue:…`), so an issue never collides with the pull
- * request of the same number. Whether the viewer maintains the repository is
- * not read.
+ * as open, since the list asked for `state=open`. The row carries no
+ * workflow state (`user-issues-assigned-sandbox` has no `issue_state`), so an
+ * open issue in a "done" workflow state is listed (issue 94).
+ * `parseUrl` is the adapter's link parser. The ID carries the kind
+ * (`gitcode:issue:…`), so an issue never collides with the pull request of
+ * the same number. Whether the viewer maintains the repository is not read.
  * @returns {import('../../classify.js').IssueFact | null}
  */
 export function issueFact(row, parseUrl) {

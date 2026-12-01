@@ -8,7 +8,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { mergeabilityOf } from '../forges/gitcode/facts.js'
+import { issueFact, mergeabilityOf } from '../forges/gitcode/facts.js'
+import { parseGitcodeUrl } from '../forges/gitcode/links.js'
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'gitcode')
 /** A recorded answer: `{ request, status, headers, body }`. */
@@ -225,6 +226,25 @@ test('issue numbers are strings, "in progress" is a workflow state and not a sta
     assert.equal(fixture(name).status, 400)
     assert.match(body(name).error_message, /state, enum value required/)
   }
+})
+
+test('the assigned-issue list carries no workflow state, so every open row is listed; repository reads carry it (issue 94)', () => {
+  const assigned = fixture('user-issues-assigned-sandbox')
+  assert.equal(assigned.body.length, Number(assigned.headers.total_count))
+  for (const row of assigned.body) {
+    assert.equal(row.state, 'open')
+    assert.equal('issue_state' in row || 'issue_state_detail' in row, false, row.html_url)
+    assert.notEqual(issueFact(row, parseGitcodeUrl), null, row.html_url)
+  }
+  // The same organization issue, read on its own: workflow states are off, so it reads "to do".
+  const off = body('issue-state-off')
+  assert.ok(assigned.body.some((row) => row.html_url === off.html_url))
+  assert.equal(off.issue_state, '待办的')
+  assert.deepEqual(off.issue_state_detail, { title: '待办的', serial: 0 })
+  // Where states are on, an open issue can be "done", and `serial` doesn't tell it from "to do".
+  const [done, todo] = ['已完成', '待办的'].map((state) => body('repo-issues').find((issue) => issue.issue_state === state))
+  assert.equal(done.state, 'open')
+  assert.equal(done.issue_state_detail.serial, todo.issue_state_detail.serial)
 })
 
 test('the assigned-issue and mention queries the adapter sends are accepted (recorded 2026-12-01)', () => {
