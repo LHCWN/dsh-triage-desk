@@ -354,6 +354,8 @@ export const myBranch = (name, state = 'FAILURE', committedDate = new Date().toI
 
 /** A pull request or thread comment by a person, or by a bot with `typename` `Bot`. */
 export const comment = (login, createdAt, body = 'Please check this', typename = 'User') => ({ author: { __typename: typename, login }, createdAt, body })
+/** A pull request review node; `typename` is the author's type (`Bot` for a GitHub App). */
+export const prReview = (login, state, submittedAt, oid, typename = 'User') => ({ author: { __typename: typename, login }, state, submittedAt, commit: { oid } })
 
 /** An IssueSearch issue node in a repository the viewer can write to; `extra` overrides fields. */
 export const issue = (repo, number, extra = {}) => ({
@@ -407,8 +409,10 @@ export function everySection() {
   const conflict = own(7, { mergeable: 'CONFLICTING' })
   const failing = own(8, { mergeStateStatus: 'UNSTABLE' })
   failing.commits.nodes[0].commit.statusCheckRollup = { state: 'FAILURE' }
-  // A bot's comment is no feedback: a CI notice on PR 6, a bot's thread comment after my reply on PR 8.
+  // A bot's comment or comment-only review is no feedback: a CI notice and a
+  // review bot's summary on PR 6, a bot's thread comment after my reply on PR 8.
   merge.comments.nodes = [comment('ci-bot', '2026-01-06T12:00:00Z', 'Coverage report', 'Bot')]
+  merge.reviews.nodes = [prReview('review-app', 'COMMENTED', '2026-01-06T12:30:00Z', 'head-6', 'Bot')]
   failing.reviewThreads.nodes = [{ comments: { nodes: [comment(ME, '2026-01-06T10:00:00Z'), comment('lint-bot', '2026-01-06T11:00:00Z', 'Style nit', 'Bot')] } }]
 
   const mentionedPull = (number, isDraft) => issue('me/app', number, {

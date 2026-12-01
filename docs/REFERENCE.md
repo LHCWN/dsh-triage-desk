@@ -74,7 +74,11 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
   App, add its login to `meLogins`, with or without the `[bot]` suffix, so
   its replies count as yours. When the comments read are all from bots,
   the `truncated-history` warning says so: a person's older comment wasn't
-  read.
+  read. A bot's review counts like its comments while *Count bot reviews as
+  mine* is off: one that only comments is neither feedback nor your latest
+  activity, while its requested changes are feedback and its approval names
+  it among the approvers. With the setting on, a bot's review of any kind is
+  your last action. A review by a login in `meLogins` is always yours.
 - **Ready to merge**: your non-draft PRs that are approved, mergeable, and (by
   default) green. PRs GitHub marks `BLOCKED` are excluded even when approval and
   checks pass.
@@ -1165,7 +1169,7 @@ Fields:
 | `refreshSeconds` | `1200` | Panel auto-refresh interval, 15–3600 s (the form's **Custom…** option takes minutes, 1–60) |
 | `ttlMs` | `max(refreshSeconds, 600)` s, capped at 1 h | Host snapshot cache lifetime |
 | `requireGreenChecks` | `true` | List under "Ready to merge" only with green checks or no checks (pending/red are excluded). A GitCode pull request whose required pipeline hasn't passed (`ci_state_passed`) is excluded with either setting |
-| `includeBotReviews` | `false` | Count reviews from bot accounts as yours on the PRs your searches return. GitCode has no reviews. Comments from bot accounts are ignored with either setting |
+| `includeBotReviews` | `false` | Count reviews from bot accounts as yours on the PRs your searches return. Off, a bot's review that only comments is ignored like its comments, and its approvals and requested changes count as another reviewer's. GitCode has no reviews. Comments from bot accounts are ignored with either setting |
 | `agents` | installed agents | Agent list (up to 12): `{ id, label, command }`; an empty `command` on a known agent id means its current default; otherwise `command` contains exactly one unquoted `{prompt}` after the executable, as its own word or after `--flag=` (see [Agents](#agents)). Unset, the menu shows the known CLIs that are installed; editing the list in Settings saves it |
 | `defaultAgent` | `dsh` | What a launch opens unless another target is picked: `dsh` (a new DSH chat) or an agent id. An agent that cannot start opens a DSH chat instead, and Settings says so. Launches the host runs (the agent tool) cannot open DSH and use the first installed agent |
 | `terminal` | `auto` | Terminal for launches: `auto` or one of `terminal`, `iterm`, `ghostty`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `alacritty`, `xterm`, `windows-terminal`, `console` (see [Choosing a terminal](#choosing-a-terminal)) |

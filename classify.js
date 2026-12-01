@@ -67,6 +67,9 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  *   unknown requests both count as open.
  *
  * @typedef {object} Review
+ *   One from a bot that is not the viewer's (`includeBotReviews` off, not
+ *   one of the viewer's logins) counts only for its verdict: without one it
+ *   is ignored like the bot's comments.
  * @property {Actor | null} author
  * @property {'approved' | 'changes-requested' | 'commented' | 'dismissed' | 'pending' | null} state
  *   `null`: a state the adapter does not know; it is neither approval nor feedback.
@@ -305,16 +308,18 @@ export function classifyForges(forges, settings, now) {
     const myReviews = reviews.filter((review) => review.at && isMineAuthor(review.author))
     const myLastReview = latestReview(myReviews)
     const myLastReviewAt = myLastReview === null ? null : myLastReview.at
-    const otherReviews = reviews.filter((review) => review.author && !isMineAuthor(review.author))
+    // A bot's review that is not mine counts only for its verdict: one that
+    // only comments is ignored like the bot's comments.
+    const otherReviews = reviews.filter((review) => review.author && !isMineAuthor(review.author) &&
+      (!isBot(review.author) || VERDICTS.has(review.state)))
     const { mine: myComments, others: otherComments } = commentsBy(comments, me)
-    // Each other reviewer's latest approving, change-requesting or dismissed
-    // review decides whether they approve (a later comment does not withdraw
-    // an approval). Bots are flagged so their approval is not read as a
-    // person's.
+    // Each other reviewer's latest verdict decides whether they approve (a
+    // later comment does not withdraw an approval). Bots are flagged so their
+    // approval is not read as a person's.
     const latestOther = new Map()
     for (const review of otherReviews) {
       if (!review.author.login || !review.at) continue
-      if (review.state !== 'approved' && review.state !== 'changes-requested' && review.state !== 'dismissed') continue
+      if (!VERDICTS.has(review.state)) continue
       const previous = latestOther.get(review.author.login)
       if (previous === undefined || time(review.at) >= time(previous.at)) latestOther.set(review.author.login, review)
     }
@@ -332,7 +337,8 @@ export function classifyForges(forges, settings, now) {
     // like conversation comments when checking whether an answer is due.
     const otherLastCommentAt = maxIso(otherComments.map((comment) => comment.at))
     const otherLastAt = maxIso([...otherReviews.map((review) => review.at), otherLastCommentAt])
-    const lastReview = latestReview(reviews)
+    // The latest review that counts names the last activity's kind and author.
+    const lastReview = latestReview([...myReviews, ...otherReviews])
     const lastActivityAt = maxIso([otherLastAt, myLastActionAt])
     const { checks, headAt } = pull
 
@@ -385,8 +391,10 @@ export function classifyForges(forges, settings, now) {
     // Forge-specific row fields sit where GitHub's rows had them.
     const base = { ...head, ...displayFields(pull.display, head, tail), ...tail }
 
-    const firstPassDetail = lastReview !== null && isBot(lastReview.author)
-      ? `first pass by ${lastReview.author.login} (${ROW_REVIEW_STATE[lastReview.state] || 'unknown'} review)`
+    // A bot's first pass is named even when it only commented.
+    const firstPass = latestReview(reviews)
+    const firstPassDetail = firstPass !== null && isBot(firstPass.author)
+      ? `first pass by ${firstPass.author.login} (${ROW_REVIEW_STATE[firstPass.state] || 'unknown'} review)`
       : null
 
     // Compare the commit my last review was attached to with the current
@@ -563,6 +571,9 @@ export function classifyForges(forges, settings, now) {
     }))
   }
 }
+
+/** Review states that give or withdraw a verdict; `commented` and `pending` give none. */
+const VERDICTS = new Set(['approved', 'changes-requested', 'dismissed'])
 
 /** True for an author the adapter knows is a bot. */
 const isBot = (person) => Boolean(person && person.isBot === true)
