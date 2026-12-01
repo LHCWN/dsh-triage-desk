@@ -6,6 +6,7 @@
  *
  * Run with `npm run smoke:snapshot`. Not shipped in the npm package.
  */
+import './fixtures/no-gitcode-env.mjs'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import { apply } from '../index.js'

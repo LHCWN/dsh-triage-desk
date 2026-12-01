@@ -22,6 +22,18 @@ import {
 } from '../launcher.js'
 import { LaunchError } from './errors.js'
 
+/**
+ * The POSIX login shell used to inspect the user's environment: zsh on
+ * macOS, else `$SHELL`. The probes use POSIX syntax, so a fish/nushell login
+ * shell falls back to /bin/sh instead of failing.
+ */
+export function loginShellFor(platform, env = process.env) {
+  if (platform === 'darwin') return '/bin/zsh'
+  const shell = typeof env.SHELL === 'string' ? env.SHELL : ''
+  if (path.isAbsolute(shell) && /(?:^|\/)(?:ba|z|k|da|a)?sh$/.test(path.basename(shell))) return shell
+  return '/bin/sh'
+}
+
 export function createProcesses({ ctx, settings, platform }) {
   const runProcess = (argv, options = {}) =>
     new Promise((resolve) => {
@@ -137,15 +149,7 @@ export function createProcesses({ ctx, settings, platform }) {
     if (code !== 0) throw new LaunchError('clipboard-failed', 'could not copy the prompt to the clipboard')
   }
 
-  /** POSIX login shell used to inspect the user's PATH. */
-  const loginShell = () => {
-    if (platform === 'darwin') return '/bin/zsh'
-    // The probe below uses POSIX `for` syntax, so a fish/nushell login shell
-    // falls back to /bin/sh instead of failing the whole detection.
-    const shell = typeof process.env.SHELL === 'string' ? process.env.SHELL : ''
-    if (path.isAbsolute(shell) && /(?:^|\/)(?:ba|z|k|da|a)?sh$/.test(path.basename(shell))) return shell
-    return '/bin/sh'
-  }
+  const loginShell = () => loginShellFor(platform)
 
   const isExecutableFile = async (file) => {
     try {

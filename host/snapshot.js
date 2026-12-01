@@ -83,6 +83,7 @@ function carryEntries(forges, previous) {
       id: spec.id,
       inputs: spec.inputs,
       rowInputs: rowInputsOf(spec),
+      ready: spec.ready || (() => undefined),
       adapter: spec.create(),
       good: null,
       failure: kept !== undefined && kept.failure !== null && kept.failure.retryAt !== null ? kept.failure : null,
@@ -94,9 +95,10 @@ function carryEntries(forges, previous) {
 }
 
 /**
- * The snapshot store over `forges`, `[{ id, inputs, rowInputs, create }]` in
+ * The snapshot store over `forges`, `[{ id, inputs, rowInputs, create, ready }]` in
  * order (the first is the primary forge, GitHub): `create()` makes the
- * forge's adapter, `inputs` are the saved values its read depends on, and
+ * forge's adapter, `ready()` (optional) resolves once its credential can be
+ * told (GitCode: the first token lookup), `inputs` are the saved values its read depends on, and
  * `rowInputs` (by default all of `inputs`) the part that decides which rows
  * it returns: the account and the sources, not the cache time or how the
  * forge is reached.
@@ -222,24 +224,39 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
     return { adapter, outcome: good.outcome, result: good.result, at: good.at, error: null }
   }
 
-  // How long each composed snapshot stays fresh, from when it was built.
+  // How long each composed snapshot stays fresh, from when it was built, and
+  // the credentials it was built with.
   const freshFor = new WeakMap()
+  const builtWith = new WeakMap()
+  const credentials = () => entries.map((entry) => entry.adapter.credential())
 
   const build = async ({ force = false } = {}) => {
     const startedAt = clock.now()
-    const plans = entries.map((entry) => plan(entry, force))
-    await Promise.all(plans.filter((part) => part.due).map((part) => readEntry(part.entry, part.credential)))
+    // Each forge is planned once its own `ready()` resolves, so one forge's
+    // credential lookup never holds another forge's read back.
+    const plans = await Promise.all(entries.map(async (entry) => {
+      await entry.ready()
+      const part = plan(entry, force)
+      if (part.due) await readEntry(part.entry, part.credential)
+      return part
+    }))
     // A read joined across a credential switch may have stored the old account's rows.
     for (const part of plans) if (part.credential !== null) forgetOtherAccount(part.entry, part.credential)
     const now = clock.now()
     const snapshot = composeSnapshot(plans.map(forgeRead), settings, { now, startedAt })
     freshFor.set(snapshot, freshUntil(plans, now) - now)
+    builtWith.set(snapshot, plans.map((part) => part.credential))
     if (snapshot.status === 'error') safeLog('warn', 'snapshot failed: %s', snapshot.error.message)
     if (snapshot.status === 'ok' || snapshot.status === 'partial') lastSnapshot = snapshot
     return snapshot
   }
 
-  const cache = createSnapshotCache(build, (snapshot) => freshFor.get(snapshot) || 0, shouldCacheSnapshot, clock.now)
+  // A credential found, switched or removed since the build (a token added
+  // while the plugin runs) makes the snapshot stale at once; the rebuild
+  // reads only the due forges.
+  const freshness = (snapshot) =>
+    isDeepStrictEqual(builtWith.get(snapshot), credentials()) ? freshFor.get(snapshot) || 0 : 0
+  const cache = createSnapshotCache(build, freshness, shouldCacheSnapshot, clock.now)
 
   /** The cached snapshot, else the one inherited from `previous`, else null. */
   const fallbackSnapshot = () => {

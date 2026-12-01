@@ -20,7 +20,7 @@ const NOW = Date.parse('2026-01-08T12:00:00.000Z')
  * fake forge's settings module registered: its block `forges.fake` is the fake
  * forge's inputs, as GitHub's block is GitHub's.
  */
-function harness({ fake = {}, config = {}, answers } = {}) {
+function harness({ fake = {}, config = {}, answers, ready } = {}) {
   const clock = manualClock(NOW)
   const github = fakeCtx(answers || { prs: () => [pr({ number: 7, headOid: 'h7', requested: true })] })
   const forge = createFakeForge(fake)
@@ -29,7 +29,7 @@ function harness({ fake = {}, config = {}, answers } = {}) {
     return createSnapshotStore({
       forges: [
         githubForge({ settings, transport: github.ctx.subprocess, clock }),
-        { id: 'fake', inputs: structuredClone(settings.forges.fake), create: () => forge.adapter },
+        { id: 'fake', inputs: structuredClone(settings.forges.fake), create: () => forge.adapter, ...(ready ? { ready } : {}) },
       ],
       settings,
       log: () => {},
@@ -326,6 +326,40 @@ test('a fake forge without a credential is skipped: GitHub complete is ok', asyn
   assert.equal(forge.reads, 0)
   assert.equal(snapshot.meta.forges.fake.outcome, 'skipped')
   assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'])
+})
+
+test('a forge is planned only once its credential lookup (ready) ends, and GitHub is read meanwhile', async () => {
+  let release
+  const lookup = new Promise((resolve) => {
+    release = resolve
+  })
+  const { store, forge, github } = harness({ fake: { sources: [teamPull(1)] }, ready: () => lookup })
+  let built = false
+  const building = store().cache.read(false).then((snapshot) => {
+    built = true
+    return snapshot
+  })
+  await settle()
+  assert.ok(github.calls.length > 0, 'GitHub is read while the lookup runs')
+  assert.deepEqual([forge.reads, built], [0, false])
+  release()
+  assert.deepEqual(idsIn(await building, 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
+})
+
+test('a credential found or removed after a build makes the next plain read rebuild, reading only that forge', async () => {
+  const { store, forge, github } = harness({ fake: { credential: null, sources: [teamPull(1)] } })
+  const current = store()
+  await current.cache.read(false)
+  const githubCalls = github.calls.length
+  forge.state.credential = 'token-a'
+  const connected = await current.cache.read(false)
+  assert.deepEqual(idsIn(connected, 'review'), ['acme/app#7', 'fake:pr:team/app#1'], 'the newly connected forge is read without a Refresh')
+  assert.equal(github.calls.length, githubCalls, 'GitHub is not read again before its cache time')
+  assert.equal(forge.reads, 1)
+  forge.state.credential = null
+  const removed = await current.cache.read(false)
+  assert.deepEqual(idsIn(removed, 'review'), ['acme/app#7'])
+  assert.equal(await current.cache.read(false), removed, 'an unchanged credential keeps the cached snapshot')
 })
 
 test('a forge that lost a page is incomplete and makes the snapshot partial', async () => {

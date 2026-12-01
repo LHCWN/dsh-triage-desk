@@ -6,6 +6,7 @@
  *
  * Run with `npm run smoke:routes`. Not shipped in the npm package.
  */
+import './fixtures/no-gitcode-env.mjs'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
@@ -1060,7 +1061,7 @@ function startFiber(initialConfig, hookConfig = (config) => config) {
     const res = await callHandler('/triage-desk/config', method, body, routes)
     return { status: res.statusCode, body: JSON.parse(res.body) }
   }
-  return { call, tools, stats, saved: () => config }
+  return { call, tools, stats, routes, saved: () => config }
 }
 
 await recordAsync('a saved invalid agent is reported, then repaired by saving the fixed command', async () => {
@@ -1145,7 +1146,10 @@ await recordAsync('a forges save replaces only the sent block; unknown keys and 
   const host = startFiber({ agents: [claude, codex], defaultAgent: 'claude', orgs: ['acme'], ghCommand: '/opt/gh', forges: { retired: { orgs: ['kept'] } } })
   const before = await host.call('GET')
   assert.equal(before.body.config.supportsForgeSettings, true)
-  assert.deepEqual(before.body.config.forges, { github: { orgs: ['acme'], includePersonal: true, sourcesAuto: false } })
+  assert.deepEqual(before.body.config.forges, {
+    github: { orgs: ['acme'], includePersonal: true, sourcesAuto: false },
+    gitcode: { orgs: [], includePersonal: true, sourcesAuto: true },
+  })
 
   const saved = await host.call('POST', { forges: { github: { orgs: ['globex'], includePersonal: false } }, refreshSeconds: 900 })
   assert.equal(saved.status, 200, JSON.stringify(saved.body))
@@ -1164,7 +1168,8 @@ await recordAsync('a forges save replaces only the sent block; unknown keys and 
   const saves = host.stats.saves
   for (const [body, message] of [
     [{ forges: { github: { orgs: [], token: 'secret' } } }, /^unknown setting "forges\.github\.token"$/],
-    [{ forges: { gitcode: { orgs: ['group/sub'] } } }, /^unknown forge "gitcode"$/],
+    [{ forges: { gitlab: { orgs: ['group/sub'] } } }, /^unknown forge "gitlab"$/],
+    [{ forges: { gitcode: { orgs: ['group/sub'], token: 'secret' } } }, /^unknown setting "forges\.gitcode\.token"$/],
     [{ forges: { github: { orgs: ['my_group'] } } }, /^forges\.github: invalid organization login "my_group"$/],
     [{ orgs: ['acme'], forges: { github: { orgs: ['acme'] } } }, /either top-level or under forges\.github/],
   ]) {
@@ -1688,6 +1693,146 @@ await recordAsync('SSH destinations differing only by case retain independent pr
   assert.equal(res.statusCode, 200, res.body)
   const { saved } = await json(res)
   assert.deepEqual(saved.sshServers.map(({ alias, agent, folders }) => ({ alias, agent, folders })), sshServers)
+})
+
+
+/* ------------------------------------------------------------- GitCode */
+
+const gitcodeFixture = async (name) => JSON.parse(await fs.readFile(path.join(here, '..', 'test', 'fixtures', 'gitcode', `${name}.json`), 'utf8'))
+const GITCODE_TOKEN = 'fake-gitcode-route-token'
+
+/**
+ * Runs `callback` with GITCODE_TOKEN set in this process (the plugin's own
+ * environment) and `fetch` answering GitCode's API with `answer(path)`:
+ * `{ status, headers, body }`, or a thrown error. Records every request.
+ */
+async function withGitcode(answer, callback) {
+  const savedFetch = globalThis.fetch
+  const requests = []
+  process.env.GITCODE_TOKEN = GITCODE_TOKEN
+  globalThis.fetch = async (url, init) => {
+    const parsed = new URL(url)
+    requests.push({ url, init })
+    assert.equal(parsed.origin, 'https://api.gitcode.com', 'only the GitCode API is called')
+    assert.equal(init.redirect, 'error')
+    const reply = await answer(parsed.pathname.replace('/api/v5', ''), parsed.searchParams)
+    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), { status: reply.status, headers: reply.headers || {} })
+  }
+  try {
+    await callback(requests)
+  } finally {
+    globalThis.fetch = savedFetch
+    delete process.env.GITCODE_TOKEN
+  }
+}
+
+/** A GitCode account with one review request (openHiTLS/openhitls#1968, the viewer a pending approver). */
+async function gitcodeAccount(path, query) {
+  if (path === '/user') return gitcodeFixture('user')
+  if (path === '/users/orgs') return gitcodeFixture('users-orgs')
+  if (path === '/user/pulls') {
+    const rows = query.get('scope') === 'need_my_approve' ? (await gitcodeFixture('repo-pulls-roles-missing')).body : []
+    return { status: 200, headers: { total_count: String(rows.length), total_page: '1' }, body: rows }
+  }
+  if (path === '/repos/openHiTLS/openhitls/pulls/1968') {
+    const detail = (await gitcodeFixture('pull-detail-approval-required')).body
+    detail.approval_reviewers.push({ id: '000000000000000000000001', login: 'me', name: 'me', accept: false, accept_status: 'pending' })
+    return { status: 200, body: detail }
+  }
+  return { status: 404, body: { timestamp: '', status: 404, error: 'Not Found', path } }
+}
+
+const connection = async (routes, method) => {
+  const res = await callHandler('/triage-desk/connections/gitcode', method, undefined, routes)
+  assert.equal(res.statusCode, 200, res.body)
+  assert.ok(!res.body.includes(GITCODE_TOKEN), 'the token never reaches a route response')
+  return (await json(res)).connection
+}
+
+const snapshotOf = async (routes) => {
+  const response = await routes.get('/triage-desk/snapshot').resource(new Request('http://127.0.0.1/triage-desk/snapshot', { headers: {} }))
+  const text = await response.text()
+  assert.ok(!text.includes(GITCODE_TOKEN), 'the token never reaches a snapshot')
+  return JSON.parse(text)
+}
+
+await recordAsync('GitCode without a token: the forge is skipped, the card says so, and no request is made', async () => {
+  const host = startFiber({ agents: [claude], defaultAgent: 'claude' })
+  await withGitcode(() => assert.fail('no request without a token'), async (requests) => {
+    delete process.env.GITCODE_TOKEN
+    const config = (await host.call('GET')).body.config
+    assert.equal(config.supportsGitcodeConnection, true)
+    assert.deepEqual(config.launchForges, ['github'])
+    assert.deepEqual(config.forges.gitcode, { orgs: [], includePersonal: true, sourcesAuto: true })
+    const card = await connection(host.routes, 'GET')
+    assert.deepEqual([card.state, card.source, card.login], ['no-token', null, null])
+    const snapshot = await snapshotOf(host.routes)
+    assert.equal(snapshot.meta.forges.gitcode.outcome, 'skipped')
+    assert.equal(snapshot.meta.forges.gitcode.label, 'GitCode')
+    assert.deepEqual(requests, [])
+  })
+})
+
+await recordAsync('GitCode "Check again" finds a token set after start, and the next plain snapshot shows its review requests', async () => {
+  const host = startFiber({ agents: [claude], defaultAgent: 'claude', forges: { gitcode: { orgs: ['openHiTLS'] } } })
+  assert.equal((await snapshotOf(host.routes)).meta.forges.gitcode.outcome, 'skipped', 'no token at start')
+  await withGitcode(gitcodeAccount, async (requests) => {
+    assert.equal((await connection(host.routes, 'GET')).state, 'no-token', 'GET answers the known state without a new lookup')
+    const card = await connection(host.routes, 'POST')
+    assert.deepEqual([card.state, card.login, card.source, card.host], ['connected', 'me', { variable: 'GITCODE_TOKEN', where: 'process' }, 'gitcode.com'])
+    assert.deepEqual(card.orgs, [{ path: 'my-org', name: 'my-org' }])
+    assert.equal(card.expiresAt, '2026-12-30T16:00:00.000Z')
+    const snapshot = await snapshotOf(host.routes)
+    assert.equal(snapshot.meta.forges.gitcode.outcome, 'complete')
+    const review = snapshot.sections.find((section) => section.id === 'review').items
+    const row = review.find((item) => item.forge === 'gitcode')
+    assert.deepEqual([row.id, row.reasonDetail, row.source], ['gitcode:pr:openHiTLS/openhitls#1968', 'direct approval request', { kind: 'org', login: 'openHiTLS', label: 'openHiTLS', forge: 'gitcode' }])
+    assert.ok(requests.every(({ init }) => init.headers.authorization === `Bearer ${GITCODE_TOKEN}` && !('private-token' in init.headers)))
+    assert.ok(requests.every(({ url }) => !url.includes(GITCODE_TOKEN)), 'no token in a URL')
+    assert.ok(!JSON.stringify(host.stats.warnings).includes(GITCODE_TOKEN), 'no token in a log line')
+  })
+  assert.ok(captured.shellCalls.every((argv) => !argv.join(' ').includes(GITCODE_TOKEN)), 'no token in a subprocess argument')
+})
+
+await recordAsync('the GitCode card tells a rejected token, a missing permission, a rate limit and an unreachable host apart', async () => {
+  const host = startFiber({ agents: [claude], defaultAgent: 'claude' })
+  const cases = [
+    [async () => gitcodeFixture('error-invalid-token'), { state: 'rejected' }],
+    [async (path) => (path === '/user/pulls' ? gitcodeFixture('error-forbidden') : gitcodeAccount(path, new URLSearchParams())), { state: 'forbidden', permission: 'all_pr', login: 'me' }],
+    [async () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) }) }, { state: 'unreachable' }],
+    [async () => ({ status: 302, headers: { location: 'https://evil.example/' } }), { state: 'error' }],
+    [async () => ({ status: 429, headers: { 'retry-after': '600' }, body: { error_code: 429, error_message: 'Limited' } }), { state: 'rate-limited' }],
+  ]
+  for (const [answer, expected] of cases) {
+    await withGitcode(answer, async () => {
+      const card = await connection(host.routes, 'POST')
+      for (const [key, value] of Object.entries(expected)) assert.equal(card[key], value, `${expected.state}: ${key}`)
+      assert.deepEqual(card.source, { variable: 'GITCODE_TOKEN', where: 'process' })
+      if (card.state === 'rate-limited') assert.ok(Date.parse(card.retryAt) > Date.now() + 500_000)
+    })
+  }
+  await withGitcode(() => assert.fail('nothing is sent before Retry-After'), async (requests) => {
+    assert.equal((await connection(host.routes, 'POST')).state, 'rate-limited')
+    assert.deepEqual(requests, [])
+  })
+})
+
+await recordAsync('an expired GitCode token fails that forge and leaves GitHub live; the card reads it as rejected', async () => {
+  const host = startFiber({ agents: [claude], defaultAgent: 'claude' })
+  await withGitcode(gitcodeAccount, async () => {
+    assert.equal((await connection(host.routes, 'POST')).state, 'connected')
+  })
+  await withGitcode(async () => gitcodeFixture('error-invalid-token'), async () => {
+    process.env.GITCODE_TOKEN = GITCODE_TOKEN
+    const response = await host.routes.get('/triage-desk/snapshot').resource(new Request('http://127.0.0.1/triage-desk/snapshot?refresh=1', { headers: {} }))
+    const snapshot = await response.json()
+    assert.equal(snapshot.meta.forges.gitcode.outcome, 'failed')
+    assert.equal(snapshot.meta.forges.gitcode.error.code, 'token-rejected')
+    assert.notEqual(snapshot.meta.forges.github.outcome, 'failed', 'GitHub is still read')
+    assert.equal(snapshot.status, 'partial')
+    assert.ok(snapshot.warnings.some((warning) => warning.forge === 'gitcode' && warning.code === 'token-rejected'))
+    assert.equal((await connection(host.routes, 'GET')).state, 'rejected')
+  })
 })
 
 await fs.rm(fixture, { recursive: true, force: true })

@@ -30,6 +30,8 @@ test('the four /user/pulls scopes are accepted, and the answer is a bare array w
     assert.equal(answer.status, 200, scope)
     assert.ok(Array.isArray(answer.body), scope)
     assert.match(answer.headers.total_count, /^\d+$/, scope)
+    // The adapter follows pages by these two names; the fake GitCode answers with them.
+    assert.match(answer.headers.total_page, /^\d+$/, scope)
   }
   assert.match(body('error-bad-enum').error_message, /scope, enum value required/)
 })

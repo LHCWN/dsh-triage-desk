@@ -6,6 +6,7 @@ overview; [ARCHITECTURE.md](ARCHITECTURE.md) maps files and contracts.
 ## Contents
 
 - [Inbox](#inbox)
+- [GitCode (AtomGit)](#gitcode-atomgit)
 - [Snooze](#snooze)
 - [Launch scenarios](#launch-scenarios)
 - [Terminal launcher](#terminal-launcher)
@@ -25,7 +26,8 @@ overview; [ARCHITECTURE.md](ARCHITECTURE.md) maps files and contracts.
 ## Inbox
 
 Triage Desk reads pull requests, issues, reviews, and CI through the signed-in
-GitHub CLI; other code hosts are not supported. If GitHub is not connected, the
+GitHub CLI, and, when a token is found, review requests from
+[GitCode (AtomGit)](#gitcode-atomgit); other code hosts are not supported. If GitHub is not connected, the
 error notice has a **Sign in to GitHub** action; Settings also shows whether
 `gh` is installed and which account is connected, and its **Sign in to GitHub**
 button opens an interactive `gh auth login` in a terminal.
@@ -97,9 +99,12 @@ Other panel features:
   `Status: stale|partial — reason` line when the last refresh failed or some
   sources could not be read, and tells an empty inbox apart from requested
   sections that are empty while others are not.
-- **Settings in the panel** has three sections, in this order.
-  - **GitHub** contains the connection, organizations, personal repositories,
-    refresh interval, and PR rules. **Custom…** accepts an interval of 1–60 minutes.
+- **Settings in the panel** has three parts, in this order.
+  - **Connections** has one card per forge. **GitHub** contains the
+    connection, organizations, personal repositories, refresh interval, and PR
+    rules. **Custom…** accepts an interval of 1–60 minutes. **GitCode
+    (AtomGit)** is [described below](#gitcode-atomgit); it stays collapsed
+    while no GitCode token is found.
   - **Agents** uses **Run on** to select the machine whose default agent you
     want to edit. **Configure local agents** edits commands on this computer.
     Selecting an SSH host checks its available agents. **Prompt templates**
@@ -109,6 +114,112 @@ Other panel features:
     want to edit. Local **Repository overrides** bind a GitHub repository to
     a specific working copy.
 - Light and dark themes both use the host theme tokens.
+
+## GitCode (AtomGit)
+
+gitcode.com and atomgit.com are one platform, which now also presents itself
+as AtomGit. Triage Desk reads its REST API (`api.gitcode.com`) with your
+personal access token and adds the pull requests that ask for your review to
+**Awaiting my review**, next to GitHub's and counted the same way. The other
+sections come from GitHub only for now, and agents can't be launched from
+GitCode rows: their launch button is disabled with the reason, and section
+groups leave them out.
+
+**Token lookup.** The same lookup runs at start and on **Check again**, so a
+token added later is found without restarting DSH. The variables `GC_TOKEN`,
+`GITCODE_TOKEN` and `ATOMGIT_TOKEN` are tried in that order, the first two as
+the `gc` CLI orders them, so the inbox and a `gc` run by an agent act as the
+same account. They are looked for in:
+
+1. DSH's own environment, so a token of the terminal DSH was started from wins;
+2. on macOS and Linux, your login shell (zsh on macOS, else `$SHELL`; fish and
+   other non-POSIX shells fall back to `/bin/sh`, which reads `~/.profile`),
+   so a DSH started from the dock or a desktop launcher sees the exports in
+   your shell profile;
+3. on Windows, your user and then the system environment, so a `setx` made
+   while DSH runs is found;
+4. the `gc` login file, `auth.json` in `GC_CONFIG_DIR` or `~/.config/gc` (also
+   under your user folder on Windows): the token of the active user of the
+   host.
+
+`GC_HOST` names a self-hosted GitCode, read at `api.<host>`; as in `gc`, the
+token variables then don't count and the token comes from the `gc` login for
+that host. A `GC_HOST` that is not a host name (such as `localhost:8080`)
+finds no token at all, so a self-hosted token never reaches the public API.
+The Settings card shows which variable was used (or "the gc
+login"), never the token.
+
+**Where the token goes.** Only to the GitCode API, in an `Authorization:
+Bearer` header, never in a URL or a command argument. A redirect is refused
+rather than followed, so the token is never sent to another host. It is never
+written to the DSH profile (a save that includes a token is rejected), and it
+never appears in the snapshot, the agent tool's output, a warning or a log
+line. Email addresses GitCode includes in user objects are never copied
+either. Requests send `User-Agent: dsh-triage-desk/<version>`, nothing about
+you or the machine.
+
+**What a refresh reads.**
+
+1. `GET /user`, the account;
+2. `GET /user/pulls` with `state=open&sort=updated&direction=desc` for the
+   scopes `need_my_review` and `need_my_approve`, up to 4 pages of 50 each (10
+   pages while organizations are selected or personal repositories are off),
+   merged by pull request; requests past that are not read (`prs-truncated`);
+3. the organization filter and the personal toggle, then a cap of 50 pull
+   requests (`prs-truncated`). `/user/pulls` has no organization parameter, so
+   the filter is applied first: a few requests in a selected organization are
+   shown even behind hundreds of newer ones elsewhere (up to 500 per scope).
+   No repository list is read;
+4. one `GET /repos/{owner}/{repo}/pulls/{number}` per pull request left, four
+   at a time, because list rows leave the request roles empty.
+
+GitCode asks people to act in three roles: reviewer (`assignees` in the API),
+approver (`approval_reviewers`) and tester (`testers`), each with an `accept`
+flag. A pull request where you already accepted every role that names you is
+not awaiting you; the row's reason names the role ("direct approval
+request"). A pull request closed or merged since it was listed is dropped. A
+row whose detail read failed is still shown, with the role of the list it came
+from, and the refresh is marked incomplete.
+
+*To be confirmed from real use* ([#84](https://github.com/LHCWN/dsh-triage-desk/issues/84)):
+which roles each `/user/pulls` scope returns (read as reviewer for
+`need_my_review` and approver for `need_my_approve`), whether a request you
+accepted stays listed, and whether `/user/pulls` rows look like repository
+list rows. Where the detail read doesn't name you in any role, the row is
+shown rather than dropped.
+
+**Request budget and rate limits.** GitCode documents 400 requests a minute
+and 4,000 an hour per user, shared by everything that uses the token. Its
+answers carry no rate-limit headers, so Triage Desk counts its own requests
+and stays under half of each limit (200 a minute, 2,000 an hour), refreshes
+and **Check again** together. A refresh is about 3 requests plus one per
+review request (at most about 70). When the budget is used up, or GitCode
+answers 429, no request is sent before the time it gives (`Retry-After`, or a
+minute without one), the rows read so far are kept, and GitCode is marked
+incomplete. There is no retry loop.
+
+**The Settings card.** Collapsed while no token is found, with how to set
+one, a copy action for the command and **Check again**. Once connected it
+shows the account, where the token came from, a warning two weeks before the
+token expires, the organizations GitCode lists for you (`/users/orgs`; none
+checked means every organization) and the personal repositories toggle. A
+check makes three requests: `/user`, `/users/orgs` and one `/user/pulls` row.
+It tells these states apart, and opens itself for all but the first:
+
+| State | Meaning |
+|---|---|
+| Not connected | No token was found |
+| Token rejected | GitCode answered 401: the token expired, was revoked or is wrong |
+| Permission missing | GitCode answered 403; the card names the permission (`all_pr`, `all_user` or `all_groups`). The fewest permissions that work are to be confirmed from real use |
+| Rate limited | GitCode answered 429, or the budget is used up; the card says until when |
+| Can't reach GitCode | No answer, a timeout or a DNS failure |
+| Error | Any other answer, such as a server error or a refused redirect |
+
+A rejected token or a missing permission during a refresh also marks GitCode
+`failed` in the snapshot (`meta.forges.gitcode`) while GitHub's rows stay
+live. When sources of both forges are shown, source chips read "GitCode ·
+cann" and "GitCode · <login> (personal)", and rows carry a small forge mark
+(GH, GC) named for screen readers.
 
 ## Snooze
 
@@ -600,7 +711,7 @@ Fields:
 | `timeoutMs` | `30000` | Timeout of one `gh` invocation |
 | `meLogins` | `[]` | Extra self logins: decide ownership, direct review requests, your activity, and recent branch authors on the items the signed-in account's searches find. PRs that involve only an alias are not found; aliases add no sources or team memberships |
 | `teams` | `[]` | Reviewer teams, if `gh` cannot read team membership |
-| `forges` | `{}` | Settings of forges other than GitHub, one block per forge ID (`forges.<id>`). GitHub's fields above stay top-level. No other forge is supported yet, so a save rejects any block but `github`. A save replaces only the forge block it sends: a field the block leaves out returns to its default (unlike GitHub's top-level fields, which a save sets one by one), and other forges' blocks stay. Keys a forge does not define, such as a token, are rejected; tokens are never saved here |
+| `forges` | `{}` | Settings of forges other than GitHub, one block per forge ID (`forges.<id>`). GitHub's fields above stay top-level. `forges.gitcode` ([GitCode](#gitcode-atomgit)) has `orgs` (organization or nested group paths, at most 20; empty: every organization), `includePersonal` (default `true`) and, edited in the profile only, `meLogins` (other GitCode logins that count as you). A save rejects a block of an unregistered forge. A save replaces only the forge block it sends: a field the block leaves out returns to its default (unlike GitHub's top-level fields, which a save sets one by one), and other forges' blocks stay. Keys a forge does not define, such as a token, are rejected; tokens are never saved here |
 
 There is intentionally no `export const Config`: the row config is validated by
 the settings endpoint and read with defaults in code, so the bundle needs no
@@ -752,9 +863,16 @@ separate `Limits:` line. Warning codes: `source-degraded`,
   costs about 21 points in a typical refresh and about 70 when every search and
   repository page is followed; the returned costs are recorded in the snapshot
   metadata.
-- **GitHub only**: GitHub is read by a forge adapter in `forges/github/`,
-  which turns GitHub's answers into forge-neutral facts; the section rules in
-  `classify.js` read only those facts, so another forge's adapter reuses them.
+- **Forges**: GitHub is read by a forge adapter in `forges/github/` and
+  GitCode by one in `forges/gitcode/`; each turns its answers into
+  forge-neutral facts, and the section rules in `classify.js` read only those
+  facts. GitCode supplies review requests only, and its rows can't launch an
+  agent yet.
+- **GitCode network**: requests use Node's `fetch`, which does not use
+  `HTTPS_PROXY`; behind a proxy that GitCode needs, the card shows "Can't
+  reach GitCode". Whether DSH's bundled Node and a corporate certificate
+  authority work is to be confirmed from real use
+  ([#84](https://github.com/LHCWN/dsh-triage-desk/issues/84)).
 - **PR history windows**: re-review uses `viewerLatestReview` for your own last
   review, so the review window cannot hide it. Other PR history is read in
   bounded windows: the last 50 reviews, the last 30 comments, and the last 10
@@ -802,7 +920,7 @@ Layout:
 ```
 index.js     host plugin entry: wires host/ modules, routes, the agent tool
 host/        host modules: snapshot cache and store, config, processes and terminals, agents, clones, launch
-forges/      forge adapters: the contract (contract.js) and GitHub (github/: GraphQL, gh runner, facts, scan)
+forges/      forge adapters: the contract (contract.js), GitHub (github/: GraphQL, gh runner, facts, scan) and GitCode (gitcode/: REST client, credential lookup, scan)
 snapshot.js  shared snapshot layer: runs an adapter, classifies its facts, builds the snapshot
 settings.js  settings normalization: the forge connection's fields and the shared rules
 classify.js  forge-neutral classifier: facts to inbox sections
@@ -861,8 +979,10 @@ Checks:
   discovery and matching, terminal plans, the native draft launcher
   (`--prefill`), and the paste and clipboard launch scripts.
 - `npm run smoke:routes`: exercises the host routes, fencing, clone scanning,
-  native-picker routes, launch success and failure paths, and the launch tool
-  action with a fake subprocess layer (never opens a terminal).
+  native-picker routes, launch success and failure paths, the launch tool
+  action with a fake subprocess layer (never opens a terminal), and GitCode's
+  connection route and snapshot part with a fake `fetch` (each card state, no
+  token in any response, URL, log line or argument).
 - `npm run smoke:cache`: checks snapshot-cache behavior: success is cached,
   failures are retried, a forced refresh during an in-flight build is queued,
   and the TTL can be supplied dynamically.
@@ -885,6 +1005,12 @@ Checks:
 - `npm run smoke:host`: **live, opt-in only**. Runs the host half against a fake
   Cordis context and the real `gh` CLI (requires `gh auth login`); it spends
   GitHub quota, so it is not part of `npm run check` or CI.
+- `npm run smoke:host:gitcode`: **live, opt-in only**. Looks the GitCode token
+  up as the host does, checks the connection as Settings does and reads the
+  review requests once (GET only). It prints the connection state, where the
+  token came from and counts, never the token, the login or an email, and
+  fails when the token or an email reaches the result. Not part of
+  `npm run check` or CI.
 
 ## Releasing (maintainers)
 

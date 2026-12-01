@@ -126,6 +126,10 @@ export function publicConfig(settings, runtime, launcher, detected, environment 
     // in a save only to a host that advertises `supportsForgeSettings`.
     forges: Object.fromEntries(forgeSettings.map((module) => [module.id, module.summary(settings.forges[module.id])])),
     supportsForgeSettings: true,
+    // The Connections card for GitCode and its route `/triage-desk/connections/gitcode`.
+    supportsGitcodeConnection: true,
+    // The forges whose rows can launch an agent; the client disables the others' launch buttons.
+    launchForges: FORGE_LAUNCH.map((forge) => forge.id),
     supportsEditablePrompt: true,
     supportsRunOn: true,
     supportsTerminalTarget: true,

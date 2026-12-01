@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { homedir } from 'node:os'
 import { test } from 'node:test'
 import { githubSettings } from '../forges/github/settings.js'
+import { gitcodeSettings } from '../forges/gitcode/settings.js'
 import { mergeSavedConfig, publicConfig, sanitizePatch } from '../host/config.js'
 import { BadRequest } from '../host/errors.js'
 import { normalizeLauncherConfig } from '../launcher.js'
@@ -22,7 +23,7 @@ test('an existing config loads unchanged and reads as forges.github', () => {
   const before = structuredClone(saved)
   const settings = normalizeSettings(saved)
   assert.deepEqual(saved, before, 'normalizing never rewrites the saved config')
-  assert.deepEqual(Object.keys(settings.forges), ['github'])
+  assert.deepEqual(Object.keys(settings.forges), ['github', 'gitcode'])
   assert.deepEqual(settings.forges.github, {
     orgs: ['acme'],
     includePersonal: false,
@@ -33,7 +34,7 @@ test('an existing config loads unchanged and reads as forges.github', () => {
     teams: [],
   })
   assert.equal(settings.refreshSeconds, 600, 'the shared rules stay top-level')
-  assert.deepEqual(FORGE_SETTINGS, [githubSettings], 'GitHub is the only registered forge for now')
+  assert.deepEqual(FORGE_SETTINGS, [githubSettings, gitcodeSettings], 'GitHub and GitCode are registered')
 })
 
 test('another forge reads its block from forges.<id>, with defaults when the block is missing', () => {
@@ -151,4 +152,31 @@ test('saving and reloading keeps both the legacy GitHub fields and a forges.<id>
     fake: { orgs: ['group/sub'], includePersonal: true },
   })
   assert.deepEqual([config.orgs, config.includePersonal, config.sourcesAuto], [['acme'], false, false], 'an older client reads GitHub\'s top-level fields')
+})
+
+test('GitCode reads its block from forges.gitcode: organizations, the personal toggle and other logins, never a credential', () => {
+  assert.deepEqual(normalizeSettings({}).forges.gitcode, { orgs: [], includePersonal: true, meLogins: [] })
+  assert.deepEqual(normalizeSettings({ forges: { gitcode: { orgs: [' cann ', 'cann', 'hf_mirrors/Qwen'], includePersonal: false, meLogins: ['alt'], token: 'x' } } }).forges.gitcode,
+    { orgs: ['cann', 'hf_mirrors/Qwen'], includePersonal: false, meLogins: ['alt'] })
+  const config = publicConfig(normalizeSettings({ forges: { gitcode: { orgs: ['cann'] } } }), { sources: [], editable: true }, launcher, {})
+  assert.deepEqual(config.forges.gitcode, { orgs: ['cann'], includePersonal: true, sourcesAuto: false })
+})
+
+test('GitCode validates its own organization names: underscores, dots and nested groups pass, a credential never does', () => {
+  const gitcode = (block) => sanitizePatch({ forges: { gitcode: block } }, launcher)
+  assert.deepEqual(gitcode({ orgs: [' my_group ', 'a.b', 'hf_mirrors/Qwen', '1st-org', 'a.b'], includePersonal: false }),
+    { forges: { gitcode: { orgs: ['my_group', 'a.b', 'hf_mirrors/Qwen', '1st-org'], includePersonal: false } } })
+  for (const [block, message] of [
+    [{ orgs: ['group//sub'] }, /^forges\.gitcode: invalid organization "group\/\/sub"$/],
+    [{ orgs: ['-acme'] }, /^forges\.gitcode: invalid organization "-acme"$/],
+    [{ orgs: ['a b'] }, /^forges\.gitcode: invalid organization "a b"$/],
+    [{ orgs: ['/acme'] }, /^forges\.gitcode: invalid organization "\/acme"$/],
+    [{ orgs: Array.from({ length: 21 }, (_, index) => `org${index}`) }, /^forges\.gitcode: at most 20 organizations are supported$/],
+    [{ orgs: 'cann' }, /^forges\.gitcode: orgs must be an array of organization names$/],
+    [{ includePersonal: 1 }, /^forges\.gitcode: includePersonal must be a boolean$/],
+    [{ token: 'secret' }, /^unknown setting "forges\.gitcode\.token"$/],
+    [{ meLogins: ['alt'] }, /^unknown setting "forges\.gitcode\.meLogins"$/],
+  ]) {
+    assert.throws(() => gitcode(block), (error) => error instanceof BadRequest && message.test(error.message), JSON.stringify(block))
+  }
 })
