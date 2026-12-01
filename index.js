@@ -63,6 +63,8 @@ const SNAPSHOT_PATH = '/triage-desk/snapshot'
 const CONFIG_PATH = '/triage-desk/config'
 const LAUNCH_PATH = '/triage-desk/launch'
 const PROMPT_PATH = '/triage-desk/prompt'
+/** The forges agents launch from, as the tool names them ("GitHub or GitCode"). */
+const LAUNCH_LABELS = FORGE_LAUNCH.map((forge) => forge.label).join(' or ')
 const AGENTS_FIND_PATH = '/triage-desk/agents/find'
 const CLONES_PATH = '/triage-desk/clones'
 const GITCODE_CONNECTION_PATH = '/triage-desk/connections/gitcode'
@@ -500,9 +502,11 @@ export function apply(ctx, config = {}) {
     if (typeof body?.alias !== 'string' || !SSH_ALIAS.test(body.alias)) {
       return sendJson(res, 400, { ok: false, error: { message: 'Enter a literal SSH host alias' } })
     }
+    // `forges`: the forges whose credential the client wants checked (those in use);
+    // `credentials` says whether the host has each, never a value.
+    const wanted = Array.isArray(body.forges) ? FORGE_LAUNCH.filter((forge) => body.forges.includes(forge.id)) : []
     try {
-      // `credentials`: whether the host has each forge's credential (GitCode's), never a value.
-      const { agents, credentials } = await probeRemoteHost(body.alias, runProcess, FORGE_LAUNCH)
+      const { agents, credentials } = await probeRemoteHost(body.alias, runProcess, wanted)
       sendJson(res, 200, { ok: true, agents, credentials })
     } catch (error) {
       sendJson(res, 502, { ok: false, error: { message: errorMessage(error).slice(0, 500) } })
@@ -667,7 +671,7 @@ export function apply(ctx, config = {}) {
       + 'issues in their repositories. Call this before answering '
       + 'questions like "what needs my attention", "what should I review", "can I merge", or '
       + '"what is waiting on me". '
-      + 'Use action "launch" when explicitly asked to open a terminal or coding agent for a GitHub or GitCode pull request or issue. '
+      + `Use action "launch" when explicitly asked to open a terminal or coding agent for a ${LAUNCH_LABELS} pull request or issue. `
       + 'Use target "terminal" for a plain interactive shell. For a coding agent, omit target and optionally provide its agent id. '
       + 'Both open in the local working copy when available, otherwise in the workspace.',
     parameters: {
@@ -678,7 +682,7 @@ export function apply(ctx, config = {}) {
           enum: ['report', 'launch'],
           description: 'What to do: build the triage report (default) or open a terminal for one URL.',
         },
-        url: { type: 'string', description: 'Required with action "launch": the GitHub or GitCode pull request or issue URL.' },
+        url: { type: 'string', description: `Required with action "launch": the ${LAUNCH_LABELS} pull request or issue URL.` },
         target: { type: 'string', enum: ['terminal'], description: 'Set for a plain terminal without a coding agent.' },
         agent: {
           type: 'string',

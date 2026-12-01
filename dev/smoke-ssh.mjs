@@ -337,7 +337,7 @@ async function checkGitcode() {
     'gitcode:acme/app\t' + real.gitcode,
     'gitcode:acme/mirror\t' + real.mirror,
   ].sort())
-  const environment = gitcodeLaunch.launchEnvironment({ shell: 'posix', platform: 'linux', where: server.alias })
+  const environment = gitcodeLaunch.launchEnvironment({ shell: 'posix', where: server.alias })
   const opened = async (repo) => {
     const { stage } = buildSshShellScripts(server, 'linux', repo, FORGE_LAUNCH, environment)
     assert.ok(!stage.includes('remote-login-token'))

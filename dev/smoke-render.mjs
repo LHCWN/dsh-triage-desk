@@ -621,9 +621,14 @@ function settingsHarness({
         return new Promise((resolve, reject) => pendingPickers.push({ resolve, reject, url }))
       }
       if (url === '/triage-desk/ssh/check') {
-        (host.probed ??= []).push(JSON.parse(options.body).alias)
+        const checked = JSON.parse(options.body)
+        ;(host.probed ??= []).push(checked.alias)
+        ;(host.probedForges ??= []).push(checked.forges)
+        // `host.sshCredentials`: a credential state per forge, answered for the forges the request names.
+        const credentials = host.sshCredentials && Object.fromEntries(Object.entries(host.sshCredentials)
+          .filter(([id]) => (checked.forges || []).includes(id)).map(([id, state]) => [id, { label: id === 'gitcode' ? 'GitCode' : id, state }]))
         return Promise.resolve(host.sshError ? response(502, { error: { message: host.sshError } }) :
-          response(200, { ok: true, agents: host.sshAgents ?? [{ id: 'claude', label: 'Claude Code' }], ...(host.sshCredentials ? { credentials: host.sshCredentials } : {}) }))
+          response(200, { ok: true, agents: host.sshAgents ?? [{ id: 'claude', label: 'Claude Code' }], ...(credentials ? { credentials } : {}) }))
       }
       if (url === '/triage-desk/clones?refresh=1&sshAlias=old') {
         return Promise.resolve(response(200, { ok: true, clones: [{ repo: 'acme/widgets', path: '/original/fork' }] }))
@@ -3394,54 +3399,54 @@ const openSettings = async (harness) => {
     assert.deepEqual(prompts().at(-1).body.urls, ['https://github.com/acme/app/pull/1', gitcodeUrl], lang + ': the group preview includes the GitCode row')
     harness.dispose()
   }
-  // The scenario editor says GitCode rows render their own text, only on a host that launches them.
-  for (const [launchForges, shown] of [[['github', 'gitcode'], true], [['github'], false]]) {
-    const harness = settingsHarness({ snapshotPayload: inbox(), scenarios: defaultScenarios(), t: dictionaryT('zh'), configExtra: { supportsGitcodeConnection: true, launchForges } })
+  // The scenario editor says GitCode rows render their own text, only on a host that says GitCode has its own.
+  for (const [promptForges, shown] of [[[{ id: 'gitcode', label: 'GitCode' }], true], [[], false], [undefined, false]]) {
+    const harness = settingsHarness({ snapshotPayload: inbox(), scenarios: defaultScenarios(), t: dictionaryT('zh'), configExtra: { supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'], ...(promptForges ? { promptForges } : {}) } })
     await harness.flush()
     harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === dictionaryT('zh')('page.settings')))
     await harness.flush()
     harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.className === 'adx-scenario-toggle'))
-    assert.equal(harness.text().includes(dictionaryT('zh')('settings.scenarioPreviewGitcode')), shown, String(launchForges))
+    assert.equal(harness.text().includes(dictionaryT('zh')('settings.scenarioPreviewForges', { forges: 'GitCode' })), shown, JSON.stringify(promptForges))
     harness.dispose()
   }
-  assert.ok(dictionaryT('zh')('settings.scenarioPreviewGitcode').includes('GitCode') && !dictionaryT('zh')('settings.scenarioPreviewGitcode').startsWith('settings.'))
 }
 
 {
-  // The SSH host check names the host's GitCode token only as found or missing
-  // (never a value), and only while GitCode is in use: in Settings while
-  // GitCode is set up here, in a launch menu for a GitCode row.
+  // The SSH host check names a host's credential only as found or missing
+  // (never a value), for the forges in use: in Settings the inbox's sources'
+  // forges, in a launch menu the forges of the rows it launches.
   const ssh = { ...runOnConfig, supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'] }
-  // The agents line, then the GitCode note in its own line.
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeRow = { ...pull('review', 7), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#7', title: 'GitCode PR', url: 'https://gitcode.com/cann/ops-nn/merge_requests/7' }
+  const withGitcode = { ...inbox({ review: [pull('review', 1), gitcodeRow] }), sources: [tester, cann] }
+  // The agents line, then any credential notes in their own lines.
   const status = (harness) => {
     const lines = harness.nodes().filter((node) => node.props?.role === 'status').map((node) => flattenTree(node.props.children).join(''))
     const at = lines.findIndex((line) => line.startsWith('settings.foundAgents'))
     assert.notEqual(at, -1, 'the agents line is shown')
     return lines.slice(at, at + 2).join(' | ')
   }
-  for (const [credentials, connection, expected] of [
-    [{ gitcode: 'present' }, 'connected', 'settings.ssh.gitcodePresent'],
-    [{ gitcode: 'missing' }, 'connected', 'settings.ssh.gitcodeMissing'],
-    [{ gitcode: 'missing' }, 'no-token', null],
-    [undefined, 'connected', null],
+  for (const [snapshotPayload, credentials, expected, forges] of [
+    [withGitcode, { gitcode: 'present' }, 'settings.ssh.credentialPresent:GitCode', ['github', 'gitcode']],
+    [withGitcode, { gitcode: 'missing' }, 'settings.ssh.credentialMissing:GitCode', ['github', 'gitcode']],
+    [inbox(), { gitcode: 'missing' }, null, ['github']],
+    [withGitcode, undefined, null, ['github', 'gitcode']],
   ]) {
-    const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: ssh })
-    harness.host.gitcode = { state: connection, source: null, host: 'gitcode.com', login: connection === 'connected' ? 'gc-user' : null, orgs: [] }
+    const harness = settingsHarness({ snapshotPayload, configExtra: ssh })
     harness.host.sshCredentials = credentials
     await harness.flush()
     harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'page.settings'))
     await harness.flush()
     harness.change(labeledControl(harness, 'launch.machine'), 'builder')
     await harness.flush()
+    assert.deepEqual(harness.host.probedForges.at(-1), forges, 'Settings asks about the forges of the inbox\'s sources')
     const text = status(harness)
-    if (expected === null) assert.ok(!text.includes('settings.ssh.gitcode'), text)
+    if (expected === null) assert.ok(!text.includes('settings.ssh.credential'), text)
     else assert.ok(text.endsWith(' | ' + expected), text)
     harness.dispose()
   }
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const gitcodeRow = { ...pull('review', 7), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#7', title: 'GitCode PR', url: 'https://gitcode.com/cann/ops-nn/merge_requests/7' }
-  for (const [title, expected] of [['GitCode PR', 'settings.ssh.gitcodeMissing'], ['PR 1', null]]) {
-    const harness = settingsHarness({ snapshotPayload: { ...inbox({ review: [pull('review', 1), gitcodeRow] }), sources: [tester, cann] }, configExtra: ssh })
+  for (const [title, expected] of [['GitCode PR', 'settings.ssh.credentialMissing:GitCode'], ['PR 1', null]]) {
+    const harness = settingsHarness({ snapshotPayload: withGitcode, configExtra: ssh })
     harness.host.sshCredentials = { gitcode: 'missing' }
     await harness.flush()
     harness.click(flattenTree(rowNodes(harness, title)[0].props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn'))
@@ -3449,13 +3454,16 @@ const openSettings = async (harness) => {
     harness.change(labeledControl(harness, 'launch.machine'), 'builder')
     await harness.flush()
     const text = status(harness)
-    if (expected === null) assert.ok(!text.includes('settings.ssh.gitcode'), title + ': a GitHub row is not told about GitCode: ' + text)
+    if (expected === null) assert.ok(!text.includes('settings.ssh.credential'), title + ': a GitHub row is not told about GitCode: ' + text)
     else assert.ok(text.endsWith(' | ' + expected), title + ': ' + text)
     harness.dispose()
   }
   for (const lang of ['en', 'zh']) {
     const tr = dictionaryT(lang)
-    for (const key of ['settings.ssh.gitcodePresent', 'settings.ssh.gitcodeMissing', 'settings.scenarioPreviewGitcode']) assert.notEqual(tr(key), key, lang + ': ' + key)
+    for (const key of ['settings.ssh.credentialPresent', 'settings.ssh.credentialMissing']) {
+      assert.ok(tr(key, { forge: 'GitCode' }).includes('GitCode') && !tr(key, { forge: 'GitCode' }).includes('{forge}'), lang + ': ' + key)
+    }
+    assert.ok(tr('settings.scenarioPreviewForges', { forges: 'GitCode' }).includes('GitCode'), lang)
   }
 }
 

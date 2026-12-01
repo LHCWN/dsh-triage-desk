@@ -13,28 +13,41 @@
  */
 
 import { readFileSync } from 'node:fs'
+import { MARKER, PUBLIC_HOSTS, TOKEN_VARIABLES, VARIABLES, probePrintf } from './credential.js'
 
-const POSIX = readFileSync(new URL('./launch-credential.sh', import.meta.url), 'utf8')
-const POWERSHELL = readFileSync(new URL('./launch-credential.ps1', import.meta.url), 'utf8')
-
-/** A POSIX single-quoted word. */
+/**
+ * A POSIX single-quoted word: `shellQuote` of `launcher/agent-command.js`,
+ * repeated because forge modules don't import the launcher layer.
+ */
 const quote = (value) => "'" + String(value).split("'").join("'\\''") + "'"
+/** A PowerShell list of single-quoted strings. */
+const psList = (values) => values.map((value) => "'" + value + "'").join(', ')
+
+/** The lookup's constants, from credential.js, so the scripts follow the host's lookup. */
+const POSIX_LINES = Object.freeze([
+  'td_gc_vars=' + quote(VARIABLES.join(' ')),
+  'td_gc_tokens=' + TOKEN_VARIABLES.length,
+  'td_gc_public=' + quote(PUBLIC_HOSTS.join(' ')),
+  'td_gc_marker=' + quote(MARKER),
+  'td_gc_printf=' + quote(probePrintf()),
+  ...readFileSync(new URL('./launch-credential.sh', import.meta.url), 'utf8').trimEnd().split('\n'),
+])
+const POWERSHELL_LINES = Object.freeze([
+  '$tdGcNames = ' + psList(VARIABLES),
+  '$tdGcTokens = ' + psList(TOKEN_VARIABLES),
+  '$tdGcPublic = ' + psList(PUBLIC_HOSTS),
+  ...readFileSync(new URL('./launch-credential.ps1', import.meta.url), 'utf8').trimEnd().split('\n'),
+])
 
 /**
  * The lines a launcher script runs before the agent so it gets the
- * credential: `shell` is the launcher's (`posix` or `powershell`),
- * `platform` the machine's (`darwin` probes zsh, as the host does), `where`
+ * credential: `shell` is the launcher's (`posix` or `powershell`), `where`
  * names the machine in the notice when no token is found.
  * @returns {string[]}
  */
-export function gitcodeLaunchEnvironment({ shell, platform, where = 'this computer' }) {
-  if (shell === 'powershell') return POWERSHELL.trimEnd().split('\n')
-  return [
-    'td_gc_where=' + quote(where),
-    ...(platform === 'darwin' ? ['td_gc_login_shell=/bin/zsh'] : []),
-    ...POSIX.trimEnd().split('\n'),
-    'td_gitcode_export',
-  ]
+export function gitcodeLaunchEnvironment({ shell, where = 'this computer' }) {
+  if (shell === 'powershell') return [...POWERSHELL_LINES]
+  return ['td_gc_where=' + quote(where), ...POSIX_LINES, 'td_gitcode_export']
 }
 
 /**
@@ -43,5 +56,5 @@ export function gitcodeLaunchEnvironment({ shell, platform, where = 'this comput
  * @returns {string[]}
  */
 export function gitcodeCredentialCheck() {
-  return [...POSIX.trimEnd().split('\n'), 'td_gitcode_report']
+  return [...POSIX_LINES, 'td_gitcode_report']
 }

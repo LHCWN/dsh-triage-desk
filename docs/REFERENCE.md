@@ -385,9 +385,10 @@ links under its own heading, with GitCode's tooling note under GitCode's.
   since the commands call `api.gitcode.com`. A token set only in the
   environment of the terminal DSH was started from is seen by the host but
   not by a macOS Terminal or iTerm2 launch, which starts a new login shell.
-- *SSH host check.* While GitCode is set up here (Settings) or the launch is
-  for a GitCode row, selecting an SSH host shows whether that host has a
-  GitCode token ("found" or "missing", never a value).
+- *SSH host check.* Selecting an SSH host in Settings while the inbox has
+  GitCode sources, or in the launch menu of a GitCode row or a group with
+  one, shows whether that host has a GitCode token ("found" or "missing",
+  never a value). The check runs the lookup above on the host only then.
 - *Commands.* The built-in templates have a GitCode version per scenario
   that calls `https://api.gitcode.com/api/v5` (`/api/v8` for GitCode Actions)
   with `curl` and uses plain `git`; no GitCode CLI is needed while a token is

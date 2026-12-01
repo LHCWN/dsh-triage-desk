@@ -13,11 +13,14 @@
 # gensub, no interval expressions, no arrays of arrays); safe under `set -eu`.
 # dev/smoke-gitcode-launch.mjs runs it under every shell and awk it finds.
 #
-# Before it: td_gc_where (where the notice says no token was found) and, on
-# macOS, td_gc_login_shell=/bin/zsh, the shell the host probes there.
+# Before it, from launch-credential.js: td_gc_where (where the notice says
+# no token was found), and from credential.js td_gc_vars (every variable, in
+# the probe's field order), td_gc_tokens (how many of them are tokens),
+# td_gc_public (the public hosts), td_gc_marker and td_gc_printf (the probe).
 
 td_gc_awk='
 function trim(v) { gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", v); return v }
+function ispublic(h,   i) { for (i in pub) if (pub[i] == h) return 1; return 0 }
 # normalizeHost in credential.js: "" when the value is no host name.
 function normhost(v,   port) {
   v = tolower(trim(v)); sub(/^https?:\/\//, "", v); sub(/\/+$/, "", v); sub(/^www\./, "", v)
@@ -64,16 +67,16 @@ function walk(   c, d, v) {
 }
 BEGIN {
   FS = "\t"
-  split("GC_TOKEN GITCODE_TOKEN ATOMGIT_TOKEN GC_HOST GC_CONFIG_DIR", names, " ")
-  for (i = 1; i <= 5; i++) env[names[i]] = trim(ENVIRON[names[i]])
+  count = split(vars, names, " "); split(public, pub, " ")
+  for (i = 1; i <= count; i++) env[names[i]] = trim(ENVIRON[names[i]])
 }
-!probed { for (i = 1; i <= NF; i++) if ($i == "__td_gc__" && NF - i >= 5) { for (j = 1; j <= 5; j++) shell[names[j]] = trim($(i + j)); probed = 1; break } }
+!probed { for (i = 1; i <= NF; i++) if ($i == marker && NF - i >= count) { for (j = 1; j <= count; j++) shell[names[j]] = trim($(i + j)); probed = 1; break } }
 END {
   host = first("GC_HOST")
-  host = host == "" ? "gitcode.com" : normhost(host)
+  host = host == "" ? pub[1] : normhost(host)
   if (host == "") { print "none"; exit }
-  if (host == "gitcode.com" || host == "atomgit.com") {
-    for (l = 1; l <= 2; l++) for (j = 1; j <= 3; j++) {
+  if (ispublic(host)) {
+    for (l = 1; l <= 2; l++) for (j = 1; j <= tokens; j++) {
       v = l == 1 ? env[names[j]] : shell[names[j]]
       if (v != "") { print names[j] " (" (l == 1 ? "environment" : "login shell") ")"; print v; exit }
     }
@@ -83,30 +86,33 @@ END {
   while ((getline line < f) > 0) s = s line "\n"
   close(f)
   n = length(s); p = 1; walk()
-  entry = (host in seen) ? host : (host == "gitcode.com" && ("atomgit.com" in seen)) ? "atomgit.com" : ""
+  # loginFileToken in credential.js: the default host also reads an atomgit.com login.
+  entry = (host in seen) ? host : (host == pub[1] && (pub[2] in seen)) ? pub[2] : ""
   v = entry == "" || !(entry in active) ? "" : trim(tok[entry, active[entry]])
   if (v == "") { print "none"; exit }
-  if (host != "gitcode.com" && host != "atomgit.com") { print "self-hosted " host; exit }
+  if (!ispublic(host)) { print "self-hosted " host; exit }
   print "the gc login"; print v
 }'
 
 # Sets td_gc_source (where the token came from, "none", or "self-hosted
 # <host>") and td_gc_token.
 td_gitcode_credential() {
-  td_gc_shell=${td_gc_login_shell-}
-  if [ -z "$td_gc_shell" ]; then
-    # loginShellFor in host/processes.js: a POSIX-family $SHELL, else /bin/sh.
-    td_gc_shell=/bin/sh
+  # loginShellFor in host/processes.js: zsh on macOS, else a POSIX-family
+  # $SHELL, else /bin/sh. It runs on the target machine, so an SSH host that
+  # is a Mac gets zsh too.
+  td_gc_shell=/bin/sh
+  if [ "$(uname -s 2>/dev/null)" = Darwin ]; then
+    td_gc_shell=/bin/zsh
+  else
     case ${SHELL-} in /*) case ${SHELL##*/} in sh|bash|zsh|ksh|dash|ash) td_gc_shell=$SHELL ;; esac ;; esac
   fi
-  td_gc_printf='printf "__td_gc__\t%s\t%s\t%s\t%s\t%s\n" "${GC_TOKEN-}" "${GITCODE_TOKEN-}" "${ATOMGIT_TOKEN-}" "${GC_HOST-}" "${GC_CONFIG_DIR-}"'
   # zsh and bash read their rc files only as interactive shells (-lic, with
   # `builtin` against an rc-file alias), others their profile as login shells.
   case ${td_gc_shell##*/} in
     bash|zsh) td_gc_probe=$("$td_gc_shell" -lic "builtin $td_gc_printf" </dev/null 2>/dev/null) || td_gc_probe= ;;
     *) td_gc_probe=$("$td_gc_shell" -lc "$td_gc_printf" </dev/null 2>/dev/null) || td_gc_probe= ;;
   esac
-  td_gc_found=$(printf '%s\n' "$td_gc_probe" | awk "$td_gc_awk") || td_gc_found=none
+  td_gc_found=$(printf '%s\n' "$td_gc_probe" | awk -v vars="$td_gc_vars" -v tokens="$td_gc_tokens" -v public="$td_gc_public" -v marker="$td_gc_marker" "$td_gc_awk") || td_gc_found=none
   td_gc_source=$(printf '%s\n' "$td_gc_found" | sed -n 1p)
   td_gc_token=$(printf '%s\n' "$td_gc_found" | sed -n 2p)
   td_gc_probe=

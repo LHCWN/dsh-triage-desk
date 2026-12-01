@@ -74,7 +74,8 @@ files `npm pack` ships and fails on a missing one.
     on Windows), and `wmctrl`·`xdotool` detection. Terminal emulators and
     `python3` share one cached login-shell lookup (`locateTools`);
   - `agents.js` — `probeRemoteHost(alias, runProcess, forges)` (the SSH host
-    check: agents found and `credentials[forge]`, `present` or `missing`) and
+    check: agents found and, for the `forges` asked about, `credentials[forge]`
+    as `{ label, state }`, `present` or `missing`) and
     `probeRemoteAgents`; `createAgents`: `detectAgents` (one login-shell probe for all
     agents, absolute paths only; a Windows command path is reported resolved,
     and every found Windows agent also carries a `shim` verdict from
@@ -225,8 +226,11 @@ files `npm pack` ships and fails on a missing one.
   embed and `dev/smoke-gitcode-launch.mjs` runs) and `launch-credential.js`
   over `launch-credential.sh` (POSIX sh and zsh, awk) and
   `launch-credential.ps1` (PowerShell 5.1): the lookup a launcher script
-  runs on the machine the agent runs on, in `credential.js`'s order,
-  exporting the token as `GITCODE_TOKEN` (`gitcodeLaunchEnvironment`), and
+  runs on the machine the agent runs on, in `credential.js`'s order and
+  with its constants (`VARIABLES`, `TOKEN_VARIABLES`, `PUBLIC_HOSTS`,
+  `MARKER`, `probePrintf`, written into the script's first lines), zsh on a
+  Mac as `loginShellFor` picks, exporting the token as `GITCODE_TOKEN`
+  (`gitcodeLaunchEnvironment`), and
   the SSH host check's present/missing line (`gitcodeCredentialCheck`).
 - `classify.js` — the forge-neutral classifier, shared by every forge.
   `classify(facts, settings, now)` turns facts into the sorted inbox sections.
@@ -385,8 +389,8 @@ Useful route boundaries: `GET /triage-desk/snapshot`, `POST /triage-desk/launch`
 `GET /triage-desk/auth`, `POST /triage-desk/auth/login`,
 `GET|POST /triage-desk/connections/gitcode` (the GitCode card: GET answers the
 known state, checking once when there is none; POST looks the token up again
-and checks it), `POST /triage-desk/ssh/check` (the SSH host check: `agents`
-and `credentials`). Custom routes are fenced
+and checks it), `POST /triage-desk/ssh/check` (the SSH host check: `alias`
+and the forges in use as `forges`; it answers `agents` and `credentials`). Custom routes are fenced
 with `ctx.connection.requestRejection`.
 
 ## Forge adapters
@@ -599,7 +603,7 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   (`test/launch-prompts.test.js` pins them); GitCode's are pinned in
   `test/pinned/gitcode-*-prompts.json`.
 - **Credentials.** A credential never passes through the host on its way to
-  an agent. A forge's `launchEnvironment({ shell, platform, where })` gives
+  an agent. A forge's `launchEnvironment({ shell, where })` gives
   lines its launcher scripts run on the machine the agent runs on, before the
   agent or shell, for any launch that includes its rows; they look the
   credential up there and hand it to the agent's environment, and hold no
@@ -773,7 +777,7 @@ shared rules (refresh interval, green checks, bot reviews) stay top-level.
 
 `publicConfig` also advertises client-facing capabilities (`supportsPrompt`,
 `supportsAgentDiscovery`, `supportsRunOn`, `supportsForgeSettings`,
-`supportsForgeRepoKeys`, `supportsGitcodeConnection`); every new client-to-host route should be gated the same
+`supportsForgeRepoKeys`, `supportsGitcodeConnection`, `promptForges`); every new client-to-host route should be gated the same
 way so an older running host never receives a request it cannot answer.
 `supportsGitcodeConnection` gates the Connections heading, the GitCode card,
 its route and the `forges.gitcode` block of a save. `launchForges` lists the
@@ -782,7 +786,11 @@ forge gets a disabled launch button and stays out of section groups, and
 without the list the client keeps its older rule (rows with GitHub URLs).
 `supportsForgeRepoKeys` gates `repoPaths` keys with a forge prefix: an older
 host's key check rejects `:`. The SSH host check's `credentials` is additive:
-an older host sends none, and the client then shows no GitCode line.
+an older host sends none, and the client then shows no credential line; the
+client asks about the forges of the inbox's sources (Settings) or of the rows
+it launches (launch menu), so a GitHub-only setup costs the host no lookup.
+`promptForges` (`{ id, label }` of each forge with its own built-in texts)
+adds a note under the scenario editor's preview; absent, none is shown.
 `supportsForgeSettings` gates the `forges` key of a save: the client sends
 GitHub's block as `forges.github` only to a host that advertises it, else
 the top-level `orgs`/`includePersonal`, since an older host answers an

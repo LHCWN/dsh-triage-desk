@@ -50,30 +50,24 @@
 export const GITCODE_API = 'https://api.gitcode.com/api/v5'
 
 /**
- * The read command an agent runs, with `<path>` for the path after
- * `/api/v5/` (query included). The smoke runs exactly this text.
+ * A curl command with the header on stdin, `extra` arguments before the URL
+ * and `<path>` for the path after `/api/v5/` (query included).
  */
-export function gitcodeReadCommand(shell) {
+function curlCommand(shell, extra) {
+  const args = extra === '' ? '' : ' ' + extra
   if (shell === 'powershell') {
     return '$OutputEncoding = [Text.Encoding]::ASCII; "Authorization: Bearer $(if ($env:GITCODE_TOKEN) { $env:GITCODE_TOKEN } else { $env:GC_TOKEN })" | ' +
-      `curl.exe -sS -H '@-' '${GITCODE_API}/<path>'`
+      `curl.exe -sS -H '@-'${args} '${GITCODE_API}/<path>'`
   }
-  return `printf 'Authorization: Bearer %s\\n' "\${GITCODE_TOKEN:-$GC_TOKEN}" | curl -sS -H @- "${GITCODE_API}/<path>"`
+  return `printf 'Authorization: Bearer %s\\n' "\${GITCODE_TOKEN:-$GC_TOKEN}" | curl -sS -H @-${args} "${GITCODE_API}/<path>"`
 }
 
-/** The arguments a write adds to the read command, before the URL; `<file>` is the JSON body. */
-export function gitcodeWriteArguments(shell) {
-  return shell === 'powershell'
-    ? "-X POST -H 'Content-Type: application/json' --data-binary '@<file>'"
-    : "-X POST -H 'Content-Type: application/json' --data-binary @<file>"
-}
+/** The read command an agent runs. The smoke runs exactly this text. */
+export const gitcodeReadCommand = (shell) => curlCommand(shell, '')
 
-/** The write command: the read command with `gitcodeWriteArguments` before its URL. */
-export function gitcodeWriteCommand(shell) {
-  const read = gitcodeReadCommand(shell)
-  const url = shell === 'powershell' ? ` '${GITCODE_API}/<path>'` : ` "${GITCODE_API}/<path>"`
-  return read.slice(0, read.length - url.length) + ' ' + gitcodeWriteArguments(shell) + url
-}
+/** The write command: a JSON body from `<file>`, which stdin can't carry. */
+export const gitcodeWriteCommand = (shell) => curlCommand(shell,
+  `-X POST -H 'Content-Type: application/json' --data-binary ${shell === 'powershell' ? "'@<file>'" : '@<file>'}`)
 
 /** How the agent reaches the API: the commands, the token rules and the CLI fallback. */
 function apiBlock(shell) {

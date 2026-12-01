@@ -201,10 +201,10 @@ export const systemClock = Object.freeze({
  * - `toolingNote({ shell })`: told to an agent whose prompt is not the
  *   forge's own text (an edited prompt, a group spanning forges), such as
  *   which tools reach the forge. GitHub has none.
- * - `launchEnvironment({ shell, platform, where })`: lines a launcher script
- *   (POSIX for `posix`, PowerShell 5.1 for `powershell`) runs before the
- *   agent or shell of a launch that includes the forge's rows, on the machine
- *   the agent runs on (`platform`; `where` names it in notices), such as
+ * - `launchEnvironment({ shell, where })`: lines a launcher script (POSIX for
+ *   `posix`, PowerShell 5.1 for `powershell`) runs before the agent or shell
+ *   of a launch that includes the forge's rows, on the machine the agent runs
+ *   on (`where` names it in notices: an SSH alias or `this computer`), such as
  *   GitCode's credential lookup. They never hold a secret. GitHub has none:
  *   `gh` keeps its own login.
  * - `credentialCheck()`: POSIX lines for the SSH host check that print
@@ -217,7 +217,7 @@ export const systemClock = Object.freeze({
  * @property {{ any: readonly string[], ssh: readonly string[] }} remoteHosts
  * @property {(id: string, target: { shell: 'posix' | 'powershell' }) => string | null} [prompt]
  * @property {(target: { shell: 'posix' | 'powershell' }) => string} [toolingNote]
- * @property {(target: { shell: 'posix' | 'powershell', platform: string, where?: string }) => string[]} [launchEnvironment]
+ * @property {(target: { shell: 'posix' | 'powershell', where?: string }) => string[]} [launchEnvironment]
  * @property {() => string[]} [credentialCheck]
  */
 

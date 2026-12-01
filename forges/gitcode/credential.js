@@ -31,10 +31,12 @@ import { DEFAULT_HOST } from './api.js'
 export const TOKEN_VARIABLES = Object.freeze(['GC_TOKEN', 'GITCODE_TOKEN', 'ATOMGIT_TOKEN'])
 /** The variables the lookup reads besides the tokens. */
 const OTHER_VARIABLES = ['GC_HOST', 'GC_CONFIG_DIR']
-const VARIABLES = [...TOKEN_VARIABLES, ...OTHER_VARIABLES]
+/** Every variable the lookup reads, in the probe's field order. */
+export const VARIABLES = Object.freeze([...TOKEN_VARIABLES, ...OTHER_VARIABLES])
 /** Hosts whose token the variables hold: the public platform under either name. */
-const PUBLIC_HOSTS = new Set(['gitcode.com', 'atomgit.com'])
-const MARKER = '__td_gc__'
+export const PUBLIC_HOSTS = Object.freeze(['gitcode.com', 'atomgit.com'])
+/** The field before the values in a probe's output line. */
+export const MARKER = '__td_gc__'
 const LOOKUP_TIMEOUT_MS = 8000
 const HOSTNAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{1,5})?$/
 
@@ -68,9 +70,16 @@ export function normalizeHost(value) {
 function shellProbe(shell) {
   const base = path.basename(String(shell || ''))
   const interactive = base === 'zsh' || base === 'bash'
+  return [shell, interactive ? '-lic' : '-lc', `${interactive ? 'builtin ' : ''}${probePrintf()}`]
+}
+
+/**
+ * The probe's command: one marked, tab-separated line with every variable.
+ * The launcher scripts' lookup (`launch-credential.sh`) runs the same text.
+ */
+export function probePrintf() {
   const fields = VARIABLES.map((name) => `"\${${name}-}"`).join(' ')
-  const script = `${interactive ? 'builtin ' : ''}printf '${MARKER}${'\\t%s'.repeat(VARIABLES.length)}\\n' ${fields}`
-  return [shell, interactive ? '-lic' : '-lc', script]
+  return `printf '${MARKER}${'\\t%s'.repeat(VARIABLES.length)}\\n' ${fields}`
 }
 
 /**
@@ -139,7 +148,7 @@ export async function lookupGitcodeCredential({ env, platform, runProcess, readF
   // A GC_HOST that is not a host name finds no credential: its token must never go to the public API.
   const host = first('GC_HOST') === '' ? DEFAULT_HOST : normalizeHost(first('GC_HOST'))
   if (host === null) return null
-  if (PUBLIC_HOSTS.has(host)) {
+  if (PUBLIC_HOSTS.includes(host)) {
     for (const layer of layers) {
       for (const variable of TOKEN_VARIABLES) {
         const token = layer.values[variable]

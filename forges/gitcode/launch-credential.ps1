@@ -8,7 +8,8 @@
 # token of the host's active user); a GC_HOST other than gitcode.com or
 # atomgit.com takes its token from the login file only. The token is set as
 # $env:GITCODE_TOKEN, which the agent inherits, and never printed.
-$tdGcNames = 'GC_TOKEN', 'GITCODE_TOKEN', 'ATOMGIT_TOKEN', 'GC_HOST', 'GC_CONFIG_DIR'
+# Before it, from credential.js: $tdGcNames (every variable), $tdGcTokens
+# (the token variables, in order) and $tdGcPublic (the public hosts).
 $tdGcLayers = @(foreach ($tdGcScope in 'Process', 'User', 'Machine') {
   $tdGcValues = @{}
   foreach ($tdGcName in $tdGcNames) { $tdGcValues[$tdGcName] = ([string][Environment]::GetEnvironmentVariable($tdGcName, $tdGcScope)).Trim() }
@@ -18,14 +19,15 @@ $tdGcFirst = { param($name) foreach ($l in $tdGcLayers) { if ($l.Values[$name]) 
 $tdGcSource = 'none'
 $tdGcToken = ''
 $tdGcHost = & $tdGcFirst 'GC_HOST'
-if ($tdGcHost -eq '') { $tdGcHost = 'gitcode.com' } else {
+if ($tdGcHost -eq '') { $tdGcHost = $tdGcPublic[0] } else {
   # normalizeHost in credential.js: no host name, no credential.
   $tdGcHost = $tdGcHost.ToLowerInvariant() -replace '^https?://', '' -replace '/+\z', '' -replace '^www\.', ''
   if ($tdGcHost -cnotmatch '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{1,5})?\z') { $tdGcHost = '' }
 }
-if ($tdGcHost -eq 'gitcode.com' -or $tdGcHost -eq 'atomgit.com') {
+$tdGcIsPublic = $tdGcPublic -contains $tdGcHost
+if ($tdGcIsPublic) {
   :tdGcLayer foreach ($l in $tdGcLayers) {
-    foreach ($tdGcName in $tdGcNames[0..2]) {
+    foreach ($tdGcName in $tdGcTokens) {
       if ($l.Values[$tdGcName]) { $tdGcToken = $l.Values[$tdGcName]; $tdGcSource = $tdGcName + ' (' + $l.Where + ')'; break tdGcLayer }
     }
   }
@@ -38,12 +40,13 @@ if ($tdGcHost -ne '' -and $tdGcToken -eq '') {
     $tdGcEntry = $null
     if ($tdGcAuth.hosts) {
       $tdGcEntry = $tdGcAuth.hosts.PSObject.Properties[$tdGcHost]
-      if (-not $tdGcEntry -and $tdGcHost -eq 'gitcode.com') { $tdGcEntry = $tdGcAuth.hosts.PSObject.Properties['atomgit.com'] }
+      # loginFileToken in credential.js: the default host also reads an atomgit.com login.
+      if (-not $tdGcEntry -and $tdGcHost -eq $tdGcPublic[0]) { $tdGcEntry = $tdGcAuth.hosts.PSObject.Properties[$tdGcPublic[1]] }
     }
     if ($tdGcEntry -and $tdGcEntry.Value.active_user -is [string] -and $tdGcEntry.Value.users) {
       $tdGcUser = $tdGcEntry.Value.users.PSObject.Properties[$tdGcEntry.Value.active_user]
       if ($tdGcUser -and $tdGcUser.Value.token -is [string] -and $tdGcUser.Value.token.Trim() -ne '') {
-        if ($tdGcHost -eq 'gitcode.com' -or $tdGcHost -eq 'atomgit.com') { $tdGcToken = $tdGcUser.Value.token.Trim(); $tdGcSource = 'the gc login' }
+        if ($tdGcIsPublic) { $tdGcToken = $tdGcUser.Value.token.Trim(); $tdGcSource = 'the gc login' }
         else { $tdGcSource = 'self-hosted' }
       }
     }

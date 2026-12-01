@@ -16,17 +16,16 @@ export async function probeRemoteAgents(alias, runProcess) {
 /**
  * The SSH host check: the preset agents found on `alias` and, for each of
  * `forges` with a `credentialCheck`, whether the host has a credential for
- * it (`credentials[forge]`: `present` or `missing`; never a value).
+ * it (`credentials[forge]`: its `label` and `state`, `present` or `missing`;
+ * never a value).
  */
 export async function probeRemoteHost(alias, runProcess, forges = []) {
   const result = await runProcess(sshAgentProbe(alias, forges), { timeoutMs: 15000 })
   if (result.code !== 0 || result.timedOut) throw new LaunchError('scan-failed', result.stderr?.trim() || 'SSH connection failed')
-  const lines = result.stdout.split(/\r?\n/)
-  const found = new Set(lines)
+  const found = new Set(result.stdout.split(/\r?\n/))
   const credentials = {}
-  for (const line of lines) {
-    const match = /^__td_credential__([a-z0-9-]+)\t(present|missing)$/.exec(line)
-    if (match !== null && forges.some((forge) => forge.id === match[1])) credentials[match[1]] = match[2]
+  for (const { id, label } of forges) {
+    for (const state of ['present', 'missing']) if (found.has(`__td_credential__${id}\t${state}`)) credentials[id] = { label, state }
   }
   return { agents: SSH_AGENTS.filter(({ id }) => found.has('__td_agent__' + id)), credentials }
 }

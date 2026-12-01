@@ -193,8 +193,6 @@ test('the token stays out of command arguments: stdin header, no redirects, body
  * host's own lookup would have found it.
  */
 async function capturedLaunch({ platform = 'linux', body, rows = ROWS, config = {} }) {
-  const { readFile } = await import('node:fs/promises')
-  const pathModule = await import('node:path')
   const scripts = []
   const clipboard = []
   const launch = launchFor({
@@ -202,9 +200,8 @@ async function capturedLaunch({ platform = 'linux', body, rows = ROWS, config = 
     runProcess: async () => ({ code: 0, stdout: '', stderr: '' }),
     copyToClipboard: async (text) => { clipboard.push(text) },
     openTerminal: async (file) => {
-      const dir = pathModule.dirname(file)
-      scripts.push(await readFile(file, 'utf8'))
-      if (body.sshAlias !== undefined) scripts.push(await readFile(pathModule.join(dir, 'stage.sh'), 'utf8'))
+      scripts.push(await fs.readFile(file, 'utf8'))
+      if (body.sshAlias !== undefined) scripts.push(await fs.readFile(path.join(path.dirname(file), 'stage.sh'), 'utf8'))
       return { terminal: { id: 'fake', label: 'Fake terminal', fallback: false } }
     },
     detectPasteSupport: async () => ({ available: false, reason: 'python-missing', python: null }),
@@ -226,7 +223,7 @@ test('a GitCode launch script looks the credential up where the agent runs; the 
   t.after(() => { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value } })
   const cases = [
     ['a local row, POSIX', { platform: 'linux', body: { url: GC_PR, agent: 'codex' } }, 'td_gitcode_export'],
-    ['a local row, macOS', { platform: 'darwin', body: { url: GC_PR, agent: 'codex' } }, 'td_gc_login_shell=/bin/zsh'],
+    ['a local row, macOS', { platform: 'darwin', body: { url: GC_PR, agent: 'codex' } }, 'td_gitcode_export'],
     ['a local row, Windows', { platform: 'win32', body: { url: GC_PR, agent: 'codex' } }, '$env:GITCODE_TOKEN = $tdGcToken'],
     ['a group', { platform: 'linux', body: { scenario: 'review-all', section: 'review', urls: [GH_PR, GC_PR], agent: 'codex' } }, 'td_gitcode_export'],
     ['a plain terminal', { platform: 'linux', body: { url: GC_PR, target: 'terminal' } }, 'td_gitcode_export'],
@@ -296,6 +293,6 @@ test('a row of a self-hosted GitCode (GC_HOST) is refused with the reason, not a
   const rows = [{ section: 'review', item: { id: 'gitcode:pr:team/app#4', forge: 'gitcode', kind: 'pull', repo: 'team/app', number: 4, title: 'Self-hosted', url } }]
   const { renderScenarioPrompt } = launchFor({ rows })
   assert.throws(() => renderScenarioPrompt({ url }), (error) => error.code === 'unsupported-host' &&
-    /GitCode on git\.example\.com/.test(error.message) && /gitcode\.com and atomgit\.com/.test(error.message))
+    error.message === 'launching from GitCode on git.example.com is not supported yet')
   assert.throws(() => launchFor({ rows: [] }).renderScenarioPrompt({ url }), (error) => error.code === 'bad-url', 'a bare unknown link stays unknown')
 })

@@ -128,9 +128,9 @@ function fakeSpawn(spec) {
   if (argv[0] === 'ssh' && argv.includes('ConnectTimeout=8')) {
     if (argv.at(-2) === 'folders-only') return fakeHandle(0, '__td_agent__codex\n', '')
     assert.equal(argv.at(-2), 'unsaved-host')
-    // The check asks the host for each forge's credential, never its value.
-    assert.ok(argv.at(-1).includes('td_gitcode_report'), 'the host check looks for a GitCode credential')
-    return fakeHandle(0, 'login banner\n__td_agent__claude\n__td_agent__codex\n__td_credential__gitcode\tmissing\n', '')
+    // Asked for GitCode's credential, the probe checks it on the host and prints only its state.
+    const credential = argv.at(-1).includes('td_gitcode_report') ? '__td_credential__gitcode\tmissing\n' : ''
+    return fakeHandle(0, 'login banner\n__td_agent__claude\n__td_agent__codex\n' + credential, '')
   }
   if (argv[0] === 'ssh') {
     assert.deepEqual(argv.slice(0, -1), ['ssh', '-T', '-o', 'BatchMode=yes', '--', 'builder'])
@@ -626,7 +626,9 @@ await recordAsync('an unsaved SSH host can be checked independently of repositor
   assert.equal(result.statusCode, 200)
   const checked = await json(result)
   assert.deepEqual(checked.agents.map(({ id }) => id), ['claude', 'codex'])
-  assert.deepEqual(checked.credentials, { gitcode: 'missing' }, 'the host check reports whether a GitCode credential is present')
+  assert.deepEqual(checked.credentials, {}, 'no credential is checked unless the client asks for its forge')
+  const withGitcode = await json(await callHandler('/triage-desk/ssh/check', 'POST', { alias: 'unsaved-host', forges: ['gitcode', 'unknown'] }))
+  assert.deepEqual(withGitcode.credentials, { gitcode: { label: 'GitCode', state: 'missing' } }, 'the host check reports whether a GitCode credential is present')
   assert.equal((await callHandler('/triage-desk/ssh/check', 'POST', { alias: '-V' })).statusCode, 400)
 })
 

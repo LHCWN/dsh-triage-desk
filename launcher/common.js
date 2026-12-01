@@ -43,7 +43,7 @@ export function terminalTitle(title) {
  * such as GitCode's credential lookup), checked to be lines of text.
  */
 export function environmentLines(environment = []) {
-  if (!Array.isArray(environment) || environment.some((line) => typeof line !== 'string' || /[\r\u0000]/.test(line) || line.includes('\n'))) {
+  if (!Array.isArray(environment) || environment.some((line) => typeof line !== 'string' || /[\r\n\u0000]/.test(line))) {
     throw new Error('environment must be a list of single lines')
   }
   return environment

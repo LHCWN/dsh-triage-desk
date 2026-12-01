@@ -96,12 +96,13 @@ async function promptCommands(token) {
     return
   }
   const [repo, number] = ['atomgit-cli/cli', 646]
-  const read = (pathAndQuery) => {
-    const command = gitcodeReadCommand('posix').replace(`${GITCODE_API}/<path>`, `${GITCODE_API}/${pathAndQuery}`)
+  // `api` swaps the v5 base for another API version (GitCode Actions is v8).
+  const read = (pathAndQuery, api = GITCODE_API) => {
+    const command = gitcodeReadCommand('posix').replace(`${GITCODE_API}/<path>`, `${api}/${pathAndQuery}`)
     const result = spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, GITCODE_TOKEN: token, GC_TOKEN: '' } })
     let body = null
     try { body = JSON.parse(result.stdout) } catch { /* reported below */ }
-    const failed = body === null || (body && !Array.isArray(body) && (body.error_code || body.error_message || body.status >= 400 || body.message))
+    const failed = body === null || (!Array.isArray(body) && (body.error_code || body.error_message || body.status >= 400 || body.message))
     console.log('  GET %s: %s', pathAndQuery.replace(/\?.*/, ''), failed ? 'FAILED ' + String(result.stdout).slice(0, 160) : Array.isArray(body) ? `${body.length} entries` : 'object')
     if (failed) process.exitCode = 1
     return body
@@ -118,9 +119,7 @@ async function promptCommands(token) {
     read(`repos/${repo}/issues/${issue}`)
     read(`repos/${repo}/issues/${issue}/comments`)
   }
-  const runs = gitcodeReadCommand('posix').replace(`${GITCODE_API}/<path>`, `https://api.gitcode.com/api/v8/repos/${repo}/actions/runs?pull_request_id=${number}`)
-  const ran = spawnSync('/bin/sh', ['-c', runs], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, GITCODE_TOKEN: token, GC_TOKEN: '' } })
-  console.log('  GET (v8) actions/runs: %s', /"workflow_runs"/.test(ran.stdout) ? 'object' : 'FAILED ' + ran.stdout.slice(0, 160))
+  read(`repos/${repo}/actions/runs?pull_request_id=${number}`, GITCODE_API.replace('/v5', '/v8'))
   // The checkout step: the head ref, anonymously, as the agent's git would fetch it.
   const remote = spawnSync('git', ['ls-remote', `https://gitcode.com/${repo}.git`, `refs/merge-requests/${number}/head`], { encoding: 'utf8', timeout: 60_000 })
   const advertised = remote.stdout.split(/\s+/)[0] || ''

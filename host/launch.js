@@ -100,30 +100,21 @@ export function createLaunch({
   /**
    * The link of `url` and the snapshot row it belongs to (`null` when none).
    * A row names its forge (none: GitHub's), and only that forge parses its
-   * URL; a bare URL is parsed by the forge whose hosts it names.
+   * URL; a bare URL is parsed by the forge whose hosts it names. A listed row
+   * whose link its forge doesn't parse (a self-hosted GitCode's, `GC_HOST`)
+   * gets a `refusal` that says so; a launch of that row throws it.
    */
   const lookupLink = (url, section) => {
     const entry = (section ? findSnapshotEntry(url, section) : null) ?? findSnapshotEntry(url)
     const link = parseForgeUrl(url, forges, entry === null ? undefined : entry.item.forge || GITHUB)
-    return { link, entry }
-  }
-
-  /**
-   * A row the snapshot lists whose link its forge's launcher does not parse,
-   * such as a self-hosted GitCode's (GC_HOST): refused with the reason.
-   */
-  const unsupportedHost = (url, entry) => {
-    const forge = forgeLaunch(entry.item.forge || GITHUB, forges)
-    let host = ''
-    try {
-      host = new URL(url).hostname
-    } catch {
-      // not a URL: the generic answer below
+    let refusal = null
+    if (link === null && entry !== null) {
+      const label = forgeLaunch(entry.item.forge || GITHUB, forges)?.label ?? entry.item.forge
+      let host = url
+      try { host = new URL(url).hostname } catch { /* not a URL: named as given */ }
+      refusal = new LaunchError('unsupported-host', `launching from ${label} on ${host} is not supported yet`)
     }
-    if (forge === null || host === '') return null
-    const hosts = forge.remoteHosts.any.filter((name) => !name.startsWith('www.'))
-    const list = hosts.length > 1 ? hosts.slice(0, -1).join(', ') + ' and ' + hosts.at(-1) : hosts[0]
-    return new LaunchError('unsupported-host', `launching from ${forge.label} on ${host} is not supported: agents launch only from rows on ${list}`)
+    return { link, entry, refusal }
   }
 
   const resolveScenario = (body, context) => {
@@ -188,11 +179,8 @@ export function createLaunch({
    * parses the URL: snapshot fields when cached, body fields win.
    */
   const itemLaunchContext = (body, url) => {
-    const { link, entry: snapshotEntry } = lookupLink(url)
-    if (link === null && snapshotEntry !== null) {
-      const refused = unsupportedHost(url, snapshotEntry)
-      if (refused !== null) throw refused
-    }
+    const { link, entry: snapshotEntry, refusal } = lookupLink(url)
+    if (refusal !== null) throw refusal
     if (link === null) return null
     const item = { url, forge: link.forge }
     if (snapshotEntry !== null) {
@@ -239,13 +227,16 @@ export function createLaunch({
   /**
    * The lines a launcher script runs before the agent or shell for the forges
    * of a launch (`ForgeLaunch.launchEnvironment`, each forge once), such as
-   * GitCode's credential lookup on the machine the agent runs on. `shell` is
-   * the script's, `platform` and `where` the machine's.
+   * GitCode's credential lookup on the machine the agent runs on: the SSH
+   * host the body names, else this computer, in that machine's shell.
    */
-  const forgeEnvironment = (forgeIds, target) => [...new Set(forgeIds)].flatMap((id) => {
-    const forge = forgeLaunch(id, forges)
-    return forge !== null && typeof forge.launchEnvironment === 'function' ? forge.launchEnvironment(target) : []
-  })
+  const forgeEnvironment = (forgeIds, body) => {
+    const target = { shell: shellFor(body), where: body.sshAlias ?? 'this computer' }
+    return [...new Set(forgeIds)].flatMap((id) => {
+      const forge = forgeLaunch(id, forges)
+      return forge !== null && typeof forge.launchEnvironment === 'function' ? forge.launchEnvironment(target) : []
+    })
+  }
   /** The forges of a rendered launch: its row's, or its group's. */
   const renderedForges = (rendered) => (rendered.scope === 'item' ? [rendered.item.forge] : rendered.items.map((item) => item.forge))
 
@@ -320,7 +311,7 @@ export function createLaunch({
     if (!agent) throw new LaunchError('unknown-agent', 'choose a supported SSH agent')
     const title = `SSH ${server.alias} · ${agent.label} · ${scenarioTitle(rendered.scenario)}`
     // The SSH host runs a POSIX shell and resolves its own credential.
-    const environment = forgeEnvironment(renderedForges(rendered), { shell: 'posix', platform: 'linux', where: server.alias })
+    const environment = forgeEnvironment(renderedForges(rendered), { sshAlias: server.alias })
     const { stage, local, mode } = buildSshScripts({ ...server, agent: agent.id }, rendered.prompt, platform, rendered.repo, forges, environment)
     const terminal = await openScript({ title, script: local, stage, signal })
     return {
@@ -332,9 +323,9 @@ export function createLaunch({
 
   const launchShell = async (body, signal) => {
     const urls = Array.isArray(body.urls) ? body.urls : [body.url]
-    const looked = urls.map((url) => (typeof url === 'string' ? { url: url.trim(), ...lookupLink(url.trim()) } : null))
-    const refused = looked.find((entry) => entry !== null && entry.link === null && entry.entry !== null)
-    if (refused) throw unsupportedHost(refused.url, refused.entry) ?? new LaunchError('bad-url', 'choose a pull request or issue of a known forge')
+    const looked = urls.map((url) => (typeof url === 'string' ? lookupLink(url.trim()) : null))
+    const refused = looked.find((entry) => entry?.refusal)
+    if (refused) throw refused.refusal
     const links = looked.map((entry) => entry?.link ?? null)
     if (!links.length || links.includes(null)) throw new LaunchError('bad-url', 'choose a pull request or issue of a known forge')
     const keys = links.map((link) => repoKey(link.forge, link.slug))
@@ -343,13 +334,13 @@ export function createLaunch({
     const linkForges = links.map((link) => link.forge)
     if (body.sshAlias !== undefined) {
       const server = await resolveSshServer(body.sshAlias)
-      const environment = forgeEnvironment(linkForges, { shell: 'posix', platform: 'linux', where: server.alias })
+      const environment = forgeEnvironment(linkForges, { sshAlias: server.alias })
       const { local, stage } = buildSshShellScripts(server, platform, repo, forges, environment)
       const terminal = await openScript({ title: title + ' · ' + server.alias, script: local, stage, signal })
       return { ok: true, mode: 'shell', sshAlias: server.alias, cwdMode: 'ssh', terminal, repo }
     }
     const { cwd, cloneMissing } = repo ? await resolveClone(repo) : { cwd: await workspaceDirectory(), cloneMissing: false }
-    const environment = forgeEnvironment(linkForges, { shell: platform === 'win32' ? 'powershell' : 'posix', platform })
+    const environment = forgeEnvironment(linkForges, body)
     const script = platform === 'win32' ? buildWindowsShellLauncherScript({ cwd, environment }) : buildShellLauncherScript({ cwd, platform, environment })
     const terminal = await openScript({ title, script, signal })
     return { ok: true, mode: 'shell', cwd, cwdMode: repo && !cloneMissing ? 'clone' : 'workspace', cloneMissing, terminal, repo }
@@ -450,7 +441,7 @@ export function createLaunch({
     }
     // Best effort and never throws; this launch's own directory is too new to qualify.
     void cleanupStaleTempDirs()
-    const environment = forgeEnvironment(renderedForges(rendered), { shell: windows ? 'powershell' : 'posix', platform })
+    const environment = forgeEnvironment(renderedForges(rendered), body)
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'triage-desk-'))
     let opened
     try {

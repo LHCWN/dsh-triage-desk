@@ -24,6 +24,7 @@ import { randomBytes } from 'node:crypto'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { VARIABLES } from '../forges/gitcode/credential.js'
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { gitcodeReadCommand, gitcodeWriteCommand, GITCODE_API } from '../forges/gitcode/prompts.js'
 import { buildClipboardLauncherScript, buildWindowsClipboardLauncherScript } from '../launcher.js'
@@ -35,8 +36,30 @@ removeOnExit(root)
 const realRoot = await fs.realpath(root)
 let checks = 0
 
-// Every token variable a developer may have is dropped: each case sets its own.
-const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !['GC_TOKEN', 'GITCODE_TOKEN', 'ATOMGIT_TOKEN', 'GC_HOST', 'GC_CONFIG_DIR'].includes(key)))
+// Every lookup variable a developer may have is dropped: each case sets its own.
+const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !VARIABLES.includes(key)))
+// The tokens the credential cases use: none may reach a terminal's output.
+const CASE_TOKENS = ['env-gc-token', 'env-gitcode-token', 'env-atomgit-token', 'profile-token', 'bashrc-token', 'user-token', 'login-file-token', 'self-hosted-token', 'not-the-active-user']
+
+/** A fresh fake home with `files` (paths relative to it) written. */
+async function makeHome(files) {
+  const home = await fs.mkdtemp(path.join(root, 'home-'))
+  for (const [file, text] of Object.entries(files)) {
+    await fs.mkdir(path.dirname(path.join(home, file)), { recursive: true })
+    await fs.writeFile(path.join(home, file), text)
+  }
+  return home
+}
+
+/** `env` with `<home>` in its values replaced by `home`. */
+const withHome = (env, home) => Object.fromEntries(Object.entries(env).map(([key, value]) => [key, value.replace('<home>', home)]))
+
+/** Counts a credential case whose terminal output holds none of the case tokens. */
+function assertNoTokens(output, name) {
+  for (const token of CASE_TOKENS) assert.ok(!output.includes(token), `${name}: the token never reaches the terminal output`)
+  checks += 1
+  return output
+}
 
 /** `which` for a POSIX tool, or null. */
 function which(tool) {
@@ -57,11 +80,7 @@ function authJson(host, token) {
  * are written first; `env` is the terminal's environment.
  */
 async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expect, loginShell }) {
-  const home = await fs.mkdtemp(path.join(root, 'home-'))
-  for (const [file, text] of Object.entries(files)) {
-    await fs.mkdir(path.dirname(path.join(home, file)), { recursive: true })
-    await fs.writeFile(path.join(home, file), text)
-  }
+  const home = await makeHome(files)
   const bin = path.join(home, 'bin')
   await fs.mkdir(bin, { recursive: true })
   // The awk the snippet runs: each implementation in turn.
@@ -70,44 +89,51 @@ async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expe
   await fs.writeFile(agent, '#!/bin/sh\nif [ -z "${GITCODE_TOKEN-}" ]; then echo "agent: no token"; elif [ "$GITCODE_TOKEN" = "$EXPECT" ]; then echo "agent: token ok"; else echo "agent: wrong token"; fi\n', { mode: 0o755 })
   const dir = await fs.mkdtemp(path.join(root, 'launch-'))
   const script = path.join(dir, 'launch.command')
-  const environment = gitcodeLaunch.launchEnvironment({ shell: 'posix', platform, where: 'this computer' })
+  const environment = gitcodeLaunch.launchEnvironment({ shell: 'posix', where: 'this computer' })
   await fs.writeFile(script, buildClipboardLauncherScript({ cwd: home, title: 'GitCode', bareCommand: agent, platform, environment }), { mode: 0o700 })
   const result = spawnSync(shell, [script], {
     encoding: 'utf8', timeout: 20_000, input: '',
-    env: { ...baseEnv, HOME: home, PATH: bin + ':/usr/bin:/bin', SHELL: loginShell, EXPECT: expect ?? '',
-      ...Object.fromEntries(Object.entries(env).map(([key, value]) => [key, value.replace('<home>', home)])) },
+    env: { ...baseEnv, HOME: home, PATH: bin + ':/usr/bin:/bin', SHELL: loginShell, EXPECT: expect ?? '', ...withHome(env, home) },
   })
-  const output = result.stdout + result.stderr
-  for (const token of ['env-gc-token', 'env-gitcode-token', 'env-atomgit-token', 'profile-token', 'bashrc-token', 'login-file-token', 'self-hosted-token', 'not-the-active-user']) {
-    assert.ok(!output.includes(token), `${name}: the token never reaches the terminal output`)
+  return assertNoTokens(result.stdout + result.stderr, name)
+}
+
+/** The candidates that exist, one per real binary (`awk` and `nawk`, or `sh` and `dash`, are often the same program). */
+async function distinct(candidates) {
+  const seen = new Set()
+  const kept = []
+  for (const [name, file, ...rest] of candidates) {
+    if (!file) continue
+    const real = await fs.realpath(file.split(' ')[0]) + file.slice(file.split(' ')[0].length)
+    if (seen.has(real)) continue
+    seen.add(real)
+    kept.push([name, file, ...rest])
   }
-  checks += 1
-  return output
+  return kept
 }
 
 async function posixCredentialCases() {
-  const awks = [['awk', which('awk')], ['mawk', which('mawk')], ['busybox awk', which('busybox') && which('busybox') + ' awk'], ['nawk', which('nawk')]]
-    .filter(([, path]) => path)
-  const shells = [['sh', '/bin/sh', 'linux'], ['bash', which('bash'), 'linux'], ['dash', which('dash'), 'linux'], ['zsh', which('zsh'), 'darwin']].filter(([, path]) => path)
-  const sh = '/bin/sh'
+  const awks = await distinct([['awk', which('awk')], ['mawk', which('mawk')], ['busybox awk', which('busybox') && which('busybox') + ' awk'], ['nawk', which('nawk')]])
+  // A zsh script is what macOS launches (`.command` files run by zsh).
+  const shells = await distinct([['sh', '/bin/sh', 'linux'], ['bash', which('bash'), 'linux'], ['dash', which('dash'), 'linux'], ['zsh', which('zsh'), 'darwin']])
+  const mac = process.platform === 'darwin'
   for (const [awkName, awk] of awks) {
     for (const [shellName, shell, platform] of shells) {
       const tag = `${shellName} + ${awkName}`
-      // macOS scripts probe /bin/zsh as the host does; elsewhere $SHELL.
-      const loginShell = platform === 'darwin' ? shell : sh
+      // The probe runs zsh on macOS, as the host does, else a POSIX-family $SHELL.
+      const loginShell = platform === 'darwin' ? shell : '/bin/sh'
+      const profile = mac || platform === 'darwin' ? '.zprofile' : '.profile'
       const run = (name, options) => runPosix({ name: tag + ': ' + name, shell, platform, awk, loginShell, ...options })
       let out = await run('GC_TOKEN wins', { env: { GC_TOKEN: 'env-gc-token', GITCODE_TOKEN: 'env-gitcode-token' }, expect: 'env-gc-token' })
       assert.match(out, /agent: token ok/, tag + out)
       assert.match(out, /GitCode token from GC_TOKEN \(environment\)/, tag + out)
       out = await run('ATOMGIT_TOKEN', { env: { ATOMGIT_TOKEN: 'env-atomgit-token' }, expect: 'env-atomgit-token' })
       assert.match(out, /agent: token ok/, tag + out)
-      if (platform !== 'darwin') {
-        out = await run('a login-shell export', { files: { '.profile': 'export GITCODE_TOKEN=profile-token\n' }, expect: 'profile-token' })
-        assert.match(out, /agent: token ok/, tag + out)
-        assert.match(out, /GITCODE_TOKEN \(login shell\)/, tag + out)
-        out = await run('the environment before the login shell', { env: { GITCODE_TOKEN: 'env-gitcode-token' }, files: { '.profile': 'export GC_TOKEN=profile-token\n' }, expect: 'env-gitcode-token' })
-        assert.match(out, /agent: token ok/, tag + ': a token of the environment wins, as in the host\'s lookup' + out)
-      }
+      out = await run('a login-shell export', { files: { [profile]: 'export GITCODE_TOKEN=profile-token\n' }, expect: 'profile-token' })
+      assert.match(out, /agent: token ok/, tag + out)
+      assert.match(out, /GITCODE_TOKEN \(login shell\)/, tag + out)
+      out = await run('the environment before the login shell', { env: { GITCODE_TOKEN: 'env-gitcode-token' }, files: { [profile]: 'export GC_TOKEN=profile-token\n' }, expect: 'env-gitcode-token' })
+      assert.match(out, /agent: token ok/, tag + ': a token of the environment wins, as in the host\'s lookup' + out)
       out = await run('the gc login file', { files: { '.config/gc/auth.json': authJson('gitcode.com', 'login-file-token') }, expect: 'login-file-token' })
       assert.match(out, /agent: token ok/, tag + out)
       assert.match(out, /GitCode token from the gc login/, tag + out)
@@ -115,7 +141,7 @@ async function posixCredentialCases() {
       assert.match(out, /agent: token ok/, tag + out)
       out = await run('GC_CONFIG_DIR', { files: { 'gcdir/auth.json': authJson('gitcode.com', 'login-file-token') }, env: { GC_CONFIG_DIR: '<home>/gcdir' }, expect: 'login-file-token' })
       assert.match(out, /agent: token ok/, tag + ': GC_CONFIG_DIR names the login file\'s folder' + out)
-      if (shellName === 'bash') {
+      if (shellName === 'bash' && !mac) {
         // A Debian-style .bashrc exports only in interactive shells; the probe runs `bash -lic`.
         out = await runPosix({ name: tag + ': a .bashrc export', shell, platform, awk, loginShell: shell, expect: 'bashrc-token',
           files: { '.bash_profile': '. "$HOME/.bashrc"\n', '.bashrc': 'case $- in *i*) ;; *) return ;; esac\nexport GC_TOKEN=bashrc-token\n' } })
@@ -131,7 +157,7 @@ async function posixCredentialCases() {
       assert.match(out, /agent: no token/, tag + out)
     }
   }
-  console.log('credential (POSIX): %d shell × awk combinations', awks.length * shells.length)
+  console.log('credential (POSIX): %s × %s', shells.map(([name]) => name).join('/'), awks.map(([name]) => name).join('/'))
 }
 
 if (!windows) await posixCredentialCases()
@@ -145,16 +171,12 @@ if (!windows) await posixCredentialCases()
  * (CI only: they live in the registry).
  */
 async function runPowershell({ name, env = {}, files = {}, expect, user = {} }) {
-  const home = await fs.mkdtemp(path.join(root, 'home-'))
-  for (const [file, text] of Object.entries(files)) {
-    await fs.mkdir(path.dirname(path.join(home, file)), { recursive: true })
-    await fs.writeFile(path.join(home, file), text)
-  }
+  const home = await makeHome(files)
   const agent = path.join(home, 'fake-agent.cmd')
   await fs.writeFile(agent, '@echo off\r\nif "%GITCODE_TOKEN%"=="" (echo agent: no token) else if "%GITCODE_TOKEN%"=="%EXPECT%" (echo agent: token ok) else (echo agent: wrong token)\r\n')
   const dir = await fs.mkdtemp(path.join(root, 'launch-'))
   const script = path.join(dir, 'launch.ps1')
-  const environment = gitcodeLaunch.launchEnvironment({ shell: 'powershell', platform: 'win32' })
+  const environment = gitcodeLaunch.launchEnvironment({ shell: 'powershell' })
   await fs.writeFile(script, '﻿' + buildWindowsClipboardLauncherScript({ cwd: home, title: 'GitCode', bareCommand: agent, environment }))
   const setUser = (values) => {
     for (const [key, value] of Object.entries(values)) {
@@ -167,14 +189,9 @@ async function runPowershell({ name, env = {}, files = {}, expect, user = {} }) 
   try {
     const result = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], {
       encoding: 'utf8', timeout: 60_000,
-      env: { ...baseEnv, USERPROFILE: home, EXPECT: expect ?? '', ...Object.fromEntries(Object.entries(env).map(([key, value]) => [key, value.replace('<home>', home)])) },
+      env: { ...baseEnv, USERPROFILE: home, EXPECT: expect ?? '', ...withHome(env, home) },
     })
-    const output = result.stdout + result.stderr
-    for (const token of ['env-gc-token', 'env-gitcode-token', 'user-token', 'login-file-token', 'self-hosted-token', 'not-the-active-user']) {
-      assert.ok(!output.includes(token), `${name}: the token never reaches the terminal output`)
-    }
-    checks += 1
-    return output
+    return assertNoTokens(result.stdout + result.stderr, name)
   } finally {
     setUser(Object.fromEntries(Object.keys(user).map((key) => [key, null])))
   }
@@ -320,7 +337,7 @@ async function curlCases() {
     const before = read.requests.length
     const result = await runAgentCommand(command, env)
     assert.equal(result.code, 0, label + ': ' + result.output)
-    await new Promise((resolve) => setTimeout(resolve, 500))
+    // Each request is recorded before its answer, so a followed redirect would be counted by now.
     assert.equal(read.requests.length, before + 1, label + ': one request; the redirect is not followed')
     const request = read.requests.at(-1)
     assert.match(request.head, /^GET \/api\/v5\/repos\/acme\/app\/pulls\/1\?state=open&per_page=1 HTTP\/1\.1\r\n/, label)

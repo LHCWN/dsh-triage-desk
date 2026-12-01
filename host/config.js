@@ -130,6 +130,8 @@ export function publicConfig(settings, runtime, launcher, detected, environment 
     supportsGitcodeConnection: true,
     // The forges whose rows can launch an agent; the client disables the others' launch buttons.
     launchForges: FORGE_LAUNCH.map((forge) => forge.id),
+    // The forges with their own texts for the built-in templates (the scenario editor says so).
+    promptForges: FORGE_LAUNCH.filter((forge) => typeof forge.prompt === 'function').map(({ id, label }) => ({ id, label })),
     supportsEditablePrompt: true,
     supportsRunOn: true,
     supportsTerminalTarget: true,
