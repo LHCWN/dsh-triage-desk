@@ -148,6 +148,8 @@ async function posixCredentialCases() {
       assert.match(out, /GitCode token from the gc login/, tag + out)
       out = await run('an atomgit.com login', { files: { '.config/gc/auth.json': authJson('atomgit.com', 'login-file-token') }, expect: 'login-file-token' })
       assert.match(out, /agent: token ok/, tag + out)
+      out = await run('GC_HOST atomgit.com with a gitcode.com login', { env: { GC_HOST: 'atomgit.com' }, files: { '.config/gc/auth.json': authJson('gitcode.com', 'login-file-token') }, expect: 'login-file-token' })
+      assert.match(out, /agent: token ok/, tag + ': either public host reads the other\'s login' + out)
       out = await run('GC_CONFIG_DIR', { files: { 'gcdir/auth.json': authJson('gitcode.com', 'login-file-token') }, env: { GC_CONFIG_DIR: '<home>/gcdir' }, expect: 'login-file-token' })
       assert.match(out, /agent: token ok/, tag + ': GC_CONFIG_DIR names the login file\'s folder' + out)
       if (shellName === 'bash' && !mac) {
@@ -292,6 +294,8 @@ async function powershellCases() {
   assert.match(out, /GitCode token from the gc login/, out)
   out = await runPowershell({ name: 'GC_CONFIG_DIR', env: { GC_CONFIG_DIR: '<home>\\gcdir' }, files: { 'gcdir/auth.json': authJson('atomgit.com', 'login-file-token') }, expect: 'login-file-token' })
   assert.match(out, /agent: token ok/, out)
+  out = await runPowershell({ name: 'GC_HOST atomgit.com with a gitcode.com login', env: { GC_HOST: 'atomgit.com' }, files: { '.config/gc/auth.json': authJson('gitcode.com', 'login-file-token') }, expect: 'login-file-token' })
+  assert.match(out, /agent: token ok/, 'either public host reads the other\'s login: ' + out)
   out = await runPowershell({ name: 'nothing', expect: '' })
   assert.match(out, /agent: no token/, 'the agent still starts: ' + out)
   assert.match(out, /no GitCode token found on this computer/, out)

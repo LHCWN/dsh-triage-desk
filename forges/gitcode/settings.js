@@ -28,6 +28,7 @@ function normalizeGitcodeSettings(block) {
     orgs: Array.from(new Set(strings(block.orgs).filter(isOrg))).slice(0, MAX_ORGS),
     includePersonal: block.includePersonal !== false,
     meLogins: strings(block.meLogins),
+    humanLogins: strings(block.humanLogins),
   }
 }
 
@@ -67,7 +68,8 @@ function validateGitcodeSettings(block) {
 /**
  * GitCode's settings module, saved under `forges.gitcode`. A save may set
  * `orgs` (empty: every organization) and `includePersonal`; `meLogins`, other
- * logins that count as the viewer, is edited in the profile.
+ * logins that count as the viewer, and `humanLogins`, logins that are always
+ * people though they read as bots, are edited in the profile.
  * @type {import('../contract.js').ForgeSettings}
  */
 export const gitcodeSettings = {

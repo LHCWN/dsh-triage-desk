@@ -61,7 +61,7 @@
  * under review.
  */
 
-import { commentsBy } from '../../classify.js'
+import { commentsBy, peopleOf } from '../../classify.js'
 import { ForgeError } from '../contract.js'
 import { checksOf, gitcodeTime, headTime, issueFact, latestIso, logFacts, loginOf, mentionFact, namesViewer, notifiedPull, pullFact, pullRepo, threadComments, utcIso, viewerAccepted, viewerReviewState, viewerRoles } from './facts.js'
 import { parseGitcodeUrl } from './links.js'
@@ -475,6 +475,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   if (requiredFirsts.every((page) => page.status === 'rejected')) throw requiredFirsts[0].reason
   const viewer = { login: user.login, name: typeof user.name === 'string' && user.name !== '' ? user.name : null, avatarUrl: null }
   const me = Array.from(new Set([user.login, ...settings.meLogins]))
+  // Logins the user says are people (`humanLogins`); the classifier applies them to the facts, this read to the comments it weighs itself.
+  const people = peopleOf(settings.humanLogins)
 
   let stopped = false
   const listFailed = (error, list) => {
@@ -759,10 +761,11 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       if (aborted()) return
       // Threads flattened, with no author to answer the viewer: their own.
       // The classifier's split drops bots unless the viewer named one in
-      // `meLogins`: `threadComments` spells the viewer's logins as `me[0]`.
+      // `meLogins` (`threadComments` spells the viewer's logins as `me[0]`)
+      // or in `humanLogins`.
       // The viewer's comments come first, so a person's comment in the same
       // second as the viewer's is answered, as the classifier counts a tie.
-      const { mine, others } = commentsBy(threadComments(rows, viewerIs, me[0]), new Set([me[0]]))
+      const { mine, others } = commentsBy(threadComments(rows, viewerIs, me[0]), new Set([me[0]]), people)
       const newest = [...mine, ...others].filter((comment) => !commandsOnly(comment.body) && !pushNote(comment.body))
         .reduce((kept, comment) => (kept === null || (comment.at || '') > (kept.at || '') ? comment : kept), null)
       const comments = newest === null ? [] : [newest]
@@ -921,6 +924,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   return {
     viewer,
     me,
+    people: [...settings.humanLogins],
     orgs: settings.orgs.length > 0 ? [...settings.orgs] : groups.filter((group) => group.source.kind === 'org').map((group) => group.source.login),
     sources: groups.map(({ source, repos }) => ({ ...source, repos: repos.size, large: false })),
     facts: { sources: groups.map(({ repos, ...rest }) => rest) },

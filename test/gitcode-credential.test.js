@@ -76,6 +76,21 @@ test('a gc login is found in auth.json: GC_CONFIG_DIR, else ~/.config/gc, the ac
   }
 })
 
+test('a gc login under either public host name serves the other: gitcode.com and atomgit.com are one platform', async () => {
+  const login = (host) => ({ [path.join(HOME, '.config', 'gc', 'auth.json')]: authJson({ [host]: { active_user: 'me', users: { me: { token: 'gc-login' } } } }) })
+  assert.deepEqual(where((await lookup({ files: login('atomgit.com') })).found), { token: 'gc-login', host: 'gitcode.com', source: { file: 'gc' } })
+  assert.deepEqual(where((await lookup({ shell: { GC_HOST: 'atomgit.com' }, files: login('gitcode.com') })).found),
+    { token: 'gc-login', host: 'atomgit.com', source: { file: 'gc' } })
+  const both = authJson({
+    'gitcode.com': { active_user: 'me', users: { me: { token: 'gitcode-login' } } },
+    'atomgit.com': { active_user: 'me', users: { me: { token: 'atomgit-login' } } },
+  })
+  const file = { [path.join(HOME, '.config', 'gc', 'auth.json')]: both }
+  assert.equal((await lookup({ shell: { GC_HOST: 'atomgit.com' }, files: file })).found.token, 'atomgit-login', 'the host\'s own login wins')
+  assert.equal((await lookup({ files: file })).found.token, 'gitcode-login', 'the host\'s own login wins')
+  assert.equal((await lookup({ shell: { GC_HOST: 'code.example.com' }, files: login('gitcode.com') })).found, null, 'a self-hosted host never takes a public login')
+})
+
 test('nothing found is null, also when the probe fails', async () => {
   assert.equal((await lookup()).found, null)
   const { credential } = await lookupGitcodeCredential({

@@ -50,7 +50,7 @@ files `npm pack` ships and fails on a missing one.
     A forge whose inputs changed gets a new adapter (GitHub's source profiles
     start empty) and keeps a rate limit, which is the account's. It keeps its
     last good read for a full outage only while its `rowInputs` (the account
-    and sources; GitHub: `orgs`, `includePersonal`, `meLogins`, `teams`) are
+    and sources; GitHub: `orgs`, `includePersonal`, `meLogins`, `humanLogins`, `teams`) are
     unchanged, so rows read for other sources are never shown. Until the new
     store caches a build, the replaced store's snapshot serves row lookups,
     unless a forge's row inputs changed;
@@ -127,7 +127,12 @@ files `npm pack` ships and fails on a missing one.
   use to tell a bot: `bot`, `bots`, `robot` or `robots` as a whole word of
   the login (at its start or after `-`, `_` or `.`, at its end or before one
   of those or a digit), or a display name ending in `（机器人）`. No login is
-  named; `meLogins` is the classifier's to apply.
+  named; `meLogins` and `humanLogins` are the classifier's to apply: an
+  adapter returns them as `me` and `people`, and `classifyForges` marks
+  every author, reviewer and commenter `people` lists (`peopleOf`: without
+  case or `[bot]`) as a person before its rules run, so rows and rules
+  agree. A read that weighs comments itself passes the list to
+  `commentsBy`.
 - `forges/github/` — the GitHub adapter: `index.js` (`createGithubAdapter`,
   the low-quota cache time: below 1,500 points it doubles the configured
   TTL, at least 15 and at most 60 minutes), `gh.js` (the `gh api graphql`
@@ -191,7 +196,8 @@ files `npm pack` ships and fails on a missing one.
   `createGitcodeAccount`, `gitcodeForge`), `credential.js` (`lookupGitcodeCredential`: `GC_TOKEN`,
   `GITCODE_TOKEN`, `ATOMGIT_TOKEN` in the plugin's environment, then the
   login shell (`shellProbe`) or the Windows user and machine environment
-  (`windowsProbe`), then the `gc` login file; `GC_HOST`, whose host the
+  (`windowsProbe`), then the `gc` login file, where either public host
+  reads the other's login when it has none; `GC_HOST`, whose host the
   lookup resolves with the credential, also when none is found; a
   `fingerprint`, never the token), `http.js` (`createFetchTransport`: Bearer header,
   `User-Agent`, `redirect: 'error'`, request timeout), `api.js`
@@ -359,6 +365,8 @@ files `npm pack` ships and fails on a missing one.
     web link is on a host its forge's `parseUrl` parses no link of (a
     self-hosted GitCode's) also carries `unsupportedHost`, that host
     (`snapshot.js`).
+    A row of any forge whose link is not an http(s) link is left out
+    there too (`linkable`): the panel opens a row's link.
 - `launcher.js` — the launcher layer's public entry: named re-exports only.
   Names it does not re-export are internal to `launcher/`. Modules:
   - `agent-command.js` — `commandWords` (static word decoding with raw spans),
@@ -557,6 +565,8 @@ TypeScript and no build step.
 The host lists its forges in order; the first is the primary forge (GitHub),
 whose read gives the top-level `user`, `orgs`, `settings`, `error`,
 `meta.calls`, `meta.rateLimit` and `meta.lastError`, with today's meaning.
+When that forge is not connected and another is (GitCode alone), the first
+connected forge's read gives them instead (`primaryRead` in `snapshot.js`).
 
 - **Identity.** Rows, `sources` and warnings carry `forge`; a missing one
   means GitHub. GitHub's item and branch IDs are unchanged
@@ -599,7 +609,20 @@ whose read gives the top-level `user`, `orgs`, `settings`, `error`,
   rateLimit, error }`, with `outcome` one of `skipped`, `complete` (limit
   warnings only), `incomplete` (a non-limit warning or the soft deadline)
   and `failed` (no usable read; `error` is `{ code: reason, message,
-  retryAt }`).
+  retryAt }`, with `setUp: false` when the adapter's `ForgeError` says the
+  forge was never set up on this machine).
+- **Not set up.** Only the adapter can say so, and only when it is certain:
+  GitHub's marks `gh`'s own sign-in prompt and a missing `gh` binary (ENOENT
+  with the working directory there), never another authentication or spawn
+  failure. A forge whose read failed with `setUp: false` and that no read
+  ever returned for (`everRead`, kept on its entry across saves) is
+  `skipped`, its `error` kept, while another forge is connected
+  (`connectedReads` in `snapshot.js`): GitHub's adapter always tries `gh`,
+  so this is what makes a GitCode-only inbox `ok` instead of `partial` with
+  a warning on every refresh. A forge that was read and then lost its
+  login, also after a save changed its sources, or whose credential is
+  rejected, stays `failed`. With no other forge connected the failure is
+  the snapshot's `error`.
 - **Status.** `ok` when every connected forge is complete; `partial` when one
   is incomplete (even the only one), or failed while another has rows. A
   failed forge keeps its last good rows, as stale, only for the same

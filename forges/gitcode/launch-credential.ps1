@@ -43,8 +43,12 @@ if ($tdGcHost -ne '' -and $tdGcToken -eq '') {
     $tdGcEntry = $null
     if ($tdGcAuth.hosts) {
       $tdGcEntry = $tdGcAuth.hosts.PSObject.Properties[$tdGcHost]
-      # loginFileToken in credential.js: the default host also reads an atomgit.com login.
-      if (-not $tdGcEntry -and $tdGcHost -eq $tdGcPublic[0]) { $tdGcEntry = $tdGcAuth.hosts.PSObject.Properties[$tdGcPublic[1]] }
+      # loginFileToken in credential.js: a public host without a login reads the other public host's.
+      if (-not $tdGcEntry -and $tdGcIsPublic) {
+        $tdGcOther = $tdGcPublic[1]
+        if ($tdGcHost -eq $tdGcPublic[1]) { $tdGcOther = $tdGcPublic[0] }
+        $tdGcEntry = $tdGcAuth.hosts.PSObject.Properties[$tdGcOther]
+      }
     }
     if ($tdGcEntry -and $tdGcEntry.Value.active_user -is [string] -and $tdGcEntry.Value.users) {
       $tdGcUser = $tdGcEntry.Value.users.PSObject.Properties[$tdGcEntry.Value.active_user]

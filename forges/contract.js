@@ -65,14 +65,19 @@ export class ForgeError extends Error {
   /**
    * @param {ForgeErrorCode} code
    * @param {string} message
-   * @param {{ reason?: string, retryAt?: string | null }} [options]
+   * @param {{ reason?: string, retryAt?: string | null, setUp?: false }} [options]
+   *   `setUp: false` says the forge was never set up on this machine (GitHub:
+   *   no `gh`, or nobody signed in to it), which the adapter must know for
+   *   certain: the snapshot then counts the forge as not connected while
+   *   another one is, without a warning. Any other failure leaves it out.
    */
-  constructor(code, message, { reason = code, retryAt = null } = {}) {
+  constructor(code, message, { reason = code, retryAt = null, setUp } = {}) {
     super(message)
     this.name = 'ForgeError'
     this.code = code
     this.reason = reason
     this.retryAt = retryAt
+    if (setUp === false) this.setUp = false
   }
 }
 
@@ -144,6 +149,8 @@ export const systemClock = Object.freeze({
  * @typedef {object} ForgeResult
  * @property {{ login: string, name: string | null, avatarUrl: string | null }} viewer
  * @property {string[]} me  the viewer's logins, for the classifier
+ * @property {string[]} [people]  logins the user says are people though they read as bots
+ *   (the forge's `humanLogins`), for the classifier
  * @property {string[]} orgs  the organizations the read covered, in order
  * @property {SourceSummary[]} sources  the sources that returned data
  * @property {import('../classify.js').Facts} facts

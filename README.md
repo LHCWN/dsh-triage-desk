@@ -14,8 +14,9 @@ plugin that answers one question every morning: **what needs me right now?** It
 turns GitHub and GitCode activity into a single inbox panel: reviews
 waiting on you, your merge-ready PRs, threads that need an answer, failing CI,
 and new or assigned issues. Copy a scenario prompt or open it as a draft in
-DSH, a local agent or a named SSH host. The inbox reads GitHub through the
-signed-in local CLI and, once you add a token, GitCode through its API.
+DSH, a local agent or a named SSH host. Use it with GitHub, with GitCode, or
+with both: the inbox reads GitHub through the signed-in local CLI and GitCode
+through its API with a token you add.
 
 <img src="docs/screenshots/inbox.png" width="900" alt="The triage inbox with a GitHub and a GitCode source: review requests, re-reviews, feedback, merge-ready pull requests, a mention and failing CI, each row marked GH or GC">
 
@@ -23,7 +24,7 @@ signed-in local CLI and, once you add a token, GitCode through its API.
 
 ## What it shows
 
-- **Reviews** shows whose turn it is on a PR. **Awaiting my review** lists direct or team requests for PRs you have yet to review. **Awaiting my re-review** offers a pass over changes and replies since your review when the author re-requests you (even on the same commit), pushes new commits, or replies to you. A pending team request follows the PR into re-review after new commits. **Feedback on my PRs** lists comments and requested changes on your PRs, including drafts; comments from bots (GitHub Apps, and on both forges accounts whose login has `bot` or `robot` as a word, such as `ci-bot`, but not `abbott`) don't count, nor do a bot's reviews that only comment, unless *Count bot reviews as mine* is on. A login you list in `meLogins`, such as your agent's bot account, is always you, even one that looks like a bot. Open the PR from its title or use the agent button to draft a reply. Requested changes also link to the changed files.
+- **Reviews** shows whose turn it is on a PR. **Awaiting my review** lists direct or team requests for PRs you have yet to review. **Awaiting my re-review** offers a pass over changes and replies since your review when the author re-requests you (even on the same commit), pushes new commits, or replies to you. A pending team request follows the PR into re-review after new commits. **Feedback on my PRs** lists comments and requested changes on your PRs, including drafts; comments from bots (GitHub Apps, and on both forges accounts whose login has `bot` or `robot` as a word, such as `ci-bot`, but not `abbott`) don't count, nor do a bot's reviews that only comment, unless *Count bot reviews as mine* is on. A login you list in `meLogins`, such as your agent's bot account, is always you, even one that looks like a bot. A person whose login reads as a bot, such as `bot-smith`, counts as a person once you list the login in `humanLogins` ([reference](docs/REFERENCE.md#configuration)). Open the PR from its title or use the agent button to draft a reply. Requested changes also link to the changed files.
 - **Ready to merge** lists your mergeable PRs that have approval or need none. By default, checks must pass or be absent. A PR with failing checks appears under *CI is failing*. Once its checks pass, it enters *Ready to merge* on the next refresh if otherwise eligible.
 - **Needs your action**: merge conflicts, assigned issues, and unanswered mentions. A bot's comment after your reply doesn't bring a mention back unless it @-mentions you.
 - **CI is failing**: red checks on your PRs, on default branches you maintain, and on branches whose latest commit you authored in the last week.
@@ -33,7 +34,7 @@ signed-in local CLI and, once you add a token, GitCode through its API.
 - **Agent tool**: `triage_desk` gives a DSH agent the same snapshot and can open a terminal on request.
 - **Sources and languages**: personal repositories plus up to 10 organizations; the panel, including its warnings and launch errors, follows the DSH language (English or Chinese).
 - **Large organizations**: organizations as big as `llvm` load in a lighter mode instead of failing ([details](docs/REFERENCE.md#large-sources)).
-- **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review**, those you accepted that got new commits or a reply from the author since under **Awaiting my re-review**, your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, and issues assigned to you and unread mentions under **Needs your action**, next to GitHub's. Agents launch from GitCode rows too ([setup](#gitcode-atomgit)).
+- **GitCode (AtomGit)**, alone or next to GitHub: review requests from GitCode appear under **Awaiting my review**, those you accepted that got new commits or a reply from the author since under **Awaiting my re-review**, your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, and issues assigned to you and unread mentions under **Needs your action**. Agents launch from GitCode rows too ([setup](#gitcode-atomgit)).
 
 <img src="docs/screenshots/reviews.png" width="900" alt="Reviews tab with GitHub and GitCode rows: review requests, re-reviews after new commits or a re-request, and feedback on my own pull requests">
 
@@ -45,11 +46,17 @@ Each feature is described in full in the [reference](docs/REFERENCE.md#inbox).
 ## Requirements
 
 - DeepSeek Harness `0.2.2-rc.2` or newer.
-- **GitHub**, plus optional **GitCode (AtomGit)** review requests, pull requests, assigned issues and mentions. GitLab,
-  Bitbucket, Gitea, and other code hosts are not supported.
-- The GitHub CLI installed and signed in (`gh auth login`). Private repositories
-  need the `repo` scope that `gh auth login` normally grants. Settings shows the
-  connection and has a **Sign in to GitHub** button.
+- An account on **GitHub**, on **GitCode (AtomGit)**, or on both. Connect
+  either one or both under Settings → **Connections**; the inbox and its
+  wording follow what you connected. GitLab, Bitbucket, Gitea, and other code
+  hosts are not supported.
+  - **GitHub**: the GitHub CLI installed and signed in (`gh auth login`).
+    Private repositories need the `repo` scope that `gh auth login` normally
+    grants. Settings shows the connection and has a **Sign in to GitHub**
+    button.
+  - **GitCode**: a personal access token with read-only access
+    ([three steps](#gitcode-atomgit)). It needs no `gh`: with only GitCode
+    connected, GitHub is left out without a warning.
 - Optional, for typing prompts into agents other than Claude Code: Python 3 on
   macOS and Linux, Windows 10 version 1809 or later on Windows (see
   [prompt delivery](docs/REFERENCE.md#prompt-delivery)).
@@ -266,7 +273,10 @@ list of assigned issues doesn't include the workflow state; snooze it. A GitCode
 stays unread until you open it from GitCode's notifications (opening the
 issue or pull request page doesn't mark it read), as its reason says on
 hover; snooze one you answered elsewhere. GitHub keeps working as before, and a GitHub-only setup shows
-nothing new apart from a collapsed GitCode line in Settings. New issues come
+nothing new apart from a collapsed GitCode line in Settings. GitCode also
+works on its own: when `gh` isn't installed or was never signed in, GitHub
+counts as not connected, the inbox shows GitCode alone and nothing warns
+about GitHub. New issues come
 from GitHub only for now, CI that an external bot reports only through
 labels or comments isn't read, and GitCode requests don't go through
 `HTTPS_PROXY`. GitCode keeps no list of reviews, so a
@@ -358,7 +368,10 @@ and says why, and a group launch leaves them out. Details and limits:
 
 ## Settings
 
-The gear in the panel header opens Settings. A save usually applies to the
+The gear in the panel header opens Settings. **Connections** has one card
+for GitHub and one for GitCode, each with its account and its sources;
+**Inbox** below them has what both share: the refresh interval and the pull
+request rules. A save usually applies to the
 running plugin without restarting it, so the `triage_desk` tool stays
 available while you save. Saving the PR rules (`requireGreenChecks`,
 `includeBotReviews`) sorts the last GitHub and GitCode reads again without a new request;

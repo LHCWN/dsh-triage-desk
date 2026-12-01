@@ -251,8 +251,9 @@ window.__ModuleLoader__.load({
       'launchError.badPath': 'The selected path is not a folder.',
       'launchError.noForgeRemote': 'The selected folder has no remote of a known forge.',
       'launchError.internal': 'The plugin host failed; its log has the details.',
-      'page.unauthHint': 'gh does not look signed in. Run `gh auth login` in a terminal and refresh.',
-      'page.unavailableHint': 'gh was not found. Install the GitHub CLI and sign in with `gh auth login`.',
+      'page.unauthHint': 'gh does not look signed in. Run `gh auth login` in a terminal and refresh. To use GitCode instead, connect it in Settings.',
+      'page.gitcodeHint': 'Check the GitCode connection in Settings.',
+      'page.unavailableHint': 'gh was not found. Install the GitHub CLI and sign in with `gh auth login`. To use GitCode instead, connect it in Settings.',
       'section.reviews': 'Reviews',
       'section.review': 'Awaiting my review',
       'section.rereview': 'Awaiting my re-review',
@@ -307,7 +308,7 @@ window.__ModuleLoader__.load({
       'settings.subtitle': 'Organization, refresh cadence, section rules, and terminal agents.',
       'settings.connections': 'Connections',
       'settings.gitcodeTitle': 'GitCode (AtomGit)',
-      'settings.gitcodeIntro': 'Show your GitCode pull requests and issues next to GitHub’s.',
+      'settings.gitcodeIntro': 'Show your GitCode pull requests and issues in the inbox.',
       'settings.gitcodeStepToken': 'Create a token on GitCode',
       'settings.gitcodeOpenTokenPage': 'Open token page',
       'settings.gitcodeStepPermissions': 'Permissions (Read-only): {list}',
@@ -452,6 +453,7 @@ window.__ModuleLoader__.load({
       'launch.machine': 'Run on',
       'launch.local': 'This computer',
       'settings.environments': 'Launch environments',
+      'settings.inboxSection': 'Inbox',
       'settings.agentsSection': 'Agents',
       'settings.manageAgents': 'Configure local agents',
       'settings.ssh.connected': 'Connected. Available agents: {agents}',
@@ -769,8 +771,9 @@ window.__ModuleLoader__.load({
       'launchError.badPath': '所选路径不是文件夹。',
       'launchError.noForgeRemote': '所选文件夹没有已知平台的远程仓库。',
       'launchError.internal': '插件主机出错，详情见其日志。',
-      'page.unauthHint': 'gh 似乎未登录。请在终端运行 `gh auth login` 后刷新。',
-      'page.unavailableHint': '未找到 gh。请安装 GitHub CLI 并运行 `gh auth login` 登录。',
+      'page.unauthHint': 'gh 似乎未登录。请在终端运行 `gh auth login` 后刷新。如果只使用 GitCode，请在设置中连接它。',
+      'page.gitcodeHint': '请在设置中检查 GitCode 连接。',
+      'page.unavailableHint': '未找到 gh。请安装 GitHub CLI 并运行 `gh auth login` 登录。如果只使用 GitCode，请在设置中连接它。',
       'section.reviews': '审核',
       'section.review': '等待我审核',
       'section.rereview': '等待我复审',
@@ -825,7 +828,7 @@ window.__ModuleLoader__.load({
       'settings.subtitle': '组织、刷新频率、分类规则与终端智能体。',
       'settings.connections': '连接',
       'settings.gitcodeTitle': 'GitCode（AtomGit）',
-      'settings.gitcodeIntro': '在 GitHub 旁边显示你在 GitCode 上的拉取请求和议题。',
+      'settings.gitcodeIntro': '在收件箱中显示你在 GitCode 上的拉取请求和议题。',
       'settings.gitcodeStepToken': '在 GitCode 上创建令牌',
       'settings.gitcodeOpenTokenPage': '打开令牌页面',
       'settings.gitcodeStepPermissions': '权限（均设为 Read-only，即只读）：{list}',
@@ -970,6 +973,7 @@ window.__ModuleLoader__.load({
       'launch.machine': '运行位置',
       'launch.local': '本机',
       'settings.environments': '启动环境',
+      'settings.inboxSection': '收件箱',
       'settings.agentsSection': '智能体',
       'settings.manageAgents': '配置本机智能体',
       'settings.ssh.connected': '已连接。可用智能体：{agents}',
@@ -5770,14 +5774,19 @@ window.__ModuleLoader__.load({
       const startLogin = () => {
         void store.loginGithub().catch(() => undefined)
       }
-      const showGithub = githubExpanded ?? !state.auth?.authenticated
+      // Open while GitHub is not signed in, unless another forge is connected:
+      // then GitHub may simply not be used. The inbox already says so before
+      // GitCode's card has loaded its state, so the card doesn't open and shut.
+      const otherForgeRead = (connectedForges(state.data) || []).some((forge) => forge.id !== 'github')
+      const showGithub = githubExpanded ?? (!state.auth?.authenticated && state.gitcode?.state !== 'connected' && !otherForgeRead)
       const githubError = state.authError && t('settings.githubAuthError', { message: state.authError })
       /** GitHub's header status, as GitCode's: `[text, tone]`, or null before the first check. */
       const githubStatus = () => {
         const auth = state.auth
         if (githubError) return [githubError, 'error']
         if (auth === null) return state.authStatus === 'loading' ? [t('settings.connectionChecking'), 'neutral'] : null
-        if (auth.available === false) return [t('settings.githubGhMissing'), 'error']
+        // Not set up, like GitCode without a token: nothing is wrong for someone who uses only GitCode.
+        if (auth.available === false) return [t('settings.githubGhMissing'), 'neutral']
         if (auth.authenticated === true) return [auth.login ? t('settings.githubConnected', { login: auth.login }) : t('settings.githubConnectedNoLogin'), 'ok']
         return [t('settings.githubNotLoggedIn'), 'neutral']
       }
@@ -6631,6 +6640,18 @@ window.__ModuleLoader__.load({
               label: t('settings.personal'),
             }),
           ),
+        ),
+        gitcodeSupported
+          ? h('details', { className: 'adx-advanced', open: showGitcode },
+              h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
+                event.preventDefault()
+                setGitcodeExpanded(!showGitcode)
+              } }, t('settings.gitcodeTitle'), connectionStatus(gitcodeStatus(), showGitcode)),
+              showGitcode ? renderGitcode() : null)
+          : null,
+        // What both forges share: how often the inbox is read, and the pull request rules.
+        h('details', { className: 'adx-advanced', open: true },
+          h('summary', { className: 'adx-advanced-summary' }, t('settings.inboxSection')),
           h(
             Field,
             { label: t('settings.refresh'), hint: forgeText(t, 'settings.refreshHint', connectedForges(state.data)), htmlFor: 'adx-refresh' },
@@ -6700,14 +6721,6 @@ window.__ModuleLoader__.load({
             }),
           ),
         ),
-        gitcodeSupported
-          ? h('details', { className: 'adx-advanced', open: showGitcode },
-              h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
-                event.preventDefault()
-                setGitcodeExpanded(!showGitcode)
-              } }, t('settings.gitcodeTitle'), connectionStatus(gitcodeStatus(), showGitcode)),
-              showGitcode ? renderGitcode() : null)
-          : null,
         h('details', { className: 'adx-advanced', open: true },
           h('summary', { className: 'adx-advanced-summary' }, t('settings.agentsSection')),
           config.supportsRunOn && renderHostPicker(),
@@ -7143,9 +7156,13 @@ window.__ModuleLoader__.load({
         ? String(errorPayload.message || errorPayload.code || '')
         : state.error || ''
       const errorCode = errorPayload ? String(errorPayload.code || '') : ''
-      const unauth = /unauth|auth/i.test(errorCode) || /auth|401/i.test(errorText)
-      const unavailable = /unavailable|not found/i.test(errorCode) || /not found|ENOENT|not installed/i.test(errorText)
-      const hint = unauth ? t('page.unauthHint') : unavailable ? t('page.unavailableHint') : ''
+      // The sign-in hints and action are GitHub's, for its failure (`gh-…`) or one
+      // without a code. A failure whose code names another forge, as
+      // `gitcode-token-rejected`, points at that forge's connection.
+      const githubFailure = errorCode === '' || errorCode.startsWith('gh-')
+      const unauth = githubFailure && (/unauth|auth/i.test(errorCode) || /auth|401/i.test(errorText))
+      const unavailable = githubFailure && (/unavailable|not found/i.test(errorCode) || /not found|ENOENT|not installed/i.test(errorText))
+      const hint = unauth ? t('page.unauthHint') : unavailable ? t('page.unavailableHint') : errorCode.startsWith('gitcode-') ? t('page.gitcodeHint') : ''
       const loading = status === 'loading' && data === null
       const hostError = data !== null && data.status === 'error'
       const showEmpty = loading === false && hostError === false && data !== null && visibleCount === 0

@@ -14,7 +14,8 @@
  *    after DSH started is found without a restart;
  * 4. the `gc` login file, `auth.json` in `GC_CONFIG_DIR` or `~/.config/gc`
  *    (also under the user profile on Windows): the token of the host's
- *    active user (`hosts.<host>.users.<active_user>.token`).
+ *    active user (`hosts.<host>.users.<active_user>.token`); gitcode.com and
+ *    atomgit.com each read the other's login when they have none.
  * `GC_HOST` (a self-hosted deployment) is looked up the same way; like `gc`,
  * the token variables count only for the public hosts, and another host's
  * token comes from the login file.
@@ -117,11 +118,15 @@ function fingerprint(host, source, token) {
   return createHash('sha256').update(JSON.stringify([host, source, token])).digest('hex').slice(0, 16)
 }
 
-/** The active user's token for `host` in a parsed `auth.json`, or null. */
+/**
+ * The active user's token for `host` in a parsed `auth.json`, or null. A
+ * public host without a login of its own reads the other public host's:
+ * gitcode.com and atomgit.com are one platform, as for the token variables.
+ */
 function loginFileToken(auth, host) {
-  const entry = auth && typeof auth === 'object' && auth.hosts && typeof auth.hosts === 'object'
-    ? auth.hosts[host] || (host === DEFAULT_HOST ? auth.hosts['atomgit.com'] : undefined)
-    : undefined
+  const hosts = auth && typeof auth === 'object' && auth.hosts && typeof auth.hosts === 'object' ? auth.hosts : {}
+  const other = PUBLIC_HOSTS.includes(host) ? PUBLIC_HOSTS.find((name) => name !== host) : undefined
+  const entry = hosts[host] || (other === undefined ? undefined : hosts[other])
   if (!entry || typeof entry !== 'object' || typeof entry.active_user !== 'string') return null
   const user = entry.users && typeof entry.users === 'object' ? entry.users[entry.active_user] : null
   return user && typeof user.token === 'string' && user.token.trim() !== '' ? user.token.trim() : null

@@ -92,8 +92,10 @@ END {
   while ((getline line < f) > 0) s = s line "\n"
   close(f)
   n = length(s); p = 1; walk()
-  # loginFileToken in credential.js: the default host also reads an atomgit.com login.
-  entry = (host in seen) ? host : (host == pub[1] && (pub[2] in seen)) ? pub[2] : ""
+  # loginFileToken in credential.js: a public host without a login reads the login of the
+  # other public host. No apostrophe in this program: the shell holds it in single quotes.
+  other = host == pub[1] ? pub[2] : host == pub[2] ? pub[1] : ""
+  entry = (host in seen) ? host : (other != "" && (other in seen)) ? other : ""
   v = entry == "" || !(entry in active) ? "" : trim(tok[entry, active[entry]])
   if (v == "") { print "none"; exit }
   if (!ispublic(host)) { print "self-hosted " host; exit }

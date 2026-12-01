@@ -6,6 +6,7 @@
  * `too-large`, `unavailable`); `code` is the shared code.
  */
 
+import { existsSync } from 'node:fs'
 import { ForgeError } from '../contract.js'
 
 const GH_MAX_BYTES = 12 * 1024 * 1024
@@ -19,6 +20,13 @@ const GH_ENV = {
 }
 
 const AUTHENTICATION = /gh auth login|authentication|bad credentials|HTTP 401/i
+/**
+ * gh's own words when nobody is signed in and no token variable is set: "To
+ * get started with GitHub CLI, please run:  gh auth login" (exit 4, before
+ * any request; measured with gh 2.103 and an empty `GH_CONFIG_DIR`). Only
+ * this, never another authentication failure, says GitHub is not set up.
+ */
+const SIGN_IN_PROMPT = /please run:\s+gh auth login/i
 // gh is signed in, but GitHub refused its token.
 const CREDENTIAL_REJECTED = /bad credentials|HTTP 401/i
 const RATE_LIMIT = /\b(?:rate limit|secondary rate limit|abuse detection)\b/i
@@ -55,7 +63,8 @@ function classifyGhFailure(result) {
   const message = firstLine(result.stderr) || firstLine(result.stdout) || `gh exited with code ${String(result.exitCode)}`
   if (AUTHENTICATION.test(message)) {
     const code = CREDENTIAL_REJECTED.test(message) ? 'credential-rejected' : 'unauthenticated'
-    return new ForgeError(code, message, { reason: 'unauthenticated' })
+    const signedOut = code === 'unauthenticated' && SIGN_IN_PROMPT.test(message)
+    return new ForgeError(code, message, { reason: 'unauthenticated', ...(signedOut ? { setUp: false } : {}) })
   }
   const status = message.match(HTTP_STATUS)
   // GitHub also uses 403 for permission/SAML denials. Only an explicit
@@ -119,7 +128,10 @@ function runGh(transport, settings, args, options = {}) {
     },
     (error) => {
       if (error && error.code === 'ENOENT') {
-        throw new ForgeError('unavailable', 'gh was not found on this machine, or its working directory is missing')
+        // ENOENT is the binary or the working directory. With the directory
+        // there, gh is not installed: GitHub is not set up on this machine.
+        throw new ForgeError('unavailable', 'gh was not found on this machine, or its working directory is missing',
+          existsSync(settings.cwd) ? { setUp: false } : {})
       }
       throw new ForgeError('unavailable', `gh could not run: ${error instanceof Error ? error.message : String(error)}`)
     },

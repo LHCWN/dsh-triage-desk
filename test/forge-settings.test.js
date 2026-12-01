@@ -19,7 +19,7 @@ import { fakeForgeSettings } from './fixtures/fake-forge.js'
 const BOTH = [githubSettings, fakeForgeSettings]
 
 test('an existing config loads unchanged and reads as forges.github', () => {
-  const saved = { orgs: ['acme'], includePersonal: false, ghCommand: '/opt/gh', meLogins: ['alt'], refreshSeconds: 600 }
+  const saved = { orgs: ['acme'], includePersonal: false, ghCommand: '/opt/gh', meLogins: ['alt'], humanLogins: ['bot-smith', 7, ''], refreshSeconds: 600 }
   const before = structuredClone(saved)
   const settings = normalizeSettings(saved)
   assert.deepEqual(saved, before, 'normalizing never rewrites the saved config')
@@ -31,6 +31,7 @@ test('an existing config loads unchanged and reads as forges.github', () => {
     cwd: homedir(),
     timeoutMs: 30_000,
     meLogins: ['alt'],
+    humanLogins: ['bot-smith'],
     teams: [],
   })
   assert.equal(settings.refreshSeconds, 600, 'the shared rules stay top-level')
@@ -155,9 +156,9 @@ test('saving and reloading keeps both the legacy GitHub fields and a forges.<id>
 })
 
 test('GitCode reads its block from forges.gitcode: organizations, the personal toggle and other logins, never a credential', () => {
-  assert.deepEqual(normalizeSettings({}).forges.gitcode, { orgs: [], includePersonal: true, meLogins: [] })
-  assert.deepEqual(normalizeSettings({ forges: { gitcode: { orgs: [' cann ', 'cann', 'hf_mirrors/Qwen'], includePersonal: false, meLogins: ['alt'], token: 'x' } } }).forges.gitcode,
-    { orgs: ['cann', 'hf_mirrors/Qwen'], includePersonal: false, meLogins: ['alt'] })
+  assert.deepEqual(normalizeSettings({}).forges.gitcode, { orgs: [], includePersonal: true, meLogins: [], humanLogins: [] })
+  assert.deepEqual(normalizeSettings({ forges: { gitcode: { orgs: [' cann ', 'cann', 'hf_mirrors/Qwen'], includePersonal: false, meLogins: ['alt'], humanLogins: [' cann_robot '], token: 'x' } } }).forges.gitcode,
+    { orgs: ['cann', 'hf_mirrors/Qwen'], includePersonal: false, meLogins: ['alt'], humanLogins: ['cann_robot'] })
   const config = publicConfig(normalizeSettings({ forges: { gitcode: { orgs: ['cann'] } } }), { sources: [], editable: true }, launcher, {})
   assert.deepEqual(config.forges.gitcode, { orgs: ['cann'], includePersonal: true, sourcesAuto: false })
 })

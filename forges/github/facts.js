@@ -146,10 +146,10 @@ function mergeabilityOf(pr) {
 /** GitHub's review decision as the review verdict: no decision (no review required) is not an approval. */
 const approvedOf = (pr) => pr.reviewDecision === 'APPROVED'
 
-/** True when a comment window read some comments, every one a bot's that isn't one of the viewer's logins (`me`). */
-function onlyBots(connection, me) {
+/** True when a comment window read some comments, every one a bot's whose login isn't in `notBots` (the viewer's logins and `humanLogins`). */
+function onlyBots(connection, notBots) {
   const read = nodesOf(connection)
-  return read.length > 0 && read.every((comment) => comment.author && isBotActor(comment.author) && !me.has(comment.author.login))
+  return read.length > 0 && read.every((comment) => comment.author && isBotActor(comment.author) && !notBots.has(comment.author.login))
 }
 
 /**
@@ -158,9 +158,9 @@ function onlyBots(connection, me) {
  * comment, or the viewer's reply, goes unseen. A window with a person's
  * comment decides as it is, so a busy item does not warn.
  */
-export function countMentionTruncated(node, truncated, me) {
+export function countMentionTruncated(node, truncated, notBots) {
   const total = node.comments && node.comments.totalCount
-  if (typeof total === 'number' && total > nodesOf(node.comments).length && onlyBots(node.comments, me)) truncated.mentionBotComments += 1
+  if (typeof total === 'number' && total > nodesOf(node.comments).length && onlyBots(node.comments, notBots)) truncated.mentionBotComments += 1
 }
 
 /**
@@ -168,11 +168,11 @@ export function countMentionTruncated(node, truncated, me) {
  * unread, and the comment windows that held only bots' comments: the
  * classifier ignores those, so a person's older comment there goes unseen.
  */
-export function countTruncated(pr, truncated, me) {
+export function countTruncated(pr, truncated, notBots) {
   if (hasOlder(pr.reviews)) truncated.reviews += 1
   if (hasOlder(pr.comments)) {
     truncated.comments += 1
-    if (onlyBots(pr.comments, me)) truncated.botComments += 1
+    if (onlyBots(pr.comments, notBots)) truncated.botComments += 1
   }
   if (hasOlder(pr.reviewThreads)) truncated.threads += 1
   for (const thread of nodesOf(pr.reviewThreads)) {

@@ -38,25 +38,31 @@ export function readOutcome(result) {
  *   last good read from before a save changed its settings but not its account or
  *   sources (its row inputs): shown only when every connected forge failed, and only
  *   without a `result`
+ * @property {boolean} [everRead]  a failed forge's: whether any read of it ever returned,
+ *   also for other settings
  * @property {number | null} at  when `result` (else `handover`) was read, in milliseconds
- * @property {{ code: string, message: string, retryAt?: string | null } | null} error
- *   why the read failed; `code` is the `ForgeError` reason, or `internal`
+ * @property {{ code: string, message: string, retryAt?: string | null, setUp?: false } | null} error
+ *   why the read failed; `code` is the `ForgeError` reason, or `internal`;
+ *   `setUp: false` when the forge is not set up on this machine
  */
 
 /**
  * The snapshot of one build over `reads`, one per configured forge. The first
- * read is the primary forge's (GitHub's): the top-level `user`, `orgs`,
- * `settings`, `error` and `meta.calls`/`meta.rateLimit` are its, and
- * `meta.forges[id]` reports every forge.
+ * read is the primary forge's (GitHub's), unless that forge is not connected
+ * and another is (`primaryRead`): the top-level `user`, `orgs`, `settings`,
+ * `error` and `meta.calls`/`meta.rateLimit` are its, and `meta.forges[id]`
+ * reports every forge.
  *
  * The status: `ok` when every connected forge is complete; `partial` when one
  * is incomplete, or failed while another has rows; on a full outage (every
  * connected forge failed) `stale` with the rows of the last good reads, else
- * `error`.
- * @param {ForgeRead[]} reads
+ * `error`. A forge that is not set up is not connected while another forge
+ * is (`connectedReads`).
+ * @param {ForgeRead[]} all
  * @param {{ now: number, startedAt: number }} times
  */
-export function composeSnapshot(reads, settings, { now, startedAt }) {
+export function composeSnapshot(all, settings, { now, startedAt }) {
+  const reads = connectedReads(all)
   const connected = reads.filter((read) => read.outcome !== 'skipped')
   const outage = connected.every((read) => read.outcome === 'failed')
   if (!outage) {
@@ -88,6 +94,35 @@ export function composeSnapshot(reads, settings, { now, startedAt }) {
   }
 }
 
+/**
+ * `reads`, with a forge that is not set up counted as not connected
+ * (`skipped`, its `error` kept to say why) while another forge is connected:
+ * someone who uses only GitCode is not warned on every refresh that GitHub
+ * can't be read, as someone who uses only GitHub hears nothing of GitCode.
+ * Not set up means a read whose failure the adapter marked so
+ * (`error.setUp === false`: GitHub's `gh` is missing, or nobody is signed in
+ * to it) for a forge no read ever returned for (`everRead`): one that was
+ * read and then lost its login stays failed, also after a save changed its
+ * sources, so it never vanishes without a warning. Every other failure, a
+ * rejected credential among them, is a failure. With no other
+ * forge connected the failure stays the snapshot's error, which is where the
+ * panel offers to sign in.
+ * @param {ForgeRead[]} reads
+ * @returns {ForgeRead[]}
+ */
+function connectedReads(reads) {
+  const unset = (read) => read.outcome === 'failed' && !read.everRead && read.error.setUp === false
+  if (!reads.some((read) => read.outcome !== 'skipped' && !unset(read))) return reads
+  return reads.map((read) => (unset(read) ? { ...read, outcome: 'skipped' } : read))
+}
+
+/**
+ * The read whose account, organizations, settings summary and quota are the
+ * snapshot's top-level ones: the first forge's (GitHub's), or the first
+ * connected forge's when that one is not connected (GitCode alone).
+ */
+const primaryRead = (reads) => (reads[0].outcome === 'skipped' && reads.find((read) => read.outcome !== 'skipped')) || reads[0]
+
 /** The forge's name in messages: its `label`, else its ID. */
 export function forgeLabel(adapter) {
   return adapter.label || adapter.id
@@ -106,6 +141,25 @@ function forgesMeta(reads) {
   }]))
 }
 
+/** `value` as a `URL` when it is an http(s) link, else null. */
+function webUrl(value) {
+  if (typeof value !== 'string') return null
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether `item` may be a row: its `url` is the link the panel opens, so a
+ * row of any forge whose link is in another scheme (`javascript:`, `data:`)
+ * is left out; a self-hosted forge may serve plain http. A row that has no
+ * link stays.
+ */
+const linkable = (item) => typeof item.url !== 'string' || webUrl(item.url) !== null
+
 /**
  * `item`, with `unsupportedHost` when its link is on a web host its forge's
  * launch module parses no link of (a self-hosted GitCode's, `GC_HOST`): that
@@ -115,13 +169,8 @@ function forgesMeta(reads) {
  */
 function withLaunchHost(item, adapter) {
   if (typeof item.url !== 'string' || adapter.parseUrl(item.url) !== null) return item
-  let url
-  try {
-    url = new URL(item.url)
-  } catch {
-    return item
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return item
+  const url = webUrl(item.url)
+  if (url === null) return item
   // Whether the forge parses a plain repository link on that host.
   const ownHost = adapter.parseUrl(`${url.protocol}//${url.host}/owner/repo`) !== null
   return ownHost ? item : { ...item, unsupportedHost: url.hostname }
@@ -134,15 +183,16 @@ function withLaunchHost(item, adapter) {
 function assemble(reads, settings, { now, startedAt, live }) {
   const shown = reads.filter((read) => read.result !== null)
   const classified = classifyForges(
-    shown.map((read) => ({ forge: read.adapter.id, facts: read.result.facts, me: read.result.me })),
+    shown.map((read) => ({ forge: read.adapter.id, facts: read.result.facts, me: read.result.me, people: read.result.people })),
     { includeBotReviews: settings.includeBotReviews, requireGreenChecks: settings.requireGreenChecks },
     now,
   )
-  // A section a forge's adapter cannot fill stays empty of that forge's rows.
+  // A section a forge's adapter cannot fill stays empty of that forge's rows,
+  // and a row whose link is no web link is no row (`linkable`).
   const capable = new Map(shown.map((read) => [read.adapter.id, new Set(read.adapter.capabilities.sections)]))
   const adapters = new Map(shown.map((read) => [read.adapter.id, read.adapter]))
   const sections = Object.fromEntries(Object.entries(classified).map(([id, items]) =>
-    [id, items.filter((item) => capable.get(item.forge).has(id)).map((item) => withLaunchHost(item, adapters.get(item.forge)))]))
+    [id, items.filter((item) => capable.get(item.forge).has(id) && linkable(item)).map((item) => withLaunchHost(item, adapters.get(item.forge)))]))
   const counts = {}
   let total = 0
   for (const id of Object.keys(sections)) {
@@ -151,7 +201,7 @@ function assemble(reads, settings, { now, startedAt, live }) {
   }
   counts.total = total
   const fresh = shown.filter((read) => !live || read.outcome !== 'failed').map((read) => read.at)
-  const primary = reads[0]
+  const primary = primaryRead(reads)
   const primaryResult = primary.result
   const orgs = primaryResult === null ? primary.adapter.settingsSummary().orgs : primaryResult.orgs
   const tagged = (list, read) => list.map((entry) => ({ ...entry, forge: read.adapter.id }))
@@ -180,7 +230,7 @@ function assemble(reads, settings, { now, startedAt, live }) {
  * puts the reporting adapter's `errorPrefix` (by default its ID) before it.
  */
 function failedSnapshot(reported, reads, settings, { code, message }, now) {
-  const summary = snapshotSettings(reads[0].adapter, settings)
+  const summary = snapshotSettings(primaryRead(reads).adapter, settings)
   return {
     ok: false,
     status: 'error',

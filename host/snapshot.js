@@ -18,12 +18,19 @@ import { createSnapshotCache, hasTransientWarnings, raceAbort, shouldCacheSnapsh
  */
 export const READ_DEADLINE = Object.freeze({ softMs: 45_000, graceMs: 5_000 })
 
-/** What a failed read reports: the `ForgeError` reason (else `internal`), its message and retry time. */
+/**
+ * What a failed read reports: the `ForgeError` reason (else `internal`), its
+ * message and retry time, and `setUp: false` when the adapter says the forge
+ * was never set up on this machine (`ForgeError`), which the snapshot counts
+ * as not connected while another forge is (`connectedReads` in
+ * `../snapshot.js`).
+ */
 function readError(error) {
   return {
     code: error instanceof ForgeError ? error.reason : 'internal',
     message: error instanceof Error ? error.message : String(error),
     retryAt: error instanceof ForgeError ? error.retryAt : null,
+    ...(error instanceof ForgeError && error.setUp === false ? { setUp: false } : {}),
   }
 }
 
@@ -74,6 +81,9 @@ function carryEntries(forges, previous) {
   return forges.map((spec) => {
     const kept = previous === undefined ? undefined : previous.forgeEntry(spec.id)
     if (kept !== undefined && isDeepStrictEqual(kept.inputs, spec.inputs)) return kept
+    // `everRead`: whether a read of this forge ever returned, also before a
+    // save replaced its entry, so a forge that worked is never taken for one
+    // that was never set up;
     // `good`: the last read that returned ({ result, outcome, at, credential, retry });
     // `failure`: the last read's error while it keeps failing; `handover`: the
     // last good read before a save changed the inputs but not the row inputs;
@@ -85,6 +95,7 @@ function carryEntries(forges, previous) {
       rowInputs: rowInputsOf(spec),
       ready: spec.ready || (() => undefined),
       adapter: spec.create(),
+      everRead: kept !== undefined && kept.everRead,
       good: null,
       failure: kept !== undefined && kept.failure !== null && kept.failure.retryAt !== null ? kept.failure : null,
       handover: kept === undefined || rowsChanged(kept, spec) ? null : kept.good || kept.handover,
@@ -145,6 +156,7 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
         // A read that lost data to a plugin reload is shown, but read again next time.
         const retry = hasTransientWarnings(read.result)
         entry.good = { result: read.result, outcome: read.outcome, at: clock.now(), credential, retry }
+        entry.everRead = true
         entry.failure = null
         entry.handover = null
       })
@@ -207,18 +219,20 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
   }
 
   const forgeRead = ({ entry, credential }) => {
-    const { adapter, good, failure, handover } = entry
+    const { adapter, good, failure, handover, everRead } = entry
     if (credential === null) return { adapter, outcome: 'skipped', result: null, at: null, error: null }
     if (failure !== null || good === null) {
       // No read for this account yet: its old read is still running after its cutoff.
-      const { code, message, retryAt } = failure || { code: 'timeout', message: `${forgeLabel(adapter)} is still answering an earlier read`, retryAt: null }
+      // What the failed read reported (`readError`), without the account it was read for.
+      const { credential: _account, ...error } = failure || { code: 'timeout', message: `${forgeLabel(adapter)} is still answering an earlier read`, retryAt: null }
       return {
         adapter,
         outcome: 'failed',
         result: good && good.result,
         at: good ? good.at : handover && handover.at,
         handover: handover && handover.result,
-        error: { code, message, retryAt },
+        everRead,
+        error,
       }
     }
     return { adapter, outcome: good.outcome, result: good.result, at: good.at, error: null }
