@@ -13,7 +13,7 @@ const SETTINGS = { me: ['me'], includeBotReviews: false, requireGreenChecks: tru
 
 const person = (login, isBot = false) => ({ login, name: null, isBot, avatarUrl: null })
 /** A conversation comment by a person, or by a bot with `isBot`. */
-const comment = (login, at, isBot = false) => ({ author: person(login, isBot), at, body: 'text', replyTo: null })
+const comment = (login, at, isBot = false, body = 'text') => ({ author: person(login, isBot), at, body, replyTo: null })
 const userRequest = (login, role = 'reviewer', state = 'pending') => ({ role, reviewer: { type: 'user', login }, state })
 
 /** A pull request by someone else, open, not a draft, mergeable, green, with no activity. */
@@ -338,4 +338,17 @@ test('a bot\'s comment on a mention is neither somebody\'s activity nor my reply
   assert.equal(row(2).reasonDetail, 'you were @-mentioned; the latest comment is newer than your reply (2026-01-06T11:00:00Z)')
   assert.equal(row(4).reasonDetail, 'you were @-mentioned and have not replied yet')
   assert.equal(row(4).lastActivity, null)
+})
+
+test('a bot\'s comment that @-mentions me asks me as a person\'s would, after my reply and on my own issue', () => {
+  const backport = (at) => comment('backport-bot', at, true, '@me the backport to release-1.2 failed, please resolve')
+  const mentions = [
+    mentionFact(1, 'issue', { comments: [comment('me', '2026-01-06T10:00:00Z'), backport('2026-01-06T11:00:00Z')] }),
+    mentionFact(2, 'pull', { author: person('me'), comments: [backport('2026-01-06T11:00:00Z')] }),
+    // Mentioning me in code is no mention, as for a person.
+    mentionFact(3, 'issue', { comments: [comment('me', '2026-01-06T10:00:00Z'), comment('ci-bot', '2026-01-06T11:00:00Z', true, 'Run `notify @me` to subscribe')] }),
+  ]
+  const sections = classify(facts({ mentions }), SETTINGS, NOW)
+  assert.deepEqual(reasons(sections), { respond: ['acme/app#2 mentioned', 'acme/app#1 mentioned'] })
+  assert.equal(sections.respond.find((item) => item.number === 1).lastActivity.at, '2026-01-06T11:00:00Z')
 })

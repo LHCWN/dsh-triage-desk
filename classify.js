@@ -154,7 +154,9 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {string | null} updatedAt
  * @property {{ name: string, color: string | null }[]} labels
  * @property {string[]} assignees
- * @property {Comment[]} comments  The latest comments.
+ * @property {Comment[]} comments  The latest comments. Unlike on a pull
+ *   request, a bot's comment whose `body` @-mentions the viewer counts as
+ *   another person's.
  * @property {Tri} draft  A pull request's draft state, as `PullFact`'s;
  *   `null` for an issue or when the forge did not read it.
  * @property {Tri} approved  A pull request's review verdict, as `PullFact`'s;
@@ -535,7 +537,10 @@ export function classifyForges(forges, settings, now) {
 
   function classifyMention(mention, sourceRef, me) {
     const { author, comments } = mention
-    const { mine, others } = commentsBy(comments, me)
+    const { mine, others: people, bots } = commentsBy(comments, me)
+    // A bot's comment that @-mentions me asks me as a person's would (a
+    // failed backport, say); its other comments are ignored.
+    const others = [...people, ...bots.filter((comment) => mentionsViewer(comment.body, me))]
     // Owning the issue or pull request does not answer somebody else's
     // mention. Only ignore self-authored hits with no activity from anyone else.
     if (me.has(author.login) && others.length === 0) return
@@ -564,16 +569,17 @@ const isBot = (person) => Boolean(person && person.isBot === true)
 
 /**
  * A pull request's or mention's comments, split into mine (by one of the
- * viewer's logins, a bot among them) and other people's. A known bot's
- * comment is in neither: CI notices on every push ask nothing of me and
- * answer nobody.
+ * viewer's logins, a bot among them), other people's, and known bots'. A
+ * bot's comment is neither feedback nor a reply: CI notices on every push
+ * ask nothing of me and answer nobody.
  */
 function commentsBy(comments, me) {
-  const split = { mine: [], others: [] }
+  const split = { mine: [], others: [], bots: [] }
   for (const comment of comments) {
     if (!comment.author) continue
     if (me.has(comment.author.login)) split.mine.push(comment)
-    else if (!isBot(comment.author)) split.others.push(comment)
+    else if (isBot(comment.author)) split.bots.push(comment)
+    else split.others.push(comment)
   }
   return split
 }

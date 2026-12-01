@@ -158,9 +158,10 @@ query PullSearch($login: String!, $viewerLogin: String!, $pullPageSize: Int!, $r
 ${PULL_FRAGMENTS}`
 
 /*
- * Issue searches, one query per source. Cost: assigned/new issues 151
- * requests each, mentions 201 (both fragments' connections), about 503
- * requests = 5 points.
+ * Issue searches, one query per source. Cost: assigned/new issues 101
+ * requests each, mentions 201 (both fragments' connections), about 403
+ * requests = 4 points. Only a mention reads comments: the latest five, with
+ * their bodies, so a bot's comment that @-mentions the viewer still asks.
  */
 export const ISSUE_SEARCH_QUERY = `
 query IssueSearch($assignedQ: String!, $newIssuesQ: String!, $mentionsQ: String!) {
@@ -178,7 +179,7 @@ query IssueSearch($assignedQ: String!, $newIssuesQ: String!, $mentionsQ: String!
   mentions: search(query: $mentionsQ, type: ISSUE, first: 50) {
     issueCount
     pageInfo { hasNextPage }
-    nodes { ...IssueNode ...MentionPull }
+    nodes { ...IssueNode ...MentionIssue ...MentionPull }
   }
 }
 
@@ -193,7 +194,10 @@ fragment IssueNode on Issue {
   author { login ... on User { name } }
   labels(first: 10) { nodes { name color } }
   assignees(first: 5) { nodes { login } }
-  comments(last: 5) { totalCount nodes { author { __typename login } createdAt } }
+}
+
+fragment MentionIssue on Issue {
+  comments(last: 5) { totalCount nodes { author { __typename login } createdAt body } }
 }
 
 fragment MentionPull on PullRequest {
@@ -209,7 +213,7 @@ fragment MentionPull on PullRequest {
   author { __typename login }
   reviewDecision
   mergeable
-  comments(last: 5) { totalCount nodes { author { __typename login } createdAt } }
+  comments(last: 5) { totalCount nodes { author { __typename login } createdAt body } }
 }
 `
 

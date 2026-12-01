@@ -8,7 +8,7 @@
 
 import { NEW_ISSUE_WINDOW_DAYS } from '../../classify.js'
 import { ForgeError } from '../contract.js'
-import { branchFacts, countTruncated, issueFact, mentionFact, nodesOf, pullFact } from './facts.js'
+import { branchFacts, countMentionTruncated, countTruncated, issueFact, mentionFact, nodesOf, pullFact } from './facts.js'
 import { ghGraphql, isGraphqlRateLimit } from './gh.js'
 import {
   BRANCH_SCAN_QUERY,
@@ -91,7 +91,7 @@ function uniqueIgnoringCase(values) {
 export async function scanGithub({ settings, transport, clock, profiles, signal }) {
   const gh = { transport, settings, clock }
   const warnings = []
-  const truncated = { reviews: 0, comments: 0, botComments: 0, threads: 0, search: 0 }
+  const truncated = { reviews: 0, comments: 0, botComments: 0, mentionBotComments: 0, threads: 0, search: 0 }
   const meta = { calls: [], rateLimit: null }
 
   const viewerResult = await ghGraphql(gh, VIEWER_QUERY, {}, { signal })
@@ -619,6 +619,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
     }
     for (const { pr } of state.pulls.values()) countTruncated(pr, truncated)
     const search = state.issueData || {}
+    for (const node of nodesOf(search.mentions)) countMentionTruncated(node, truncated)
     if (['assignedIssues', 'newIssues', 'mentions'].some((alias) => search[alias] && search[alias].pageInfo && search[alias].pageInfo.hasNextPage)) {
       truncated.search += 1
     }
@@ -631,13 +632,16 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
       newIssues: nodesOf(search.newIssues).map(issueFact).filter(Boolean),
     })
   }
-  const truncatedTotal = truncated.reviews + truncated.comments + truncated.threads + truncated.search
+  const truncatedTotal = truncated.reviews + truncated.comments + truncated.mentionBotComments + truncated.threads + truncated.search
   if (truncatedTotal > 0) {
     const parts = []
     if (truncated.reviews > 0) parts.push(`older reviews on ${counted(truncated.reviews, 'pull request', 'pull requests')}`)
     if (truncated.comments > 0) {
       const bots = truncated.botComments > 0 ? ` (on ${truncated.botComments}, every comment read was from a bot)` : ''
       parts.push(`older comments on ${counted(truncated.comments, 'pull request', 'pull requests')}${bots}`)
+    }
+    if (truncated.mentionBotComments > 0) {
+      parts.push(`older comments on ${counted(truncated.mentionBotComments, 'mention', 'mentions')}, where every comment read was from a bot`)
     }
     if (truncated.threads > 0) parts.push(`older review threads on ${counted(truncated.threads, 'pull request', 'pull requests')}`)
     if (truncated.search > 0) parts.push(`more search results in ${counted(truncated.search, 'source', 'sources')}`)

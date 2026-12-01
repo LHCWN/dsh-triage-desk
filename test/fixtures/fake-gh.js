@@ -169,30 +169,37 @@ function selectionOf(text, field) {
   return ''
 }
 
-const COMMENT_AUTHORS = { path: ['comments', 'nodes', 'author'], nodes: (node) => nodesOf(node.comments) }
+const commentsOf = (node) => nodesOf(node.comments)
+const authorsOf = (comments) => (node) => comments(node).map((comment) => comment.author).filter(Boolean)
+const COMMENT_AUTHORS = { path: ['comments', 'nodes', 'author'], field: '__typename', nodes: authorsOf(commentsOf) }
+const COMMENT_BODIES = { path: ['comments', 'nodes'], field: 'body', nodes: commentsOf }
 const PULL = { fragment: 'fragment AttentionPR', matches: () => true }
 
-/** The review and comment authors of a pull request, by their path in `AttentionPR`. */
-const PULL_AUTHORS = [
-  { ...PULL, path: ['reviews', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviews) },
+/** The review and comment authors' types of a pull request, by their path in `AttentionPR`. */
+const PULL_FIELDS = [
+  { ...PULL, path: ['reviews', 'nodes', 'author'], field: '__typename', nodes: authorsOf((pr) => nodesOf(pr.reviews)) },
   { ...PULL, ...COMMENT_AUTHORS },
-  { ...PULL, path: ['reviewThreads', 'nodes', 'comments', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviewThreads).flatMap((thread) => nodesOf(thread.comments)) },
+  { ...PULL, path: ['reviewThreads', 'nodes', 'comments', 'nodes', 'author'], field: '__typename', nodes: authorsOf((pr) => nodesOf(pr.reviewThreads).flatMap(commentsOf)) },
 ]
 
-/** The comment authors of an issue search node, by its type's fragment. */
-const ISSUE_AUTHORS = [
-  { fragment: 'fragment IssueNode', matches: (node) => !isPullNode(node), ...COMMENT_AUTHORS },
-  { fragment: 'fragment MentionPull', matches: isPullNode, ...COMMENT_AUTHORS },
-]
+/** A mention's comment authors' types and comment bodies, by its type's fragment. */
+const MENTION_FIELDS = [
+  { fragment: 'fragment MentionIssue', matches: (node) => !isPullNode(node) },
+  { fragment: 'fragment MentionPull', matches: isPullNode },
+].flatMap((type) => [{ ...type, ...COMMENT_AUTHORS }, { ...type, ...COMMENT_BODIES }])
+
+/** Whether a selection set names `field` (outside its nested selections' names). */
+const selects = (selection, field) => new RegExp(`(?:^|[^\\w$])${field}(?!\\w)`).test(selection)
 
 /**
- * An answer as GitHub would send it for `query`: GitHub returns `__typename`
- * only where the query selects it, so the `authors` lose theirs unless their
- * fragment's selection asks for it. Non-JSON output passes through.
+ * An answer as GitHub would send it for `query`: GitHub returns a field only
+ * where the query selects it, so each of `fields` (`__typename` of an
+ * author, `body` of a comment) is dropped unless its fragment's selection
+ * asks for it. Non-JSON output passes through.
  */
-function asSelected(query, reply, authors = PULL_AUTHORS) {
+function asSelected(query, reply, fields = PULL_FIELDS) {
   const text = query.replace(/#[^\n]*/g, '')
-  const unselected = authors.filter(({ fragment, path }) => !path.reduce(selectionOf, selectionOf(text, fragment)).includes('__typename'))
+  const unselected = fields.filter(({ fragment, path, field }) => !selects(path.reduce(selectionOf, selectionOf(text, fragment)), field))
   if (unselected.length === 0) return reply
   let data
   try {
@@ -202,7 +209,7 @@ function asSelected(query, reply, authors = PULL_AUTHORS) {
   }
   for (const results of Object.values((data && data.data) || {})) {
     for (const item of nodesOf(results)) {
-      for (const { matches, nodes } of unselected) if (matches(item)) for (const node of nodes(item)) if (node.author) delete node.author.__typename
+      for (const { matches, nodes, field } of unselected) if (matches(item)) for (const node of nodes(item)) delete node[field]
     }
   }
   return { ...reply, collected: { ...reply.collected, stdout: handle(0, JSON.stringify(data)).collected.stdout } }
@@ -260,7 +267,7 @@ export function fakeCtx(answers = {}) {
     }
     if (operation === 'IssueSearch') {
       calls.push('issues:' + login)
-      return asSelected(query, reply(answers.issues, () => issueData(), login, vars, spec), ISSUE_AUTHORS)
+      return asSelected(query, reply(answers.issues, () => issueData(), login, vars, spec), MENTION_FIELDS)
     }
     if (operation === 'PullSearchPage') {
       calls.push('page:' + login)

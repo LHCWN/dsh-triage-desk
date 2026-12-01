@@ -300,8 +300,10 @@ files `npm pack` ships and fails on a missing one.
     (unknown). Timestamps are UTC ISO strings; each adapter converts what its
     API returns. The adapter sets the bot flag. A comment from a bot, on a
     pull request or a mention, is ignored, neither feedback nor the viewer's
-    reply, unless the bot is one of the viewer's logins. A GitCode mention
-    carries no comments: unread is unanswered.
+    reply, unless the bot is one of the viewer's logins; on a mention, a
+    bot's comment that @-mentions the viewer still asks (GitHub's mention
+    search reads the bodies of each item's last five comments for this). A
+    GitCode mention carries no comments: unread is unanswered.
   - A pull request's `requests` each have a `role` (`reviewer`, `approver`,
     `tester`, `assignee`; GitHub's are all `reviewer`) and a `state`
     (`pending`, `accepted`, `null`). Only an accepted request is closed. A
@@ -959,9 +961,10 @@ binding persist.
     `PullSearchPage`, `BranchScan`, `ContributedRepos`, `BranchScanRepo`) and
     rejects queries with unused or undeclared variables. Like GitHub, its
     pull request search answers carry a review or comment author's
-    `__typename`, and its issue search answers a comment author's, only when
-    the query selects it (`IssueNode` for an issue, `MentionPull` for a
-    pull request). `githubSnapshot`
+    `__typename`, and its issue search answers a mention's comment author's
+    `__typename` and comment `body`, only when the query selects them
+    (`MentionIssue` for an issue, `MentionPull` for a pull request).
+    `githubSnapshot`
     builds a snapshot through the GitHub adapter; `everySection()` answers
     with a row in every section.
   - `test/helpers/mixed-snapshot.js` (`mixedSnapshot`) — one read of the

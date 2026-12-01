@@ -138,6 +138,23 @@ function mergeabilityOf(pr) {
 /** GitHub's review decision as the review verdict: no decision (no review required) is not an approval. */
 const approvedOf = (pr) => pr.reviewDecision === 'APPROVED'
 
+/** True when a comment window read some comments, every one a bot's. */
+function onlyBots(connection) {
+  const read = nodesOf(connection)
+  return read.length > 0 && read.every((comment) => comment.author && comment.author.__typename === 'Bot')
+}
+
+/**
+ * Records a mention whose comment window left older comments unread and held
+ * only bots' comments: the classifier ignores those, so a person's older
+ * comment, or the viewer's reply, goes unseen. A window with a person's
+ * comment decides as it is, so a busy item does not warn.
+ */
+export function countMentionTruncated(node, truncated) {
+  const total = node.comments && node.comments.totalCount
+  if (typeof total === 'number' && total > nodesOf(node.comments).length && onlyBots(node.comments)) truncated.mentionBotComments += 1
+}
+
 /**
  * Records the `last:` windows that left older reviews, comments or threads
  * unread, and the comment windows that held only bots' comments: the
@@ -147,8 +164,7 @@ export function countTruncated(pr, truncated) {
   if (hasOlder(pr.reviews)) truncated.reviews += 1
   if (hasOlder(pr.comments)) {
     truncated.comments += 1
-    const read = nodesOf(pr.comments)
-    if (read.length > 0 && read.every((comment) => comment.author && comment.author.__typename === 'Bot')) truncated.botComments += 1
+    if (onlyBots(pr.comments)) truncated.botComments += 1
   }
   if (hasOlder(pr.reviewThreads)) truncated.threads += 1
   for (const thread of nodesOf(pr.reviewThreads)) {

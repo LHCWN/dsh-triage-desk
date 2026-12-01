@@ -85,11 +85,13 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
   newer than your last one. A comment from a bot account (GitHub's `Bot`
   author type) is neither a person's comment nor your reply, so a bot's
   comment after your reply, such as a CI notice, doesn't bring the mention
-  back, even one that @-mentions you. If your agent replies through a GitHub
-  App, add its login to `meLogins` so its comments count as your reply. The
-  search doesn't say who wrote the mention, so an item a bot mentioned you
-  in is listed until you reply, as one a person did. GitCode's mentions are
-  unread notifications instead ([GitCode](#gitcode-atomgit)).
+  back. One that @-mentions you (outside code and quotes), such as a failed
+  backport, asks you as a person's comment would. If your agent replies
+  through a GitHub App, add its login to `meLogins` so its comments count as
+  your reply. When the five comments read are all from bots and older ones
+  exist, the `truncated-history` warning says so: a person's older comment,
+  or your reply, wasn't read. GitCode's mentions are unread notifications
+  instead ([GitCode](#gitcode-atomgit)).
 - **CI is failing**: red checks on your PRs and on branches, in personal and
   organization repositories: a red default branch of a repository you administer
   or maintain, and any red branch (the default one included) whose latest commit
@@ -1326,7 +1328,7 @@ separate `Limits:` line. Warning codes: `source-degraded`,
   when GitHub reports a rate limit or 100 or fewer points remaining; fetched
   results are kept and a `scan-budget` warning marks the snapshot partial. By
   GitHub's documented cost formula (an estimate, not a measurement) a source
-  costs about 21 points in a typical refresh and about 70 when every search and
+  costs about 20 points in a typical refresh and about 69 when every search and
   repository page is followed; the returned costs are recorded in the snapshot
   metadata.
 - **Forges**: GitHub is read by a forge adapter in `forges/github/` and
@@ -1350,7 +1352,8 @@ separate `Limits:` line. Warning codes: `source-degraded`,
   lines and HTML comments. When GitHub reports more, the
   snapshot carries a `truncated-history` warning instead of silently dropping
   them. New commits are always detected: the head commit id is compared with the
-  commit your latest review was attached to.
+  commit your latest review was attached to. A mention reads its item's last
+  5 comments; it warns only when those are all from bots.
 - **Terminal tabs**: Terminal on macOS has no scripting API for creating tabs, so
   it opens a new window per launch; choose iTerm2 or Ghostty for tabs and
   focus-reuse. Ghostty tabs need Ghostty 1.4 or later. Windows tabs need Windows
