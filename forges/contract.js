@@ -199,12 +199,14 @@ export const systemClock = Object.freeze({
  *   list. Plain lower-case host names: the remote shell matches them too
  *   (`ssh-repositories.sh`).
  * - `prompt(id, { shell })`: the forge's own text for a built-in scenario, or
- *   null for the built-in default. `shell` is where the agent runs commands:
- *   `posix` (macOS, Linux, any SSH host) or `powershell` (Windows 5.1).
- *   GitHub has none: the built-in defaults (`launcher/scenarios.js`) are its texts.
+ *   null for the forge-neutral built-in (`launcher/scenarios.js`). `shell` is
+ *   where the agent runs commands: `posix` (macOS, Linux, any SSH host) or
+ *   `powershell` (Windows 5.1).
  * - `toolingNote({ shell })`: told to an agent whose prompt is not the
- *   forge's own text (an edited prompt, a group spanning forges), such as
- *   which tools reach the forge. GitHub has none.
+ *   forge's own text (an edited prompt, a forge-neutral built-in, a group
+ *   spanning forges): which tools reach the forge and how. A forge supplies
+ *   `prompt`, `toolingNote` or both; one without either leaves the agent
+ *   guessing how to reach it.
  * - `launchEnvironment({ shell, where })`: lines a launcher script (POSIX for
  *   `posix`, PowerShell 5.1 for `powershell`) runs before the agent or shell
  *   of a launch that includes the forge's rows, on the machine the agent runs

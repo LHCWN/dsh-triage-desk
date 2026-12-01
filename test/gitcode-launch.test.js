@@ -10,6 +10,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, afterEach, beforeEach, mock, test } from 'node:test'
+import { githubLaunch } from '../forges/github/launch.js'
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { BUILTIN_SCENARIOS, FORGE_LAUNCH, chooseCloneRepo, matchClone, parseForgeUrl, parseSshConfigHosts, remoteToRepo, scanCloneDirs } from '../launcher.js'
 import { launchFor } from './helpers/launch.js'
@@ -102,17 +103,18 @@ test('a GitCode group renders GitCode\'s text for every built-in group scenario;
   }
   assert.equal(rendered.posix['review-all'].repo, 'gitcode:cann/ops-nn', 'one GitCode repository opens its clone')
   const mixed = rendered.posix.mixed.prompt
-  assert.ok(mixed.startsWith('Review each pull request below'), 'a mixed group keeps the scenario\'s template')
-  assert.ok(mixed.includes('### GitHub\n\n- [Add feature]') && mixed.includes('### GitCode\n\nGitCode items: `gh` doesn\'t reach GitCode.'), mixed)
+  assert.ok(mixed.startsWith('Review each pull request below'), 'a mixed group gets the forge-neutral built-in')
+  assert.ok(mixed.includes('### GitHub\n\nGitHub items: use the `gh` CLI') && mixed.includes('### GitCode\n\nGitCode items: `gh` doesn\'t reach GitCode.'), mixed)
   assertPinned('gitcode-group-prompts', rendered)
 })
 
-test('an edited prompt on a GitCode row gets GitCode\'s tooling note; a GitHub row renders exactly as before', () => {
+test('an edited prompt gets the tooling note of its row\'s forge', () => {
   const config = { scenarios: [{ id: 'mine', label: 'Mine', scope: 'item', sections: ['review'], prompt: 'Look at {repo}#{number}: {url}' }] }
   const { renderScenarioPrompt } = launchFor({ rows: ROWS, config })
   assert.equal(renderScenarioPrompt({ url: GC_PR, scenario: 'mine' }).prompt,
     `Look at cann/ops-nn#17258: ${GC_PR}\n\n` + gitcodeLaunch.toolingNote({ shell: 'posix' }))
-  assert.equal(renderScenarioPrompt({ url: GH_PR, scenario: 'mine' }).prompt, `Look at acme/widgets#288: ${GH_PR}`)
+  assert.equal(renderScenarioPrompt({ url: GH_PR, scenario: 'mine' }).prompt,
+    `Look at acme/widgets#288: ${GH_PR}\n\n` + githubLaunch.toolingNote({ shell: 'posix' }))
 })
 
 test('the shell follows where the agent runs: a Windows host launching over SSH gets POSIX commands, a local Windows launch PowerShell', () => {

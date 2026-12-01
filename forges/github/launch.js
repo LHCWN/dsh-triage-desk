@@ -1,10 +1,11 @@
 /**
  * Triage Desk — what the launcher needs from GitHub (the `ForgeLaunch` shape
- * in `../contract.js`): its links and the hosts its clone remotes name.
- * GitHub's prompt texts are the built-in scenario defaults
- * (`launcher/scenarios.js`), so it has no `prompt` and no tooling note.
+ * in `../contract.js`): its links, the hosts its clone remotes name, and its
+ * built-in prompt texts and tooling note (`./prompts.js`). `gh` keeps its own
+ * login, so GitHub gives agents no credential.
  */
 
+import { githubPrompt, githubToolingNote } from './prompts.js'
 import { parseSlug } from './slug.js'
 
 // GitHub's web hosts, which its HTTPS clone remotes name too.
@@ -52,4 +53,6 @@ export const githubLaunch = Object.freeze({
     // GitHub's SSH over port 443: https://docs.github.com/en/authentication/troubleshooting-ssh/using-ssh-over-the-https-port
     ssh: Object.freeze(['ssh.github.com']),
   }),
+  prompt: githubPrompt,
+  toolingNote: githubToolingNote,
 })

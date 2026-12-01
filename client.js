@@ -600,7 +600,8 @@ window.__ModuleLoader__.load({
       'settings.scenarioEnabled': 'Enabled',
       'settings.scenarioProtected': '"Just the link" cannot be removed or disabled and must contain {url}.',
       'settings.scenarioPreview': 'Prompt preview',
-      'settings.scenarioPreviewForges': 'The preview shows a GitHub row. On a row of {forges}, an unedited built-in template uses that forge\'s own text, and an edited one gets a short note on that forge\'s tools at the end.',
+      'settings.scenarioPreviewNote': 'On a GitHub row, an unedited built-in template uses GitHub\'s own text, with gh commands, and an edited one gets a short note on gh at the end.',
+      'settings.scenarioPreviewNoteForges': 'On a row of {forges}, an unedited built-in template uses that forge\'s own text instead, and an edited one gets a short note on that forge\'s tools at the end.',
       'settings.scenarioDefault': 'Default scenario',
       'settings.invalidScenarios': 'Check the scenarios: ids, labels, sections, prompts, and agents.',
     }
@@ -1117,7 +1118,8 @@ window.__ModuleLoader__.load({
       'settings.scenarioEnabled': '启用',
       'settings.scenarioProtected': '“仅链接”不可删除或禁用，且必须包含 {url}。',
       'settings.scenarioPreview': '提示预览',
-      'settings.scenarioPreviewForges': '预览显示的是 GitHub 条目。对于 {forges} 的条目，未修改的内置模板使用该平台自己的文本，修改过的模板会在末尾附上一段关于该平台工具的简短说明。',
+      'settings.scenarioPreviewNote': '在 GitHub 条目上，未修改的内置模板使用 GitHub 自己的文本（含 gh 命令），修改过的模板会在末尾附上一段关于 gh 的简短说明。',
+      'settings.scenarioPreviewNoteForges': '对于 {forges} 的条目，未修改的内置模板改用该平台自己的文本，修改过的模板会在末尾附上一段关于该平台工具的简短说明。',
       'settings.scenarioDefault': '默认场景',
       'settings.invalidScenarios': '请检查场景：ID、名称、分类、提示和智能体。',
     }
@@ -6143,10 +6145,9 @@ window.__ModuleLoader__.load({
                   { className: 'adx-scenario-preview' },
                   h('summary', null, t('settings.scenarioPreview')),
                   h('pre', null, scenarioPreviewText(scenario, configValue(config, 'labels'))),
-                  // The preview is a GitHub row's; forges in use with their own texts render their rows their own way.
+                  // The preview renders the template as it is; forges in use with their own texts render their rows their own way.
                   previewForges.length > 0
-                    ? h('p', { className: 'adx-form-note' }, t('settings.scenarioPreviewForges',
-                      { forges: previewForges.map(({ label }) => label).join(', ') })) : null,
+                    ? h('p', { className: 'adx-form-note' }, forgeText(t, 'settings.scenarioPreviewNote', previewForges)) : null,
                 ),
                 h(
                   'div',
