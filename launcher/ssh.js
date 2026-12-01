@@ -159,8 +159,8 @@ export function buildSshScripts(server, prompt, platform, repo = '', forges = FO
     'native_agents=' + shellQuote(native.map((entry) => agentExecutable(entry.command, 'linux')).join(' ')),
     'paste_allowed=' + (pasteAllowed ? 'yes' : 'no'),
     'set -- ' + alternatives.map(executable).join(' '),
-    environment, selectAgent,
-    ...environmentLines(forgeLines),
+    // The forges' lines run before the agent is chosen: ssh-select-agent.sh may open a shell instead.
+    environment, ...environmentLines(forgeLines), selectAgent,
     "trap ':' INT",
     'case "$agent" in',
   ]

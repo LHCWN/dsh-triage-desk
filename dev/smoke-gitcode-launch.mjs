@@ -79,21 +79,26 @@ function authJson(host, token) {
  * agent that reports whether it got `expect` as GITCODE_TOKEN. `home` files
  * are written first; `env` is the terminal's environment.
  */
-async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expect, loginShell }) {
+async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expect, loginShell, probeSeconds, withoutTimeout = false }) {
   const home = await makeHome(files)
   const bin = path.join(home, 'bin')
   await fs.mkdir(bin, { recursive: true })
+  // `withoutTimeout`: PATH holds only the tools the lookup needs, without timeout(1), as on macOS.
+  if (withoutTimeout) for (const tool of ['uname', 'sed', 'sleep']) await fs.symlink(which(tool), path.join(bin, tool))
   // The awk the snippet runs: each implementation in turn.
   await fs.writeFile(path.join(bin, 'awk'), `#!/bin/sh\nexec ${awk} "$@"\n`, { mode: 0o755 })
   const agent = path.join(bin, 'fake-agent')
   await fs.writeFile(agent, '#!/bin/sh\nif [ -z "${GITCODE_TOKEN-}" ]; then echo "agent: no token"; elif [ "$GITCODE_TOKEN" = "$EXPECT" ]; then echo "agent: token ok"; else echo "agent: wrong token"; fi\n', { mode: 0o755 })
   const dir = await fs.mkdtemp(path.join(root, 'launch-'))
   const script = path.join(dir, 'launch.command')
+  // `probeSeconds` shortens the login-shell probe's time limit for the stuck-shell cases.
   const environment = gitcodeLaunch.launchEnvironment({ shell: 'posix', where: 'this computer' })
+    .map((line) => (probeSeconds !== undefined && /^td_gc_timeout=\d+$/.test(line) ? 'td_gc_timeout=' + probeSeconds : line))
+  assert.ok(probeSeconds === undefined || environment.includes('td_gc_timeout=' + probeSeconds), 'the probe has a time limit')
   await fs.writeFile(script, buildClipboardLauncherScript({ cwd: home, title: 'GitCode', bareCommand: agent, platform, environment }), { mode: 0o700 })
   const result = spawnSync(shell, [script], {
     encoding: 'utf8', timeout: 20_000, input: '',
-    env: { ...baseEnv, HOME: home, PATH: bin + ':/usr/bin:/bin', SHELL: loginShell, EXPECT: expect ?? '', ...withHome(env, home) },
+    env: { ...baseEnv, HOME: home, PATH: withoutTimeout ? bin : bin + ':/usr/bin:/bin', SHELL: loginShell, EXPECT: expect ?? '', ...withHome(env, home) },
   })
   return assertNoTokens(result.stdout + result.stderr, name)
 }
@@ -146,6 +151,19 @@ async function posixCredentialCases() {
         out = await runPosix({ name: tag + ': a .bashrc export', shell, platform, awk, loginShell: shell, expect: 'bashrc-token',
           files: { '.bash_profile': '. "$HOME/.bashrc"\n', '.bashrc': 'case $- in *i*) ;; *) return ;; esac\nexport GC_TOKEN=bashrc-token\n' } })
         assert.match(out, /agent: token ok/, tag + out)
+      }
+      // A login shell stuck in its profile can't hold the launch up: the probe stops at its limit.
+      // Once per shell: with timeout(1) where it exists, and with the watchdog that replaces it on macOS.
+      const stuck = awk !== awks[0][1] ? [] : [
+        ['a profile stuck in a loop', 'while :; do :; done\n', false],
+        ['a profile stuck in a loop, without timeout(1)', 'while :; do :; done\n', true],
+        ...(mac || !which('timeout') ? [] : [['a profile waiting on a command', 'sleep 30\n', false]]),
+      ]
+      for (const [what, text, withoutTimeout] of stuck) {
+        const started = Date.now()
+        out = await run(what, { files: { [profile]: text }, env: { GITCODE_TOKEN: 'env-gitcode-token' }, expect: 'env-gitcode-token', probeSeconds: 1, withoutTimeout })
+        assert.match(out, /agent: token ok/, tag + ': ' + what + out)
+        assert.ok(Date.now() - started < 8000, `${tag}: ${what}: the launch went on after the probe's limit (${Date.now() - started} ms)`)
       }
       out = await run('nothing', { expect: '' })
       assert.match(out, /agent: no token/, tag + ': the agent still starts' + out)
@@ -212,6 +230,21 @@ async function powershellCredentialCases() {
   out = await runPowershell({ name: 'a self-hosted GC_HOST', env: { GC_HOST: 'git.example.com' }, files: { '.config/gc/auth.json': authJson('git.example.com', 'self-hosted-token') }, expect: '' })
   assert.match(out, /agent: no token/, out)
   assert.match(out, /self-hosted GitCode \(git\.example\.com\)/, out)
+  // A terminal launch keeps its PowerShell session open: no variable may still hold the token.
+  {
+    const home = await makeHome({})
+    const script = path.join(home, 'leftovers.ps1')
+    await fs.writeFile(script, '\uFEFF' + [...gitcodeLaunch.launchEnvironment({ shell: 'powershell' }),
+      "Get-Variable | ForEach-Object { $_.Name + '=' + ($_.Value | Out-String -Width 4096) }"].join('\n'))
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], {
+      encoding: 'utf8', timeout: 60_000, env: { ...baseEnv, USERPROFILE: home, GC_TOKEN: 'env-gc-token' },
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /GitCode token from GC_TOKEN/, result.stdout.slice(0, 400))
+    assert.ok(!result.stdout.split('\n').some((line) => line.includes('env-gc-token')),
+      'no variable keeps the token: ' + result.stdout.split('\n').filter((line) => line.includes('env-gc-token')).join(' | '))
+    checks += 1
+  }
   if (process.env.CI) {
     // A setx while DSH runs: only in the user environment, not in this process's.
     out = await runPowershell({ name: 'the user environment', user: { GITCODE_TOKEN: 'user-token' }, expect: 'user-token' })

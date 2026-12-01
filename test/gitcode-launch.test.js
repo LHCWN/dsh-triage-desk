@@ -296,3 +296,51 @@ test('a row of a self-hosted GitCode (GC_HOST) is refused with the reason, not a
     error.message === 'launching from GitCode on git.example.com is not supported yet')
   assert.throws(() => launchFor({ rows: [] }).renderScenarioPrompt({ url }), (error) => error.code === 'bad-url', 'a bare unknown link stays unknown')
 })
+
+test('a group with a self-hosted GitCode row is refused with the reason instead of dropping the row silently', () => {
+  const url = 'https://git.example.com/team/app/merge_requests/4'
+  const rows = [...ROWS, { section: 'review', item: { id: 'gitcode:pr:team/app#4', forge: 'gitcode', kind: 'pull', repo: 'team/app', number: 4, title: 'Self-hosted', url } }]
+  const { renderScenarioPrompt } = launchFor({ rows })
+  for (const urls of [[GH_PR, url], [url]]) {
+    assert.throws(() => renderScenarioPrompt({ scenario: 'review-all', section: 'review', urls }),
+      (error) => error.code === 'unsupported-host' && /GitCode on git\.example\.com/.test(error.message), JSON.stringify(urls))
+  }
+})
+
+test('the SSH host check\'s GitCode lines survive a fish login shell: no doubled backslash, which fish\'s single quotes turn into one', () => {
+  // fish(1), "Quotes": inside single quotes `\\` and `\'` are the only escapes.
+  for (const line of gitcodeLaunch.credentialCheck()) assert.ok(!line.includes('\\\\'), line)
+})
+
+test('on an SSH agent launch the credential lines run before the agent is chosen, so the fallback remote shell has the token too', async () => {
+  const { buildSshScripts } = await import('../launcher.js')
+  const environment = gitcodeLaunch.launchEnvironment({ shell: 'posix', where: 'build' })
+  const { stage } = buildSshScripts({ alias: 'build', agent: 'codex', folders: [] }, 'prompt', 'linux', 'gitcode:cann/ops-nn', FORGE_LAUNCH, environment)
+  assert.ok(stage.indexOf('td_gitcode_export') !== -1)
+  assert.ok(stage.indexOf('td_gitcode_export') < stage.indexOf('open_shell()'), 'before ssh-select-agent.sh offers a shell')
+})
+
+test('a group trimmed to fit leaves out the GitCode lookup when no GitCode row is left in the prompt', async () => {
+  const many = Array.from({ length: 120 }, (_, index) => ({
+    section: 'review',
+    item: { id: `acme/widgets#${index + 1}`, kind: 'pull', repo: 'acme/widgets', number: index + 1, title: 'A long title '.repeat(15) + index,
+      url: `https://github.com/acme/widgets/pull/${index + 1}`, author: { login: 'octocat' }, reason: 'review-requested' },
+  }))
+  const urls = [...many.map(({ item }) => item.url), GC_PR]
+  const { scripts, result } = await capturedLaunch({ body: { scenario: 'review-all', section: 'review', urls, agent: 'codex' }, rows: [...many, ...ROWS] })
+  assert.ok(result.trimmed !== null && result.trimmed.shown < urls.length, 'the group was trimmed')
+  assert.ok(!scripts.join('\n').includes('td_gitcode_export'), 'no GitCode row in the prompt, no GitCode lookup')
+})
+
+test('the SSH host check gives the agent scan its own 15 s; a credential check adds its own limit on top', async () => {
+  const { probeRemoteHost } = await import('../host/agents.js')
+  const calls = []
+  const runProcess = async (argv, options) => {
+    calls.push(options.timeoutMs)
+    return { code: 0, stdout: '__td_agent__codex\n__td_credential__gitcode\tpresent\n', stderr: '' }
+  }
+  assert.deepEqual(await probeRemoteHost('build', runProcess), { agents: [{ id: 'codex', label: 'Codex' }], credentials: {} })
+  assert.deepEqual((await probeRemoteHost('build', runProcess, FORGE_LAUNCH)).credentials, { gitcode: { label: 'GitCode', state: 'present' } })
+  assert.equal(calls[0], 15_000)
+  assert.ok(calls[1] >= 15_000 + 8_000, 'the scan keeps 15 s and the lookup its 8 s')
+})

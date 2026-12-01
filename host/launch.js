@@ -205,7 +205,9 @@ export function createLaunch({
       if (typeof raw !== 'string') continue
       const url = raw.trim()
       if (url === '' || seen.has(url)) continue
-      const { link, entry } = lookupLink(url, section)
+      const { link, entry, refusal } = lookupLink(url, section)
+      // A listed row its forge can't launch (a self-hosted GitCode's) is refused, never dropped unseen.
+      if (refusal !== null) throw refusal
       if (link === null) continue
       seen.add(url)
       const item = { url, section, forge: link.forge, repo: repoKey(link.forge, link.slug) }
@@ -237,8 +239,9 @@ export function createLaunch({
       return forge !== null && typeof forge.launchEnvironment === 'function' ? forge.launchEnvironment(target) : []
     })
   }
-  /** The forges of a rendered launch: its row's, or its group's. */
-  const renderedForges = (rendered) => (rendered.scope === 'item' ? [rendered.item.forge] : rendered.items.map((item) => item.forge))
+  /** The forges of a rendered launch: its row's, or those of the group's rows its prompt includes. */
+  const renderedForges = (rendered) => (rendered.scope === 'item' ? [rendered.item.forge]
+    : rendered.items.slice(0, rendered.trimmed?.shown ?? rendered.items.length).map((item) => item.forge))
 
   const renderPrompt = (scenario, context) => {
     try {

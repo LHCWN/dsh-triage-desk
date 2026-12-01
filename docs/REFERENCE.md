@@ -424,7 +424,14 @@ links under its own heading, with GitCode's tooling note under GitCode's.
   endpoints. An edited template gets GitCode's tooling note, which allows
   them only when the template asks for them.
 - *Self-hosted.* Rows of a self-hosted GitCode (`GC_HOST`) can't launch
-  agents yet: the launch is refused with the reason.
+  agents yet: the launch, or a group that includes such a row, is refused
+  with the reason.
+- *Time limit.* The launch script's login-shell probe gets 8 seconds, as the
+  host's does, so a login shell stuck in its rc files can't hold the agent
+  up. GNU and busybox `timeout` stop everything the rc files started; on
+  macOS, which has no `timeout`, the shell itself is stopped, and a command
+  it started may delay the launch until that command ends. The SSH host
+  check gets that time on top of the agent scan's 15 seconds.
 
 *Checked:* every read command the templates name, run against the live API
 (`npm run smoke:host:gitcode`), and `refs/merge-requests/<N>/head` equal to
@@ -1140,9 +1147,11 @@ separate `Limits:` line. Warning codes: `source-degraded`,
 - **Forges**: GitHub is read by a forge adapter in `forges/github/` and
   GitCode by one in `forges/gitcode/`; each turns its answers into
   forge-neutral facts, and the section rules in `classify.js` read only those
-  facts. GitCode supplies review requests, your pull requests' feedback,
-  ready to merge, conflict and CI rows, and assigned issues and mentions; it
-  shows no re-reviews or new issues, and its rows can't launch an agent yet.
+  facts. GitCode supplies review requests, re-reviews, your pull requests'
+  feedback, ready to merge, conflict and CI rows, and assigned issues and
+  mentions; it shows no new issues. Rows of a self-hosted GitCode (`GC_HOST`)
+  can't launch an agent yet; a group that includes one is refused with the
+  reason (use **Select** to leave it out).
 - **GitCode network**: requests use Node's `fetch`, which does not use
   `HTTPS_PROXY`; behind a proxy that GitCode needs, the card shows "Can't
   reach GitCode". Whether DSH's bundled Node and a corporate certificate

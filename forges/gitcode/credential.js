@@ -37,7 +37,8 @@ export const VARIABLES = Object.freeze([...TOKEN_VARIABLES, ...OTHER_VARIABLES])
 export const PUBLIC_HOSTS = Object.freeze(['gitcode.com', 'atomgit.com'])
 /** The field before the values in a probe's output line. */
 export const MARKER = '__td_gc__'
-const LOOKUP_TIMEOUT_MS = 8000
+/** How long the login-shell or PowerShell probe may take; the launcher scripts' probe gets as long. */
+export const LOOKUP_TIMEOUT_MS = 8000
 const HOSTNAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{1,5})?$/
 
 /**

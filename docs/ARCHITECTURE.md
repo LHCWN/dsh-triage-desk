@@ -75,7 +75,8 @@ files `npm pack` ships and fails on a missing one.
     `python3` share one cached login-shell lookup (`locateTools`);
   - `agents.js` — `probeRemoteHost(alias, runProcess, forges)` (the SSH host
     check: agents found and, for the `forges` asked about, `credentials[forge]`
-    as `{ label, state }`, `present` or `missing`) and
+    as `{ label, state }`, `present` or `missing`; the agent scan keeps its
+    15 s and each credential check adds `CREDENTIAL_CHECK_MS`) and
     `probeRemoteAgents`; `createAgents`: `detectAgents` (one login-shell probe for all
     agents, absolute paths only; a Windows command path is reported resolved,
     and every found Windows agent also carries a `shim` verdict from
@@ -228,8 +229,9 @@ files `npm pack` ships and fails on a missing one.
   `launch-credential.ps1` (PowerShell 5.1): the lookup a launcher script
   runs on the machine the agent runs on, in `credential.js`'s order and
   with its constants (`VARIABLES`, `TOKEN_VARIABLES`, `PUBLIC_HOSTS`,
-  `MARKER`, `probePrintf`, written into the script's first lines), zsh on a
-  Mac as `loginShellFor` picks, exporting the token as `GITCODE_TOKEN`
+  `MARKER`, `probePrintf`, `LOOKUP_TIMEOUT_MS` as the probe's time limit,
+  written into the script's first lines), zsh on a Mac as `loginShellFor`
+  picks, exporting the token as `GITCODE_TOKEN`
   (`gitcodeLaunchEnvironment`), and
   the SSH host check's present/missing line (`gitcodeCredentialCheck`).
 - `classify.js` — the forge-neutral classifier, shared by every forge.

@@ -15,7 +15,8 @@ $tdGcLayers = @(foreach ($tdGcScope in 'Process', 'User', 'Machine') {
   foreach ($tdGcName in $tdGcNames) { $tdGcValues[$tdGcName] = ([string][Environment]::GetEnvironmentVariable($tdGcName, $tdGcScope)).Trim() }
   [pscustomobject]@{ Where = @{ Process = 'environment'; User = 'user environment'; Machine = 'system environment' }[$tdGcScope]; Values = $tdGcValues }
 })
-$tdGcFirst = { param($name) foreach ($l in $tdGcLayers) { if ($l.Values[$name]) { return $l.Values[$name] } }; '' }
+# Every variable is named tdGc*, so the Remove-Variable at the end leaves no copy of a token in the session.
+$tdGcFirst = { param($tdGcWanted) foreach ($tdGcLayer in $tdGcLayers) { if ($tdGcLayer.Values[$tdGcWanted]) { return $tdGcLayer.Values[$tdGcWanted] } }; '' }
 $tdGcSource = 'none'
 $tdGcToken = ''
 $tdGcHost = & $tdGcFirst 'GC_HOST'
@@ -26,9 +27,9 @@ if ($tdGcHost -eq '') { $tdGcHost = $tdGcPublic[0] } else {
 }
 $tdGcIsPublic = $tdGcPublic -contains $tdGcHost
 if ($tdGcIsPublic) {
-  :tdGcLayer foreach ($l in $tdGcLayers) {
+  :tdGcLayers foreach ($tdGcLayer in $tdGcLayers) {
     foreach ($tdGcName in $tdGcTokens) {
-      if ($l.Values[$tdGcName]) { $tdGcToken = $l.Values[$tdGcName]; $tdGcSource = $tdGcName + ' (' + $l.Where + ')'; break tdGcLayer }
+      if ($tdGcLayer.Values[$tdGcName]) { $tdGcToken = $tdGcLayer.Values[$tdGcName]; $tdGcSource = $tdGcName + ' (' + $tdGcLayer.Where + ')'; break tdGcLayers }
     }
   }
 }
@@ -58,6 +59,6 @@ if ($tdGcToken -ne '') {
 } elseif ($tdGcSource -eq 'self-hosted') {
   Write-Host ('Triage Desk: GC_HOST names a self-hosted GitCode (' + $tdGcHost + '); its token is not given to the agent, whose commands call api.gitcode.com.')
 } else {
-  Write-Host 'Triage Desk: no GitCode token found on this computer (GC_TOKEN, GITCODE_TOKEN, ATOMGIT_TOKEN or a gitcode login), so the agent cannot call the GitCode API. Set one, then launch again.'
+  Write-Host 'Triage Desk: no GitCode token found on this computer (GC_TOKEN, GITCODE_TOKEN, ATOMGIT_TOKEN or a gc login), so the agent cannot call the GitCode API. Set one, then launch again.'
 }
 Remove-Variable -Name tdGc* -ErrorAction SilentlyContinue

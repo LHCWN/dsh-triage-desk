@@ -13,7 +13,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import { MARKER, PUBLIC_HOSTS, TOKEN_VARIABLES, VARIABLES, probePrintf } from './credential.js'
+import { LOOKUP_TIMEOUT_MS, MARKER, PUBLIC_HOSTS, TOKEN_VARIABLES, VARIABLES, probePrintf } from './credential.js'
 
 /**
  * A POSIX single-quoted word: `shellQuote` of `launcher/agent-command.js`,
@@ -30,6 +30,7 @@ const POSIX_LINES = Object.freeze([
   'td_gc_public=' + quote(PUBLIC_HOSTS.join(' ')),
   'td_gc_marker=' + quote(MARKER),
   'td_gc_printf=' + quote(probePrintf()),
+  'td_gc_timeout=' + LOOKUP_TIMEOUT_MS / 1000,
   ...readFileSync(new URL('./launch-credential.sh', import.meta.url), 'utf8').trimEnd().split('\n'),
 ])
 const POWERSHELL_LINES = Object.freeze([

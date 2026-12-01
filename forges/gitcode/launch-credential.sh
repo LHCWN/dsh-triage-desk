@@ -16,7 +16,8 @@
 # Before it, from launch-credential.js: td_gc_where (where the notice says
 # no token was found), and from credential.js td_gc_vars (every variable, in
 # the probe's field order), td_gc_tokens (how many of them are tokens),
-# td_gc_public (the public hosts), td_gc_marker and td_gc_printf (the probe).
+# td_gc_public (the public hosts), td_gc_marker, td_gc_printf (the probe) and
+# td_gc_timeout (how long the probe may take, in seconds).
 
 td_gc_awk='
 function trim(v) { gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", v); return v }
@@ -30,15 +31,15 @@ function normhost(v,   port) {
   return v port
 }
 function first(name) { return env[name] != "" ? env[name] : shell[name] }
-# One JSON string at s[p] (a double quote); p moves past it.
+# One JSON string at s[p] (a double quote); p moves past it. bs is a backslash.
 function jstr(   c, out) {
   out = ""; p++
   while (p <= n) {
     c = substr(s, p, 1)
-    if (c == "\\") {
+    if (c == bs) {
       c = substr(s, p + 1, 1); p += 2
       if (c == "n") out = out "\n"; else if (c == "t") out = out "\t"; else if (c == "r") out = out "\r"
-      else if (c == "u") { out = out "\\u" substr(s, p, 4); p += 4 }
+      else if (c == "u") { out = out bs "u" substr(s, p, 4); p += 4 }
       else if (c != "b" && c != "f") out = out c
       continue
     }
@@ -66,6 +67,10 @@ function walk(   c, d, v) {
   }
 }
 BEGIN {
+  # A backslash without writing two: the SSH host check reaches the host as
+  # a single-quoted argument its login shell parses, and fish turns two
+  # backslashes in single quotes into one.
+  bs = sprintf("%c", 92)
   FS = "\t"
   count = split(vars, names, " "); split(public, pub, " ")
   for (i = 1; i <= count; i++) env[names[i]] = trim(ENVIRON[names[i]])
@@ -94,6 +99,25 @@ END {
   print "the gc login"; print v
 }'
 
+# Runs a command for at most td_gc_timeout seconds, so a login shell stuck in
+# its rc files can't hold a launch or the SSH host check up. GNU and busybox
+# timeout(1) stop the command's whole process group, so a command the rc file
+# started can't keep the output pipe open; without timeout (macOS) a watchdog
+# stops the shell itself, and a command it started may still keep the pipe
+# open until it ends. dev/smoke-gitcode-launch.mjs checks both kinds of stall.
+td_gc_run() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$td_gc_timeout" "$@"
+    return
+  fi
+  "$@" &
+  td_gc_pid=$!
+  { sleep "$td_gc_timeout"; kill "$td_gc_pid" 2>/dev/null; } </dev/null >/dev/null 2>&1 &
+  td_gc_watch=$!
+  wait "$td_gc_pid" 2>/dev/null || :
+  kill "$td_gc_watch" 2>/dev/null || :
+}
+
 # Sets td_gc_source (where the token came from, "none", or "self-hosted
 # <host>") and td_gc_token.
 td_gitcode_credential() {
@@ -109,8 +133,8 @@ td_gitcode_credential() {
   # zsh and bash read their rc files only as interactive shells (-lic, with
   # `builtin` against an rc-file alias), others their profile as login shells.
   case ${td_gc_shell##*/} in
-    bash|zsh) td_gc_probe=$("$td_gc_shell" -lic "builtin $td_gc_printf" </dev/null 2>/dev/null) || td_gc_probe= ;;
-    *) td_gc_probe=$("$td_gc_shell" -lc "$td_gc_printf" </dev/null 2>/dev/null) || td_gc_probe= ;;
+    bash|zsh) td_gc_probe=$(td_gc_run "$td_gc_shell" -lic "builtin $td_gc_printf" </dev/null 2>/dev/null) || td_gc_probe= ;;
+    *) td_gc_probe=$(td_gc_run "$td_gc_shell" -lc "$td_gc_printf" </dev/null 2>/dev/null) || td_gc_probe= ;;
   esac
   td_gc_found=$(printf '%s\n' "$td_gc_probe" | awk -v vars="$td_gc_vars" -v tokens="$td_gc_tokens" -v public="$td_gc_public" -v marker="$td_gc_marker" "$td_gc_awk") || td_gc_found=none
   td_gc_source=$(printf '%s\n' "$td_gc_found" | sed -n 1p)
