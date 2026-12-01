@@ -340,7 +340,7 @@ reset:
 - *The author replied to you*: a comment from the pull request's author after
   your last action: a reply right after yours in a thread (GitCode nests a
   thread's replies under its first comment), one that @-mentions you, or a new
-  top-level comment of theirs that @-mentions no one, since authors answer a
+  top-level comment of theirs that @-mentions no one (outside code), since authors answer a
   review that way rather than inside the reviewer's thread, and such a
   comment doesn't say whom it answers. One that @-mentions someone else
   answers them. A slash command is not a reply. As on GitHub, a reply

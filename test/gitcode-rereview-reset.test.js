@@ -238,4 +238,9 @@ test('the author\'s top-level comment that @-mentions someone else answers them,
   const { read } = await setup(resetRequest({ comments }))
   const [row] = (await read()).classified.rereview
   assert.equal(row.reasonDetail, 'new head d39eb78 committed 2026-12-01T11:16:20.000Z; your last action was 2026-12-01T10:49:40.000Z')
+  // An @ inside code addresses no one.
+  comments[1] = { ...comments[1], body: 'fixed the `@Nullable` handling\n\n```java\n@Override\n```' }
+  const code = await setup(resetRequest({ comments }))
+  const [answered] = (await code.read()).classified.rereview
+  assert.match(answered.reasonDetail, /; author replied to you at 2026-12-01T11:15:49\.000Z;/)
 })

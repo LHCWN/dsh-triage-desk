@@ -291,8 +291,10 @@ export function commentFact(comment) {
   }
 }
 
-/** An @-mention of anyone in a comment. */
+/** An @-mention of anyone in a comment, outside code (`mentions`). */
 const MENTION = /(?:^|[^\w-])@[\w-]/
+/** Whether a comment body @-mentions anyone outside fenced and inline code (`@Override`). */
+const mentions = (body) => typeof body === 'string' && MENTION.test(body.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]*`/g, ' '))
 
 /**
  * A review request's comments (`rows`, any order) as `Comment`s, each thread
@@ -319,7 +321,7 @@ export function threadComments(rows, isMe, viewer, author) {
   for (const row of rows) {
     const first = fact(row)
     if (first === null) continue
-    const answers = first.author !== null && first.author.login.toLowerCase() === answering && !MENTION.test(first.body || '')
+    const answers = first.author !== null && first.author.login.toLowerCase() === answering && !mentions(first.body)
     comments.push(answers ? { ...first, replyTo: viewer } : first)
     const replies = (Array.isArray(row.reply) ? row.reply : []).map(fact).filter((reply) => reply !== null)
       .sort((a, b) => (a.at || '').localeCompare(b.at || ''))
