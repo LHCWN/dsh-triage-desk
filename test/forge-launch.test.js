@@ -133,7 +133,7 @@ test('a built-in without the forge\'s own text, and an edited prompt, get the fo
   assert.equal(launchFor({ config }).renderScenarioPrompt({ url: GITHUB_PR, scenario: 'mine' }).prompt,
     `Look at acme/widgets!288: ${GITHUB_PR}\n\n` + GITHUB_NOTE, 'a GitHub row gets GitHub\'s note')
   // Each {links} renders the item's block again: far past the limit.
-  const long = { scenarios: [{ id: 'long', label: 'Long', scope: 'item', sections: ['review'], prompt: '{url}\n' + '{links}\n'.repeat(400) }] }
+  const long = { scenarios: [{ id: 'long', label: 'Long', scope: 'item', sections: ['review'], prompt: 'Look at {url}\n' + '{links}\n'.repeat(400) }] }
   const cut = launchFor({ config: long }).renderScenarioPrompt({ url: FAKE_MR, scenario: 'long' }).prompt
   assert.equal(Array.from(cut).length, MAX_RENDERED_PROMPT, 'a long prompt is cut to the limit')
   assert.ok(cut.endsWith('…\n\n' + NOTE('posix')), 'the note survives the cut')
@@ -334,5 +334,26 @@ test('every registered forge tells an agent how to reach it: its own text for ev
     const ownTexts = typeof forge.prompt === 'function' && BUILTIN_SCENARIOS.every(({ id }) =>
       ['posix', 'powershell'].every((shell) => typeof forge.prompt(id, { shell }) === 'string'))
     assert.ok(ownTexts || typeof forge.toolingNote === 'function', forge.id)
+  }
+})
+
+test('a template that is only the link asks the agent nothing, so it gets no note; the host\'s draft fallback does', () => {
+  const config = { scenarios: [
+    { id: 'just-link', label: 'Just the link', scope: 'item', sections: ['review'], prompt: '{url}' },
+    { id: 'just-links', label: 'Just the links', scope: 'section', sections: ['review'], prompt: ' {links}\n' },
+  ] }
+  const { renderScenarioPrompt } = launchFor({ config })
+  assert.equal(renderScenarioPrompt({ url: GITHUB_PR, scenario: 'just-link' }).prompt, GITHUB_PR)
+  assert.equal(renderScenarioPrompt({ url: FAKE_MR, scenario: 'just-link' }).prompt, FAKE_MR)
+  const group = renderScenarioPrompt({ scenario: 'just-links', section: 'review', urls: [GITHUB_PR, FAKE_MR] }).prompt
+  assert.ok(!group.includes(GITHUB_NOTE) && !group.includes(NOTE('posix')), group)
+  // No template applies to a row of an unknown section: the host's draft asks the agent to work on it.
+  const draft = launchFor({ config }).renderScenarioPrompt({ url: 'https://github.com/acme/widgets/tree/main' }).prompt
+  assert.equal(draft, 'Work on https://github.com/acme/widgets/tree/main\n\n' + GITHUB_NOTE)
+})
+
+test('GitHub\'s note says how to reach pull requests and issues with gh', () => {
+  for (const command of ['gh pr view N', 'gh pr diff N', 'gh pr checkout N', 'gh issue view N --comments', 'gh issue list --search', 'gh label list']) {
+    assert.ok(GITHUB_NOTE.includes(command), command)
   }
 })

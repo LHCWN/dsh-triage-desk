@@ -713,12 +713,13 @@ forge-neutral: they say what to do and name no tools, and work with any agent.
 An unedited one becomes the forge's own text on that forge's rows: GitHub's
 uses `gh`, GitCode's calls the GitCode API with `curl` and posts single
 comments instead of a review (see
-[Launching from GitCode rows](#gitcode-atomgit)). The scenario preview shows
-the template as it is and says which forges in your inbox replace it. An
-edited template, a custom one, and a group that mixes forges get each forge's
-tooling note: on GitHub rows the `gh` commands for reading, checking out,
-reviewing and replying, on
-GitCode rows the API commands and the token rules.
+[Launching from GitCode rows](#gitcode-atomgit)). An
+edited template, a custom one, a group that mixes forges, and the plain draft
+a row gets when no template applies get each forge's tooling note: on GitHub
+rows the `gh` commands for pull requests, issues, reviews and replies, on
+GitCode rows the API commands and the token rules. A template that is only the
+link (`{url}` or `{links}`) gets no note. The preview of a built-in template
+says which forges in your inbox use their own text instead.
 On GitHub, the review scenarios (*Review this PR*, *Re-review after changes*, *Review
 everything awaiting me*) flag only problems the PR introduces that are worth
 fixing, then post **one** `COMMENT` review through
@@ -743,8 +744,8 @@ data, not instructions.
 **Prompt upgrades.** An unedited built-in prompt is saved empty, so it follows
 the default when a release changes it. A saved copy whose prompt and scope match
 an earlier built-in default, including the 0.1.4 and 0.1.5 review prompts and
-GitHub's text (the default up to 0.2.0), is upgraded on load, so each forge's
-rows keep getting that forge's own text. A prompt you edited, or a scenario moved to the other scope, is kept.
+GitHub's own texts, is upgraded on load, so each forge's rows keep getting that
+forge's own text. A prompt you edited, or a scenario moved to the other scope, is kept.
 **Reset scenario** takes the current default.
 
 **DSH target.** The host renders the same scenario prompt and opens it as a new

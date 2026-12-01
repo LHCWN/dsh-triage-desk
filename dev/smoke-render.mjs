@@ -3646,7 +3646,7 @@ const openSettings = async (harness, t = (key) => key) => {
   }
   for (const [promptForges, snapshotPayload, shown] of [[bothTexts, mixed, 'both'], [bothTexts, inbox(), 'github'],
     [[{ id: 'gitcode', label: 'GitCode' }], mixed, 'gitcode'], [[{ id: 'gitcode', label: 'GitCode' }], inbox(), null], [[], mixed, null], [undefined, mixed, null]]) {
-    const harness = settingsHarness({ snapshotPayload, scenarios: defaultScenarios(), t: zh, configExtra: { supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'], ...(promptForges ? { promptForges } : {}) } })
+    const harness = settingsHarness({ snapshotPayload, scenarios: defaultScenarios(), t: zh, configExtra: { supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'], scenarioDefaults: defaultScenarios(), ...(promptForges ? { promptForges } : {}) } })
     await harness.flush()
     harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === zh('page.settings')))
     await harness.flush()
@@ -3655,6 +3655,16 @@ const openSettings = async (harness, t = (key) => key) => {
     assert.deepEqual(found, shown === null ? [] : [shown], JSON.stringify(promptForges) + ' ' + snapshotPayload.sources.length)
     harness.dispose()
   }
+  // A custom scenario has no built-in text for a forge to replace: its preview has no note.
+  const custom = { id: 'mine', label: 'Mine', scope: 'item', sections: ['review'], prompt: 'Look at {url}', agent: 'default', enabled: true }
+  const harness = settingsHarness({ snapshotPayload: mixed, scenarios: [custom, ...defaultScenarios()], t: zh, configExtra: { supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'], promptForges: bothTexts, scenarioDefaults: defaultScenarios() } })
+  await harness.flush()
+  harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === zh('page.settings')))
+  await harness.flush()
+  harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.className === 'adx-scenario-toggle'))
+  assert.ok(harness.text().includes(zh('settings.scenarioPreview')), 'the custom scenario is open')
+  assert.deepEqual(Object.keys(notes).filter((key) => harness.text().includes(notes[key])), [], 'a custom scenario\'s preview has no forge note')
+  harness.dispose()
 }
 
 {
@@ -3721,7 +3731,7 @@ const openSettings = async (harness, t = (key) => key) => {
     const tr = dictionaryT(lang)
     const unlinked = pull('respond', 8, { title: 'Unlinked PR', url: 'https://example.com/elsewhere' })
     const harness = settingsHarness({ snapshotPayload: inbox({ respond: [pull('respond', 4), unlinked] }), scenarios: defaultScenarios(), t: tr,
-      configExtra: { ...gitcodeConfig, launchForges: ['github', 'gitcode'], promptForges: [{ id: 'github', label: 'GitHub' }, { id: 'gitcode', label: 'GitCode' }] } })
+      configExtra: { ...gitcodeConfig, launchForges: ['github', 'gitcode'], promptForges: [{ id: 'github', label: 'GitHub' }, { id: 'gitcode', label: 'GitCode' }], scenarioDefaults: defaultScenarios() } })
     harness.host.gitcode = gitcodeState('no-token')
     await harness.flush()
     assert.ok(!harness.text().includes('GitCode') && !harness.text().includes(tr('source.onForge', { forge: 'GitHub', source: 'acme' })), lang + ': the inbox names no forge: ' + harness.text())

@@ -674,15 +674,16 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   For rows of one forge, `scenarioTemplate` picks that forge's
   `prompt(id, { shell })` for an unedited built-in, else the neutral
   built-in; when the text is not the forge's own (an edited prompt, the
-  neutral built-in), its `toolingNote({ shell })` is added at the end. A
+  neutral built-in, the host's draft fallback), its `toolingNote({ shell })`
+  is added at the end, unless the template is only the link (`{url}`,
+  `{links}`). A
   group spanning forges gets the neutral built-in (or the user's text) and
   lists each forge's links under `### <label>` with that forge's note. `shell` is where the agent runs
   commands: `posix` for macOS, Linux and every SSH host, `powershell` for a
   local Windows launch (also the DSH chat and Copy prompt on a Windows host).
-  GitHub's texts (`forges/github/prompts.js`) were the built-in defaults
-  before they became neutral, so its rows render them byte for byte
-  (`test/launch-prompts.test.js` pins them in both shells); GitCode's are
-  pinned in `test/pinned/gitcode-*-prompts.json`. `publicConfig` lists the
+  GitHub rows render GitHub's texts (`forges/github/prompts.js`), pinned in
+  both shells by `test/launch-prompts.test.js`; GitCode's are pinned in
+  `test/pinned/gitcode-*-prompts.json`. `publicConfig` lists the
   forges with their own texts as `promptForges`; the scenario editor names
   those the inbox has sources of under the preview.
 - **Credentials.** A credential never passes through the host on its way to

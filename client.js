@@ -6145,8 +6145,8 @@ window.__ModuleLoader__.load({
                   { className: 'adx-scenario-preview' },
                   h('summary', null, t('settings.scenarioPreview')),
                   h('pre', null, scenarioPreviewText(scenario, configValue(config, 'labels'))),
-                  // The preview renders the template as it is; forges in use with their own texts render their rows their own way.
-                  previewForges.length > 0
+                  // The preview renders the template as it is; forges in use with their own texts replace a built-in one on their rows.
+                  isBuiltin && previewForges.length > 0
                     ? h('p', { className: 'adx-form-note' }, forgeText(t, 'settings.scenarioPreviewNote', previewForges)) : null,
                 ),
                 h(

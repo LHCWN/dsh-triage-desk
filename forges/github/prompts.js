@@ -1,14 +1,15 @@
 /**
  * Triage Desk — GitHub's built-in scenario prompts and its tooling note. The
  * texts use the `gh` CLI, which keeps its own login, so they are the same in
- * every shell. They were the built-in defaults before the defaults became
- * forge-neutral (`launcher/scenarios.js`), and a GitHub row still renders
- * them byte for byte (`test/pinned/github-*-prompts.json`).
+ * every shell. A GitHub row renders them in place of the forge-neutral
+ * built-ins (`launcher/scenarios.js`), pinned in
+ * `test/pinned/github-*-prompts.json`.
  *
  * Verified semantics (CODING_STANDARDS rule 7), against `gh` 2.103 `--help`:
  * `gh pr view`, `pr diff`, `pr checkout`, `pr checks`, `pr comment`,
- * `issue comment`, `run view` (`--log-failed`) and `label list` all take
- * `-R OWNER/REPO`. Review and reply endpoints are GitHub's REST API:
+ * `issue view` (`--comments`), `issue list` (`--search`, open issues by
+ * default), `issue comment`, `run view` (`--log-failed`) and `label list`
+ * all take `-R OWNER/REPO`. Review and reply endpoints are GitHub's REST API:
  * `POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews` (`commit_id`,
  * `event`, `comments[]` with `path`, `line`, `side`) and
  * `POST …/pulls/{pull_number}/comments/{comment_id}/replies`.
@@ -70,5 +71,5 @@ export function githubPrompt(id) {
 
 /** Told to an agent whose prompt is not GitHub's own text: an edited prompt, a group spanning forges. */
 export function githubToolingNote() {
-  return 'GitHub items: use the `gh` CLI with `-R OWNER/REPO` (OWNER/REPO and N from the item\'s link). Read a pull request with `gh pr view N --json headRefOid` and `gh pr diff N`, check it out with `gh pr checkout N`, and read failing checks with `gh pr checks N` and `gh run view <run-id> --log-failed`; list labels with `gh label list`. Post a review as one `gh api repos/OWNER/REPO/pulls/N/reviews` call with commit_id set to the head you reviewed, event COMMENT and inline comments (path, line, side RIGHT, or LEFT for a removed line); a GET on that endpoint lists earlier reviews with their commit_id. Reply to a review comment with `gh api repos/OWNER/REPO/pulls/N/comments/<comment_id>/replies`, otherwise with `gh pr comment N` or `gh issue comment N`. Don\'t approve, request changes or merge unless this prompt asks for it.'
+  return 'GitHub items: use the `gh` CLI with `-R OWNER/REPO` (OWNER/REPO and N from the item\'s link). Read a pull request with `gh pr view N --json headRefOid` and `gh pr diff N`, check it out with `gh pr checkout N`, and read failing checks with `gh pr checks N` and `gh run view <run-id> --log-failed`. Read an issue with `gh issue view N --comments`, search open issues with `gh issue list --search <words>`, and list labels with `gh label list`. Post a review as one `gh api repos/OWNER/REPO/pulls/N/reviews` call with commit_id set to the head you reviewed, event COMMENT and inline comments (path, line, side RIGHT, or LEFT for a removed line); a GET on that endpoint lists earlier reviews with their commit_id. Reply to a review comment with `gh api repos/OWNER/REPO/pulls/N/comments/<comment_id>/replies`, otherwise with `gh pr comment N` or `gh issue comment N`. Don\'t approve, request changes or merge unless this prompt asks for it.'
 }
