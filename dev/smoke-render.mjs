@@ -3168,6 +3168,22 @@ const openSettings = async (harness, t = (key) => key) => {
     harness.dispose()
   }
   {
+    // Check again fails on a card a broken connection opened: the open card
+    // announces the failure in its body, not just the stale state.
+    const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig })
+    harness.host.gitcode = gitcodeState('rejected')
+    await openSettings(harness)
+    harness.host.gitcodeFails = true
+    harness.click(harness.nodes().find((node) => node.type === 'button' && flattenTree(node.props.children).includes('settings.gitcodeCheck')))
+    await harness.flush()
+    await harness.flush()
+    assert.equal(detailsOf(harness, 'settings.gitcodeTitle').props.open, true)
+    const failed = harness.nodes().find((node) => node.type === 'p' && node.props?.role === 'status' && flattenTree(node.props.children).includes('settings.gitcodeCheckFailed:check failed'))
+    assert.ok(failed, 'the failed check is a live status in the open card')
+    assert.equal(failed.props['data-tone'], 'error')
+    harness.dispose()
+  }
+  {
     // The section list follows the host's answer; an older host that sends none shows no list.
     for (const [sections, lines] of [[['review', 'ci'], 2], [null, 0]]) {
       const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig })

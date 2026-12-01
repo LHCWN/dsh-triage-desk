@@ -5882,6 +5882,11 @@ window.__ModuleLoader__.load({
           disabled: state.gitcodeStatus === 'loading', onClick: checkGitcode,
         }, t(state.gitcodeStatus === 'loading' ? 'settings.connectionChecking' : 'settings.gitcodeCheck'))
         const windows = configValue(config, 'platform') === 'win32'
+        // An open card's header isn't announced: the body says that the check itself failed.
+        if (state.gitcodeStatus === 'error') {
+          rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'failed' },
+            t('settings.gitcodeCheckFailed', { message: state.gitcodeError })))
+        }
         // Creating the token: GitCode's token page (a self-hosted token is made on
         // that host, whose page isn't known), its read-only scopes and the Actions read.
         const tokenStep = () => [
