@@ -222,7 +222,7 @@ test('in one snapshot, GitCode\'s re-review joins GitHub\'s, each row naming its
     ['acme/app#8', 'github', 'new-head'],
   ])
   assert.equal(snapshot.meta.forges.gitcode.outcome, 'complete')
-  assert.equal(snapshot.meta.forges.gitcode.rateLimit.cost, 9, '/user, five list pages, the detail, the log and the comments')
+  assert.equal(snapshot.meta.forges.gitcode.rateLimit.cost, 10, '/user, six list pages, the detail, the log and the comments')
 })
 
 test('my slash command to a bot after a push is not a review of it; my /lgtm is', async () => {

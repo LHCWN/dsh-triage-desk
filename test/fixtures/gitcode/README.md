@@ -4,7 +4,9 @@ Answers recorded from the live GitCode API on 2026-11-30 (issue #70), two
 more on 2026-12-01 (issue #73) that confirm the exact assigned-issue and
 mention queries the adapter sends, and three more on 2026-12-01 (issue #74)
 that show how GitCode logs a push, an acceptance and a reset, and threads a
-reply. Each file is one request:
+reply. Twelve more come from sandbox repositories on 2026-12-01 (issue 84):
+which role each `/user/pulls` scope lists, a request to test, and the
+notifications that announce requests. Each file is one request:
 
 ```json
 { "request": "GET /api/v5/…", "status": 200, "headers": { … }, "body": … }
@@ -30,6 +32,13 @@ for leaked personal data.
   is complete, because a test relies on what it lacks.
   `pull-operate-logs-reset.json` keeps the first page without the CI label
   churn (`ci-*` labels).
+- The sandbox answers (`user-pulls-roles-*`, `pull-detail-role-*`,
+  `pull-detail-merge-by-self`, `pull-operate-logs-test-gate`,
+  `notifications-pull-request`) come from throwaway repositories of the
+  recording account (`me/td-sandbox-a`, `me/td-sandbox-b`, and
+  `my-org/td-sandbox-org`), where helper accounts (`user-a`, `user-b`)
+  opened pull requests naming the recording account in one role each, and it
+  accepted some.
 
 ## Sanitizing
 
@@ -99,3 +108,8 @@ for leaked personal data.
 | `error-forbidden.json` | `GET /api/v8/orgs/mindspore/actions/runner-groups` | 403, same shape. |
 | `error-repo-not-found.json`, `error-pull-not-found.json` | Unknown repository, unknown PR number | 404, same shape. |
 | `error-bad-enum.json` | `GET /api/v5/user/pulls?scope=bogus` | 400, same shape. |
+| `user-pulls-roles-<scope>.json` | `GET /api/v5/user/pulls?state=open&sort=updated&direction=desc&scope=<scope>&per_page=50&page=1` | Sandbox. `need_my_review` lists the pull request naming the viewer in `approval_reviewers` (!8), `need_my_approve` the one naming them in `assignees` (!6, accepted), `assigned_to_me` one naming them in no role (!5), `created_by_me` their own. None lists !7, which names them only in `testers`. Rows look like repository list rows. |
+| `pull-detail-role-approver.json`, `pull-detail-role-assignee-accepted.json`, `pull-detail-role-tester.json`, `pull-detail-role-tester-accepted.json`, `pull-detail-role-none.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/{8,6,7,7,5}` | The viewer as pending approval reviewer, accepted assignee, pending and accepted tester, and in no role. |
+| `pull-operate-logs-test-gate.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/7/operate_logs` | A tester's acceptance: "Test Gate : pass", by the tester. |
+| `pull-detail-merge-by-self.json` | `GET /api/v5/repos/me/td-sandbox-b/pulls/1` | "Disable merge by self" on, the author's own pull request: `merge_by_self_passed: false` while `status_without_user_auth` is `true`. |
+| `notifications-pull-request.json` | `GET /api/v5/notifications?type=pull_request&state=all&per_page=50&page=1` | `pull_request` notifications, linked as `/pull/N`, with `repository`: one a few seconds after each of !6, !7 and !8 was opened, none for !5, and news on the viewer's own !2 and !3. The text (the title) is redacted. |

@@ -3196,7 +3196,11 @@ const openSettings = async (harness, t = (key) => key) => {
   const mixed = {
     ...inbox({ respond: respondRows }),
     sources: [tester, acme, gitcodeMe, cann],
-    warnings: [{ code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'mentions', read: 50, total: 64 }, message: 'GitCode: showing the 50 most recently updated of 64 mentions' }],
+    warnings: [
+      { code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'mentions', read: 50, total: 64 }, message: 'GitCode: showing the 50 most recently updated of 64 mentions' },
+      { code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'notified', read: 200, total: 230 }, message: 'GitCode pull request notifications: only the 200 most recently updated were listed' },
+      { code: 'notified-deferred', kind: 'limit', source: null, forge: 'gitcode', params: { read: 20, total: 25 }, message: 'GitCode: checked the 20 newest of 25 notified pull requests; the rest are checked on the next refresh' },
+    ],
     meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
   }
   const storage = memoryStorage()
@@ -3227,6 +3231,8 @@ const openSettings = async (harness, t = (key) => key) => {
   const limits = harness.nodes().find((node) => node.props?.className === 'adx-notice adx-limits')
   const limitText = flattenTree(limits.props.children)
   assert.ok(limitText.includes('GitCode') && limitText.includes('limit.prsTruncated:limit.list.mentions,50,64'), 'GitCode\'s mention limit names its forge and list')
+  assert.ok(limitText.includes('limit.prsTruncated:limit.list.notified,200,230'), 'the cut pull request notifications (test requests) are their own line')
+  assert.ok(limitText.includes('limit.notifiedDeferred:20,25'), 'notified pull requests left for the next refresh say so, not that they are hidden')
   assert.ok(limitText.includes('limits.lead'), 'a cut list explains that only the most recent part is shown')
   harness.dispose()
 }

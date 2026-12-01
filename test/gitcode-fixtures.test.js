@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { mergeabilityOf } from '../forges/gitcode/facts.js'
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'gitcode')
 /** A recorded answer: `{ request, status, headers, body }`. */
@@ -299,4 +300,73 @@ test('web links use /merge_requests/N and /issues/N; nested owners are one %2F-e
   assert.match(nested.url, /\/repos\/hf_mirrors%2FQwen\/Qwen3-0\.6B$/)
   // An organization's repository list shows display names in full_name.
   assert.match(body('org-repos')[0].full_name, / \/ /)
+})
+
+// Recorded 2026-12-01 in sandbox repositories (issue 84): helper accounts named the viewer in one role each.
+const numbersOf = (rows) => rows.map((row) => row.number).sort((a, b) => a - b)
+const viewerIn = (detail) => ['assignees', 'approval_reviewers', 'testers'].filter((role) => detail[role].some((person) => person.login === 'me'))
+const ALL_SCOPES = ['need_my_review', 'need_my_approve', 'assigned_to_me', 'created_by_me']
+
+test('need_my_review lists approval reviewer requests, need_my_approve assignee requests, and no scope a tester-only one', () => {
+  assert.deepEqual(viewerIn(body('pull-detail-role-approver')), ['approval_reviewers'])
+  assert.deepEqual(viewerIn(body('pull-detail-role-assignee-accepted')), ['assignees'])
+  assert.deepEqual(viewerIn(body('pull-detail-role-tester')), ['testers'])
+  assert.deepEqual(numbersOf(body('user-pulls-roles-need_my_review')), [body('pull-detail-role-approver').number])
+  assert.deepEqual(numbersOf(body('user-pulls-roles-need_my_approve')), [body('pull-detail-role-assignee-accepted').number])
+  const tester = body('pull-detail-role-tester')
+  for (const scope of ALL_SCOPES) {
+    assert.ok(!body(`user-pulls-roles-${scope}`).some((row) => row.html_url === tester.html_url), `${scope} lists the tester-only request`)
+  }
+})
+
+test('assigned_to_me lists a pull request whose detail names the viewer in no role', () => {
+  const [row] = body('user-pulls-roles-assigned_to_me')
+  const detail = body('pull-detail-role-none')
+  assert.equal(row.number, detail.number)
+  assert.deepEqual(viewerIn(detail), [])
+})
+
+test('a request the viewer accepted stays listed, and a tester acceptance is logged as "Test Gate : pass"', () => {
+  const accepted = body('pull-detail-role-assignee-accepted')
+  assert.equal(accepted.assignees.find((person) => person.login === 'me').accept, true)
+  assert.ok(body('user-pulls-roles-need_my_approve').some((row) => row.number === accepted.number))
+  assert.equal(body('pull-detail-role-tester').testers[0].accept, false)
+  assert.equal(body('pull-detail-role-tester-accepted').testers[0].accept, true)
+  assert.deepEqual(body('pull-operate-logs-test-gate').map((entry) => [entry.action, entry.content, entry.user.login]), [['mr_change', 'Test Gate : pass', 'me']])
+})
+
+test('/user/pulls rows look like repository list rows: a comment count, the target full_path, and empty roles', () => {
+  for (const scope of ALL_SCOPES) {
+    for (const row of body(`user-pulls-roles-${scope}`)) {
+      assert.equal(typeof row.notes, 'number', scope)
+      assert.equal(row.state, 'open', scope)
+      assert.match(row.base.repo.full_path, /^[^/]+\/[^/]+$/, scope)
+      assert.deepEqual([row.assignees, row.testers, row.assignees_number], [[], [], 0], scope)
+    }
+  }
+})
+
+test('status_without_user_auth leaves out merge_by_self_passed, so the adapter reads that gate itself', () => {
+  const detail = body('pull-detail-merge-by-self')
+  assert.equal(detail.mergeable_state.merge_request_switch.disable_merge_by_self, true)
+  assert.equal(detail.mergeable_state.merge_by_self_passed, false)
+  assert.equal(detail.mergeable_state.status_without_user_auth, true)
+  assert.deepEqual(mergeabilityOf(detail).blockers, ['policy'])
+})
+
+test('a pull request notification follows each new pull request naming the viewer in a role, the tester-only one included', () => {
+  const answer = fixture('notifications-pull-request')
+  assert.equal(answer.body.total, answer.body.list.length)
+  assert.ok(answer.body.list.every((entry) => entry.type === 'pull_request' && typeof entry.repository.full_name === 'string'))
+  // Linked as /pull/N, not /merge_requests/N; the text is the title, so it gives no reason.
+  const linkOf = (detail) => detail.html_url.replace('/merge_requests/', '/pull/')
+  for (const name of ['role-assignee-accepted', 'role-tester', 'role-approver']) {
+    const detail = body(`pull-detail-${name}`)
+    const entry = answer.body.list.find((each) => each.html_url === linkOf(detail))
+    assert.ok(entry, `no notification for ${name}`)
+    const delay = Date.parse(entry.created_at) - Date.parse(detail.created_at)
+    assert.ok(delay >= 0 && delay < 10_000, `${name}: notified ${delay} ms after creation`)
+  }
+  // The pull request that names nobody was not notified.
+  assert.ok(!answer.body.list.some((entry) => entry.html_url === linkOf(body('pull-detail-role-none'))))
 })

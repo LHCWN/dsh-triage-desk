@@ -1,0 +1,103 @@
+{
+  "request": "GET /api/v5/notifications?type=pull_request&state=all&per_page=50&page=1",
+  "status": 200,
+  "headers": {
+    "total_count": "5",
+    "total_page": "1"
+  },
+  "body": {
+    "total": 5,
+    "list": [
+      {
+        "id": "4fb78420addb49a2a46bb0cbc8e3fc09",
+        "content": "<redacted>",
+        "type": "pull_request",
+        "unread": true,
+        "html_url": "https://gitcode.com/me/td-sandbox-a/pull/3",
+        "actor": {
+          "id": "000000000000000000000001",
+          "login": "user-a"
+        },
+        "repository": {
+          "id": 11525014,
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me/td-sandbox-a",
+          "url": "https://gitcode.com/me/td-sandbox-a"
+        },
+        "created_at": "2026-12-01T18:02:20+08:00"
+      },
+      {
+        "id": "01795e2320d24076bf5f33d34d5cb3d1",
+        "content": "<redacted>",
+        "type": "pull_request",
+        "unread": true,
+        "html_url": "https://gitcode.com/me/td-sandbox-a/pull/8",
+        "actor": {
+          "id": "000000000000000000000001",
+          "login": "user-a"
+        },
+        "repository": {
+          "id": 11525014,
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me/td-sandbox-a",
+          "url": "https://gitcode.com/me/td-sandbox-a"
+        },
+        "created_at": "2026-12-01T17:58:39+08:00"
+      },
+      {
+        "id": "220d1b9dd1bb43f4820e26fb3132dd74",
+        "content": "<redacted>",
+        "type": "pull_request",
+        "unread": true,
+        "html_url": "https://gitcode.com/me/td-sandbox-a/pull/7",
+        "actor": {
+          "id": "000000000000000000000001",
+          "login": "user-a"
+        },
+        "repository": {
+          "id": 11525014,
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me/td-sandbox-a",
+          "url": "https://gitcode.com/me/td-sandbox-a"
+        },
+        "created_at": "2026-12-01T17:58:11+08:00"
+      },
+      {
+        "id": "d8b9cc7659cc46168cfa4a6bf3292734",
+        "content": "<redacted>",
+        "type": "pull_request",
+        "unread": true,
+        "html_url": "https://gitcode.com/me/td-sandbox-a/pull/6",
+        "actor": {
+          "id": "000000000000000000000001",
+          "login": "user-a"
+        },
+        "repository": {
+          "id": 11525014,
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me/td-sandbox-a",
+          "url": "https://gitcode.com/me/td-sandbox-a"
+        },
+        "created_at": "2026-12-01T17:57:43+08:00"
+      },
+      {
+        "id": "aeec16b7d6054039a0215f2e6f7e15dd",
+        "content": "<redacted>",
+        "type": "pull_request",
+        "unread": true,
+        "html_url": "https://gitcode.com/me/td-sandbox-a/pull/2",
+        "actor": {
+          "id": "000000000000000000000003",
+          "login": "me"
+        },
+        "repository": {
+          "id": 11525014,
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me/td-sandbox-a",
+          "url": "https://gitcode.com/me/td-sandbox-a"
+        },
+        "created_at": "2026-12-01T17:49:31+08:00"
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "request": "GET /api/v5/repos/me/td-sandbox-a/pulls/7/operate_logs",
+  "status": 200,
+  "headers": {
+    "total_count": "1",
+    "total_page": "1"
+  },
+  "body": [
+    {
+      "content": "Test Gate : pass",
+      "id": 205846606,
+      "action": "mr_change",
+      "merge_request_id": 9739708,
+      "created_at": "2026-12-01T18:47:22+08:00",
+      "updated_at": "2026-12-01T18:47:22+08:00",
+      "discussion_id": "d07d20c9338921ce4c9f0b4b513d7e6138ca93d3",
+      "project": "me/td-sandbox-a",
+      "user": {
+        "id": "000000000000000000000003",
+        "name": "me",
+        "login": "me",
+        "nick_name": "me",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/me"
+      },
+      "action_type": "mr_change"
+    }
+  ]
+}

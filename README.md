@@ -263,7 +263,10 @@ labels or comments isn't read, and GitCode requests don't go through
 `HTTPS_PROXY`. GitCode keeps no list of reviews, so a
 re-review comes from its log of pushes and acceptances and from the comments;
 a request whose acceptance GitCode reset is open again and goes back to
-**Awaiting my review**.
+**Awaiting my review**. GitCode lists requests to test in none of its pull
+request lists, so they are found through your GitCode pull request
+notifications: a request to test shows up while its notification is less
+than 30 days old.
 
 1. Create a personal access token on GitCode (AtomGit) with read access to
    your user, organizations, pull requests, issues, notifications and Actions ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).

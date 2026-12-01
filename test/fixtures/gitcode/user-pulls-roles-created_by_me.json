@@ -1,0 +1,766 @@
+{
+  "request": "GET /api/v5/user/pulls?state=open&sort=updated&direction=desc&scope=created_by_me&per_page=50&page=1",
+  "status": 200,
+  "headers": {
+    "total_count": "6",
+    "total_page": "1"
+  },
+  "body": [
+    {
+      "number": 1,
+      "html_url": "https://gitcode.com/my-org/td-sandbox-org/merge_requests/1",
+      "url": "https://gitcode.com/api/v5/repos/my-org/td-sandbox-org/pulls/1",
+      "close_related_issue": 0,
+      "draft": false,
+      "labels": [],
+      "user": {
+        "id": "000000000000000000000003",
+        "user_id": "000000000000000000000004",
+        "login": "me",
+        "name": "me",
+        "state": "active",
+        "name_cn": "",
+        "html_url": "https://gitcode.com/me"
+      },
+      "assignees": [],
+      "testers": [],
+      "head": {
+        "label": "test-org",
+        "ref": "test-org",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525533,
+          "full_path": "my-org/td-sandbox-org",
+          "full_name": "my-org/td-sandbox-org",
+          "human_name": "my-org / td-sandbox-org",
+          "name": "td-sandbox-org",
+          "path": "td-sandbox-org",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/my-org/td-sandbox-org.git"
+        }
+      },
+      "base": {
+        "label": "main",
+        "ref": "main",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525533,
+          "full_path": "my-org/td-sandbox-org",
+          "full_name": "my-org/td-sandbox-org",
+          "human_name": "my-org / td-sandbox-org",
+          "name": "td-sandbox-org",
+          "path": "td-sandbox-org",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/my-org/td-sandbox-org.git"
+        }
+      },
+      "id": 9740764,
+      "iid": 1,
+      "project_id": 11525533,
+      "title": "<redacted>",
+      "body": "<redacted>",
+      "state": "open",
+      "assignees_number": 0,
+      "testers_number": 0,
+      "created_at": "2026-12-01T19:15:23+08:00",
+      "updated_at": "2026-12-01T19:15:24+08:00",
+      "merged_at": "",
+      "closed_at": "",
+      "target_branch": "main",
+      "source_branch": "test-org",
+      "source_project_id": 11525533,
+      "web_url": "https://gitcode.com/my-org/td-sandbox-org/merge_requests/1",
+      "merge_request_type": "MergeRequest",
+      "added_lines": 1,
+      "removed_lines": 0,
+      "diff_refs": {
+        "base_sha": "aa9f870a125103a1fa73373f891d86bcf5fe18f4",
+        "head_sha": "a688ee3283677c804c874ea91a52fa821da72051",
+        "start_sha": "aa9f870a125103a1fa73373f891d86bcf5fe18f4"
+      },
+      "notes": 0,
+      "source_git_url": "git@gitcode.com:my-org/td-sandbox-org.git",
+      "mergeable": true,
+      "locked": false,
+      "visibility_reason": "public"
+    },
+    {
+      "number": 3,
+      "html_url": "https://gitcode.com/me/td-sandbox-a/merge_requests/3",
+      "url": "https://gitcode.com/api/v5/repos/me/td-sandbox-a/pulls/3",
+      "close_related_issue": 0,
+      "draft": false,
+      "labels": [],
+      "user": {
+        "id": "000000000000000000000003",
+        "user_id": "000000000000000000000004",
+        "login": "me",
+        "name": "me",
+        "state": "active",
+        "name_cn": "",
+        "html_url": "https://gitcode.com/me"
+      },
+      "assignees": [],
+      "testers": [],
+      "head": {
+        "label": "fail-ci",
+        "ref": "fail-ci",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525014,
+          "full_path": "me/td-sandbox-a",
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me / td-sandbox-a",
+          "name": "td-sandbox-a",
+          "path": "td-sandbox-a",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/me/td-sandbox-a.git"
+        }
+      },
+      "base": {
+        "label": "main",
+        "ref": "main",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525014,
+          "full_path": "me/td-sandbox-a",
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me / td-sandbox-a",
+          "name": "td-sandbox-a",
+          "path": "td-sandbox-a",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/me/td-sandbox-a.git"
+        }
+      },
+      "id": 9739592,
+      "iid": 3,
+      "project_id": 11525014,
+      "title": "<redacted>",
+      "body": "<redacted>",
+      "state": "open",
+      "assignees_number": 0,
+      "testers_number": 0,
+      "created_at": "2026-12-01T17:48:17+08:00",
+      "updated_at": "2026-12-01T18:02:19+08:00",
+      "merged_at": "",
+      "closed_at": "",
+      "target_branch": "main",
+      "source_branch": "fail-ci",
+      "source_project_id": 11525014,
+      "web_url": "https://gitcode.com/me/td-sandbox-a/merge_requests/3",
+      "merge_request_type": "MergeRequest",
+      "added_lines": 1,
+      "removed_lines": 0,
+      "diff_refs": {
+        "base_sha": "5279bc6e8857afdcbf7345d9f6ba10004e3dbc17",
+        "head_sha": "075d828ef9976755205b912ba8dcd4d4582832f3",
+        "start_sha": "5279bc6e8857afdcbf7345d9f6ba10004e3dbc17"
+      },
+      "notes": 1,
+      "source_git_url": "git@gitcode.com:me/td-sandbox-a.git",
+      "mergeable": true,
+      "locked": false,
+      "visibility_reason": "public"
+    },
+    {
+      "number": 1,
+      "html_url": "https://gitcode.com/me/td-sandbox-a/merge_requests/1",
+      "url": "https://gitcode.com/api/v5/repos/me/td-sandbox-a/pulls/1",
+      "close_related_issue": 0,
+      "draft": false,
+      "labels": [],
+      "user": {
+        "id": "000000000000000000000003",
+        "user_id": "000000000000000000000004",
+        "login": "me",
+        "name": "me",
+        "state": "active",
+        "name_cn": "",
+        "html_url": "https://gitcode.com/me"
+      },
+      "assignees": [],
+      "testers": [],
+      "head": {
+        "label": "test-green",
+        "ref": "test-green",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525014,
+          "full_path": "me/td-sandbox-a",
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me / td-sandbox-a",
+          "name": "td-sandbox-a",
+          "path": "td-sandbox-a",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/me/td-sandbox-a.git"
+        }
+      },
+      "base": {
+        "label": "main",
+        "ref": "main",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525014,
+          "full_path": "me/td-sandbox-a",
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me / td-sandbox-a",
+          "name": "td-sandbox-a",
+          "path": "td-sandbox-a",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/me/td-sandbox-a.git"
+        }
+      },
+      "id": 9739588,
+      "iid": 1,
+      "project_id": 11525014,
+      "title": "<redacted>",
+      "body": "<redacted>",
+      "state": "open",
+      "assignees_number": 0,
+      "testers_number": 0,
+      "created_at": "2026-12-01T17:47:57+08:00",
+      "updated_at": "2026-12-01T17:53:03+08:00",
+      "merged_at": "",
+      "closed_at": "",
+      "target_branch": "main",
+      "source_branch": "test-green",
+      "source_project_id": 11525014,
+      "web_url": "https://gitcode.com/me/td-sandbox-a/merge_requests/1",
+      "merge_request_type": "MergeRequest",
+      "added_lines": 2,
+      "removed_lines": 0,
+      "diff_refs": {
+        "base_sha": "5279bc6e8857afdcbf7345d9f6ba10004e3dbc17",
+        "head_sha": "6917e837c48e174488b153df380f7bc70f7a08d0",
+        "start_sha": "fd48443535974c5ae1d322c9d825942bb1dcbfc0"
+      },
+      "notes": 0,
+      "source_git_url": "git@gitcode.com:me/td-sandbox-a.git",
+      "mergeable": true,
+      "locked": false,
+      "visibility_reason": "public"
+    },
+    {
+      "number": 2,
+      "html_url": "https://gitcode.com/me/td-sandbox-b/merge_requests/2",
+      "url": "https://gitcode.com/api/v5/repos/me/td-sandbox-b/pulls/2",
+      "close_related_issue": 0,
+      "draft": false,
+      "labels": [],
+      "user": {
+        "id": "000000000000000000000003",
+        "user_id": "000000000000000000000004",
+        "login": "me",
+        "name": "me",
+        "state": "active",
+        "name_cn": "",
+        "html_url": "https://gitcode.com/me"
+      },
+      "assignees": [],
+      "testers": [],
+      "head": {
+        "label": "fail-ci",
+        "ref": "fail-ci",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525016,
+          "full_path": "me/td-sandbox-b",
+          "full_name": "me/td-sandbox-b",
+          "human_name": "me / td-sandbox-b",
+          "name": "td-sandbox-b",
+          "path": "td-sandbox-b",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/me/td-sandbox-b.git"
+        }
+      },
+      "base": {
+        "label": "main",
+        "ref": "main",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525016,
+          "full_path": "me/td-sandbox-b",
+          "full_name": "me/td-sandbox-b",
+          "human_name": "me / td-sandbox-b",
+          "name": "td-sandbox-b",
+          "path": "td-sandbox-b",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/me/td-sandbox-b.git"
+        }
+      },
+      "id": 9739610,
+      "iid": 2,
+      "project_id": 11525016,
+      "title": "<redacted>",
+      "body": "<redacted>",
+      "state": "open",
+      "assignees_number": 0,
+      "testers_number": 0,
+      "created_at": "2026-12-01T17:49:55+08:00",
+      "updated_at": "2026-12-01T17:49:55+08:00",
+      "merged_at": "",
+      "closed_at": "",
+      "target_branch": "main",
+      "source_branch": "fail-ci",
+      "source_project_id": 11525016,
+      "web_url": "https://gitcode.com/me/td-sandbox-b/merge_requests/2",
+      "merge_request_type": "MergeRequest",
+      "added_lines": 1,
+      "removed_lines": 0,
+      "diff_refs": {
+        "base_sha": "59571541ddc718d5cec80b217661247a9c16986f",
+        "head_sha": "53c90193f360a2772f1966a8918167a29ba3e592",
+        "start_sha": "330544d33af45933e180663fa272ed46fd13fc87"
+      },
+      "notes": 0,
+      "source_git_url": "git@gitcode.com:me/td-sandbox-b.git",
+      "mergeable": true,
+      "locked": false,
+      "visibility_reason": "public"
+    },
+    {
+      "number": 1,
+      "html_url": "https://gitcode.com/me/td-sandbox-b/merge_requests/1",
+      "url": "https://gitcode.com/api/v5/repos/me/td-sandbox-b/pulls/1",
+      "close_related_issue": 0,
+      "draft": false,
+      "labels": [],
+      "user": {
+        "id": "000000000000000000000003",
+        "user_id": "000000000000000000000004",
+        "login": "me",
+        "name": "me",
+        "state": "active",
+        "name_cn": "",
+        "html_url": "https://gitcode.com/me"
+      },
+      "assignees": [],
+      "testers": [],
+      "head": {
+        "label": "test-green",
+        "ref": "test-green",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525016,
+          "full_path": "me/td-sandbox-b",
+          "full_name": "me/td-sandbox-b",
+          "human_name": "me / td-sandbox-b",
+          "name": "td-sandbox-b",
+          "path": "td-sandbox-b",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/me/td-sandbox-b.git"
+        }
+      },
+      "base": {
+        "label": "main",
+        "ref": "main",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525016,
+          "full_path": "me/td-sandbox-b",
+          "full_name": "me/td-sandbox-b",
+          "human_name": "me / td-sandbox-b",
+          "name": "td-sandbox-b",
+          "path": "td-sandbox-b",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/me/td-sandbox-b.git"
+        }
+      },
+      "id": 9739608,
+      "iid": 1,
+      "project_id": 11525016,
+      "title": "<redacted>",
+      "body": "<redacted>",
+      "state": "open",
+      "assignees_number": 0,
+      "testers_number": 0,
+      "created_at": "2026-12-01T17:49:51+08:00",
+      "updated_at": "2026-12-01T17:49:52+08:00",
+      "merged_at": "",
+      "closed_at": "",
+      "target_branch": "main",
+      "source_branch": "test-green",
+      "source_project_id": 11525016,
+      "web_url": "https://gitcode.com/me/td-sandbox-b/merge_requests/1",
+      "merge_request_type": "MergeRequest",
+      "added_lines": 1,
+      "removed_lines": 0,
+      "diff_refs": {
+        "base_sha": "59571541ddc718d5cec80b217661247a9c16986f",
+        "head_sha": "a5346ec50d0e222c594f3fffcffcf499604b7f1c",
+        "start_sha": "330544d33af45933e180663fa272ed46fd13fc87"
+      },
+      "notes": 0,
+      "source_git_url": "git@gitcode.com:me/td-sandbox-b.git",
+      "mergeable": true,
+      "locked": false,
+      "visibility_reason": "public"
+    },
+    {
+      "number": 2,
+      "html_url": "https://gitcode.com/me/td-sandbox-a/merge_requests/2",
+      "url": "https://gitcode.com/api/v5/repos/me/td-sandbox-a/pulls/2",
+      "close_related_issue": 0,
+      "draft": false,
+      "labels": [],
+      "user": {
+        "id": "000000000000000000000003",
+        "user_id": "000000000000000000000004",
+        "login": "me",
+        "name": "me",
+        "state": "active",
+        "name_cn": "",
+        "html_url": "https://gitcode.com/me"
+      },
+      "assignees": [],
+      "testers": [],
+      "head": {
+        "label": "test-conflict",
+        "ref": "test-conflict",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525014,
+          "full_path": "me/td-sandbox-a",
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me / td-sandbox-a",
+          "name": "td-sandbox-a",
+          "path": "td-sandbox-a",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/me/td-sandbox-a.git"
+        }
+      },
+      "base": {
+        "label": "main",
+        "ref": "main",
+        "user": {
+          "id": "000000000000000000000003",
+          "login": "me",
+          "name": "me",
+          "state": "active",
+          "name_cn": "",
+          "html_url": "https://gitcode.com/me"
+        },
+        "repo": {
+          "id": 11525014,
+          "full_path": "me/td-sandbox-a",
+          "full_name": "me/td-sandbox-a",
+          "human_name": "me / td-sandbox-a",
+          "name": "td-sandbox-a",
+          "path": "td-sandbox-a",
+          "description": "<redacted>",
+          "owner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "assigner": {
+            "id": "000000000000000000000003",
+            "login": "me",
+            "name": "me",
+            "state": "active",
+            "name_cn": "",
+            "html_url": "https://gitcode.com/me"
+          },
+          "internal": false,
+          "html_url": "https://gitcode.com/me/td-sandbox-a.git"
+        }
+      },
+      "id": 9739590,
+      "iid": 2,
+      "project_id": 11525014,
+      "title": "<redacted>",
+      "body": "<redacted>",
+      "state": "open",
+      "assignees_number": 0,
+      "testers_number": 0,
+      "created_at": "2026-12-01T17:48:13+08:00",
+      "updated_at": "2026-12-01T17:48:14+08:00",
+      "merged_at": "",
+      "closed_at": "",
+      "target_branch": "main",
+      "source_branch": "test-conflict",
+      "source_project_id": 11525014,
+      "web_url": "https://gitcode.com/me/td-sandbox-a/merge_requests/2",
+      "merge_request_type": "MergeRequest",
+      "added_lines": 1,
+      "removed_lines": 1,
+      "diff_refs": {
+        "base_sha": "5279bc6e8857afdcbf7345d9f6ba10004e3dbc17",
+        "head_sha": "061cdcb0d247cf2fe532f81ad89a21ef607ae405",
+        "start_sha": "5279bc6e8857afdcbf7345d9f6ba10004e3dbc17"
+      },
+      "notes": 0,
+      "source_git_url": "git@gitcode.com:me/td-sandbox-a.git",
+      "mergeable": false,
+      "locked": false,
+      "visibility_reason": "public"
+    }
+  ]
+}

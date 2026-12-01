@@ -180,13 +180,22 @@ files `npm pack` ships and fails on a missing one.
   GitCode Actions' `v8`; `createRequestLimiter` under half of the documented
   per-user limits, with `usedThisHour()`; `gitcodeError` over GitCode's error shapes,
   `Retry-After`), `scan.js` (`scanGitcode`, every request `CONCURRENCY` at
-  a time: `/user` and five lists, the two review scopes and `created_by_me`
-  of `/user/pulls`, `/user/issues?filter=assigned&state=open` and unread
-  `type=mention` notifications since `MENTION_WINDOW_DAYS`, the organization
+  a time: `/user` and six lists, the two review scopes and `created_by_me`
+  of `/user/pulls` (`need_my_review` lists approvers, `need_my_approve`
+  assignees), `/user/issues?filter=assigned&state=open`, unread
+  `type=mention` notifications and all `type=pull_request` notifications,
+  both since `MENTION_WINDOW_DAYS`, the organization
   filter before each list's cap (`MAX_PULLS`, `MAX_ITEMS`; a failed issue or
   mention list loses only its rows, and a 403 or 404 from `/notifications`
-  is `mentions-unavailable`), then: review
-  requests' details; for each of the viewer's pull requests, those
+  is `mentions-unavailable`, `notified-unavailable` for pull request
+  notifications), then: review requests' details, and those of the
+  notified pull requests no list holds, in the window (no scope lists a
+  request to test): up to `MAX_PULLS` the scan cache's `notified` knows to
+  name the viewer, which join the review requests, and at most `MAX_NOTIFIED` not
+  checked since their newest notification, newest first
+  (`notified-deferred` for the rest); one that asks nothing of the viewer
+  is not read again until a newer notification about it; for each of
+  the viewer's pull requests, those
   checked longest ago first, its detail, its head commit's pipeline runs and
   its comments newest first until the newest one from a person, bots and
   bot commands skipped (a `truncated-history` limit past 60); last, queued
@@ -201,9 +210,9 @@ files `npm pack` ships and fails on a missing one.
   `rereview-unavailable` for that repository); `createScanCache`, the
   adapter's comments by `updated_at` and `notes` and its last gate check, so
   a pull request not re-checked keeps its last state with an unknown gate),
-  `facts.js` (`pullFact`; `issueFact` and `mentionFact`, whose kind and
-  number come from the item's link through the adapter's `parseUrl`, since a
-  notification has neither, with `plainText` for its HTML text; `mergeabilityOf`, every `*_passed` gate but the
+  `facts.js` (`pullFact`; `namesViewer`; `issueFact`, `mentionFact` and
+  `notifiedPull`, whose kind and number come from the item's link through
+  the adapter's `parseUrl`, since a notification has neither, with `plainText` for its HTML text; `mergeabilityOf`, every `*_passed` gate but the
   viewer's `merged_by_user_passed` plus `status_without_user_auth`, failing
   closed; `checksOf`, each workflow's latest run on the head; `commentFact`;
   `threadComments`, a thread's nested `reply` list flattened, each reply

@@ -130,6 +130,9 @@ function detailRequests(detail) {
   return requests
 }
 
+/** The requests of a detail read that name the viewer (`isMe(login)`). */
+const viewerRequests = (detail, isMe) => detailRequests(detail).filter((request) => isMe(request.reviewer.login))
+
 /**
  * Whether a detail read names the viewer (`isMe(login)`) in at least one
  * role and the viewer accepted every role that names them: GitCode asks
@@ -137,9 +140,12 @@ function detailRequests(detail) {
  * another look (`./scan.js` reads it).
  */
 export function viewerAccepted(detail, isMe) {
-  const mine = detailRequests(detail).filter((request) => isMe(request.reviewer.login))
+  const mine = viewerRequests(detail, isMe)
   return mine.length > 0 && mine.every((request) => request.state === 'accepted')
 }
+
+/** Whether a detail read names the viewer (`isMe(login)`) in at least one role, accepted or not. */
+export const namesViewer = (detail, isMe) => viewerRequests(detail, isMe).length > 0
 
 /**
  * The state of the viewer's review of a pull request they accepted:
@@ -171,9 +177,9 @@ const GATES = Object.freeze({
   approval_approvers_required_passed: 'approvals',
   approval_testers_required_passed: 'approvals',
   all_depend_merge_request_merged_passed: 'dependencies',
-  // Whether "disable merge by self" is also left out of
-  // `status_without_user_auth` is to be confirmed (#84), so it is read as
-  // a gate of its own: false blocks.
+  // "Disable merge by self": `status_without_user_auth` leaves it out (#84:
+  // the author's own pull request read `merge_by_self_passed: false` with
+  // the verdict true), so it is read as a gate of its own: false blocks.
   merge_by_self_passed: 'policy',
 })
 /**
@@ -315,8 +321,8 @@ export function threadComments(rows, isMe, viewer) {
 const PUSH = /^added \d+ commits?\b/i
 /**
  * An acceptance, logged by the person who accepted: "Review Gate : pass",
- * "Approval Gate : pass" (#74); a tester's "Test Gate : pass" is assumed and
- * to be confirmed (#84). Any other gate is not the viewer's acceptance.
+ * "Approval Gate : pass" (#74; an assignee's too, #84) and a tester's "Test
+ * Gate : pass" (#84). Any other gate is not the viewer's acceptance.
  */
 const ACCEPTANCE = /^\s*(?:review|approval|test) gate\s*:\s*pass\s*$/i
 /** The newest of UTC ISO times (they order as text), skipping nulls; null for none. */
@@ -388,8 +394,8 @@ export function headTime(log, headSha, reviewAt) {
  * When the detail names the viewer in a role, its `accept` flags decide: a
  * role the viewer already accepted is closed. When it names the viewer
  * nowhere, or was not read, the scope's role is added with an unknown state,
- * so the row is shown rather than lost. Which role each scope returns is to
- * be confirmed from real use (#84).
+ * so the row is shown rather than lost (`./scan.js` maps each scope to the
+ * role it was measured to list).
  *
  * For a review request the viewer accepted, `extra` adds what followed the
  * acceptance (`./scan.js`): `reviews` (the viewer's last action as one
@@ -529,6 +535,22 @@ export function issueFact(row, parseUrl) {
     assignees: loginsOf(row.assignees),
     viewerMaintains: null,
   }
+}
+
+/**
+ * The pull request a `type=pull_request` notification is about, as `{ id,
+ * repo, number, updatedAt }` (`repo` the link's `{ owner, name, slug }`,
+ * `updatedAt` the notification's UTC ISO time or null), or null for another type or a link
+ * that is no pull request. GitCode notifies each person a new pull request
+ * names in a role, a tester too, whom no `/user/pulls` scope lists (#84).
+ * The notification doesn't say why it was sent, so only a detail read tells
+ * a request from other news (`./scan.js`).
+ */
+export function notifiedPull(entry, parseUrl) {
+  if (!isObject(entry) || entry.type !== 'pull_request' || typeof entry.html_url !== 'string') return null
+  const link = parseUrl(entry.html_url)
+  if (link === null || link.kind !== 'pull') return null
+  return { id: itemId('pull', link.slug, link.number), repo: { owner: link.owner, name: link.name, slug: link.slug }, number: Number(link.number), updatedAt: utcIso(entry.created_at) }
 }
 
 /**
