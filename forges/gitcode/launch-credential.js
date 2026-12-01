@@ -16,8 +16,10 @@ import { readFileSync } from 'node:fs'
 import { LOOKUP_TIMEOUT_MS, MARKER, PUBLIC_HOSTS, TOKEN_VARIABLES, VARIABLES, probePrintf } from './credential.js'
 
 /**
- * A POSIX single-quoted word, with an apostrophe written `'"'"'` rather than
- * `'\''` (`shellQuote` of `launcher/agent-command.js`): the SSH host check
+ * A POSIX single-quoted word, like `shellQuote` of
+ * `launcher/agent-command.js` (repeated because forge modules don't import
+ * the launcher layer), but with an apostrophe written `'"'"'` rather than
+ * `'\''`: the SSH host check
  * reaches the host as a single-quoted `sh -c` argument its login shell
  * parses, and fish reads `\'` inside single quotes as an escape (fish(1),
  * "Quotes"), which would end the quoting in the wrong place.

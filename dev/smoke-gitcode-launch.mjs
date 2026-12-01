@@ -92,7 +92,12 @@ async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expe
   const bin = path.join(home, 'bin')
   await fs.mkdir(bin, { recursive: true })
   // `withoutTimeout`: PATH holds only the tools the lookup needs, without timeout(1), as on macOS.
-  if (withoutTimeout) for (const tool of ['uname', 'sed', 'sleep', 'pkill']) if (which(tool)) await fs.symlink(which(tool), path.join(bin, tool))
+  if (withoutTimeout) {
+    for (const tool of ['uname', 'sed', 'sleep', 'pkill']) {
+      const file = which(tool)
+      if (file) await fs.symlink(file, path.join(bin, tool))
+    }
+  }
   // `tools`: scripts put first on PATH, standing in for the system's.
   for (const [tool, text] of Object.entries(tools)) await fs.writeFile(path.join(bin, tool), text, { mode: 0o755 })
   // The awk the snippet runs: each implementation in turn.
@@ -145,17 +150,21 @@ exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
 const GROUP_LEAVING_ZSH = `#!/bin/sh\nexec perl -e 'setpgrp(0, 0); exec @ARGV or exit 127' /bin/bash "$@"\n`
 
 /**
- * The PIDs a stuck case's probe wrote into `dir` that still run; each is
- * killed, so a failed case leaves no spinning shell behind.
+ * The PIDs a stuck case's probe wrote into `files` of `dir` that still run;
+ * each is killed, so a failed case leaves no spinning shell behind.
  */
-async function leftoverProcesses(dir) {
+async function leftoverProcesses(dir, files) {
   const left = []
-  for (const file of await fs.readdir(dir)) {
+  for (const file of files) {
     const pid = (await fs.readFile(path.join(dir, file), 'utf8')).trim()
     // A zombie waiting for its new parent to reap it is gone too.
     const running = () => /^[^Z]/.test(spawnSync('ps', ['-o', 'stat=', '-p', pid], { encoding: 'utf8' }).stdout.trim())
-    for (let tries = 0; running() && tries < 10; tries += 1) await new Promise((resolve) => setTimeout(resolve, 100))
-    if (!running()) continue
+    let alive = running()
+    for (let tries = 0; alive && tries < 10; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      alive = running()
+    }
+    if (!alive) continue
     left.push(file + ' ' + pid)
     try { process.kill(Number(pid), 'SIGKILL') } catch { /* it ended meanwhile */ }
   }
@@ -181,6 +190,8 @@ async function posixCredentialCases() {
   // A zsh script is what macOS launches (`.command` files run by zsh).
   const shells = await distinct([['sh', '/bin/sh', 'linux'], ['bash', which('bash'), 'linux'], ['dash', which('dash'), 'linux'], ['zsh', which('zsh'), 'darwin']])
   const mac = process.platform === 'darwin'
+  const hasPkill = Boolean(which('pkill'))
+  const canLeaveGroup = Boolean(which('perl') && which('bash'))
   for (const [awkName, awk] of awks) {
     for (const [shellName, shell, platform] of shells) {
       const tag = `${shellName} + ${awkName}`
@@ -222,25 +233,25 @@ async function posixCredentialCases() {
         { what: 'a profile stuck in a loop', text: loop },
         { what: 'a profile stuck in a loop, without timeout(1)', text: loop, withoutTimeout: true },
         ...(mac || !which('timeout') ? [] : [{ what: 'a profile waiting on a command', text: command }]),
-        ...(!which('pkill') ? [] : [{ what: 'a profile waiting on a command, without timeout(1)', text: command, withoutTimeout: true }]),
+        ...(!hasPkill ? [] : [{ what: 'a profile waiting on a command, without timeout(1)', text: command, withoutTimeout: true }]),
         // macOS's timeout(1) misses an interactive zsh that took its own process group; the watchdog stops it by PID.
-        ...(!which('perl') || !which('bash') ? [] : [{ what: 'a probe shell that leaves the process group of a BSD timeout(1)', text: loop,
+        // Under one launcher shell: the cases without timeout(1) run the watchdog under each.
+        ...(!canLeaveGroup || shell !== shells[0][1] ? [] : [{ what: 'a probe shell that leaves the process group of a BSD timeout(1)', text: loop,
           probeShell: '<home>/bin/zsh', file: '.bash_profile', tools: { timeout: BSD_TIMEOUT, zsh: GROUP_LEAVING_ZSH, uname: '#!/bin/sh\necho Linux\n' } }]),
+        // An interactive probe shell (bash or zsh -lic) ignores SIGTERM, so it must be stopped with SIGKILL.
+        ...(shellName !== 'bash' || mac ? [] : [false, true].map((withoutTimeout) => ({ what: 'an interactive login shell stuck in .bash_profile' + (withoutTimeout ? ', without timeout(1)' : ''),
+          text: loop, withoutTimeout, probeShell: shell, file: '.bash_profile' }))),
       ]
-      // An interactive probe shell (bash or zsh -lic) ignores SIGTERM, so it must be stopped with SIGKILL.
-      if (shellName === 'bash' && !mac && awk === awks[0][1]) {
-        stuck.push({ what: 'an interactive login shell stuck in .bash_profile', text: loop, probeShell: shell, file: '.bash_profile' },
-          { what: 'an interactive login shell stuck in .bash_profile, without timeout(1)', text: loop, withoutTimeout: true, probeShell: shell, file: '.bash_profile' })
-      }
       for (const { what, text, withoutTimeout = false, probeShell = loginShell, file = profile, tools } of stuck) {
         const pids = await fs.mkdtemp(path.join(root, 'pids-'))
         const started = Date.now()
         out = await runPosix({ name: tag + ': ' + what, shell, platform, awk, loginShell: probeShell, files: { [file]: text }, env: { GITCODE_TOKEN: 'env-gitcode-token', TD_PIDS: pids }, expect: 'env-gitcode-token', probeSeconds: 1, withoutTimeout, tools })
         const elapsed = Date.now() - started
-        const left = await leftoverProcesses(pids)
+        const written = await fs.readdir(pids)
+        const left = await leftoverProcesses(pids, written)
         assert.match(out, /agent: token ok/, tag + ': ' + what + out)
         assert.ok(elapsed < 8000, `${tag}: ${what}: the launch went on after the probe's limit (${elapsed} ms)`)
-        assert.ok((await fs.readdir(pids)).includes('shell'), `${tag}: ${what}: the probe shell ran its profile`)
+        assert.ok(written.includes('shell'), `${tag}: ${what}: the probe shell ran its profile`)
         assert.deepEqual(left, [], `${tag}: ${what}: no probe process is left running`)
       }
       out = await run('nothing', { expect: '' })
@@ -260,8 +271,9 @@ async function posixCredentialCases() {
   }
   console.log('credential (POSIX): %s × %s', shells.map(([name]) => name).join('/'), awks.map(([name]) => name).join('/'))
   // Which stop the probe got on this machine: the system's timeout(1) is used only when it is GNU's or uutils'.
-  const timeoutVersion = which('timeout') && spawnSync('timeout', ['--version'], { encoding: 'utf8' }).stdout.split('\n')[0]
-  console.log('timeout(1): %s', !which('timeout') ? 'none, the watchdog stops the probe' : timeoutVersion || which('timeout') + ' has no --version, the watchdog stops the probe')
+  const timeout = which('timeout')
+  const version = timeout ? spawnSync(timeout, ['--version'], { encoding: 'utf8' }).stdout : ''
+  console.log('timeout(1): %s', /\((GNU|uutils) coreutils\)/.test(version) ? version.split('\n')[0] : `${timeout || 'none'}, not GNU or uutils: the watchdog stops the probe`)
 }
 
 if (!windows) await posixCredentialCases()

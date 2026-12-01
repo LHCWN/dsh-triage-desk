@@ -1186,7 +1186,9 @@ binding persist.
     Review their diff like code: a changed file means changed inbox output.
 - `dev/smoke-gitcode-launch.mjs` (`npm run smoke:gitcode`, also in the macOS
   CI job) runs GitCode's launch credential lookup in real launcher scripts
-  (each POSIX shell and `awk` found, or PowerShell 5.1) and the prompts'
+  (each POSIX shell and `awk` found, or PowerShell 5.1; a stuck login
+  shell under the system's `timeout`, a BSD-style one and the watchdog,
+  leaving no process behind) and the prompts'
   `curl` commands against a local raw server with a dummy token, recording
   the request bytes and every process's arguments. `dev/smoke-ssh.mjs` runs
   GitCode's remote scan, credential and host check over the fake `ssh`.
