@@ -72,18 +72,6 @@ test('a push I made myself is my own action, not new commits to review', async (
   assert.deepEqual(reasons(classified), {})
 })
 
-test('before I accepted again, the reset request is open, so it awaits my review without reading its history', async () => {
-  // The state between the reset (15:04) and the second acceptance (17:01): both roles open again.
-  const reset = acceptedRequest().details[ACCEPTED]
-  const open = (people) => people.map((person) => (person.login === 'me' ? { ...person, accept: false, accept_status: person.accept_status && 'pending' } : person))
-  const { api, classified } = await setup({
-    requests: acceptedRequest({ detail: { assignees: open(reset.assignees), approval_reviewers: open(reset.approval_reviewers) } }),
-  })
-  assert.deepEqual(reasons(classified), { review: [`${ID} review-requested`] })
-  assert.equal(classified.review[0].reasonDetail, 'assigned to you for review')
-  assert.ok(!api.seen.some((entry) => entry.startsWith(LOGS) || entry.startsWith(COMMENTS)), 'an open request reads no history')
-})
-
 test('the author\'s reply in my review thread after my last action asks for a re-review: the author replied', async () => {
   const thread = reviewThread({ at: '2026-04-09T17:10:00+08:00', replyAt: '2026-04-10T10:00:00+08:00' })
   const { classified } = await setup({ requests: acceptedRequest({ comments: [thread] }) })
@@ -93,7 +81,7 @@ test('the author\'s reply in my review thread after my last action asks for a re
   assert.equal(row.reasonDetail, 'author replied to you at 2026-04-10T02:00:00.000Z; your last action was 2026-04-09T09:10:00.000Z')
 })
 
-test('a reply answers me only from the author, in a thread I wrote in, or with an @-mention; my later reply answers it', async () => {
+test('a reply answers me only from the author: in a thread I wrote in, at the top level, or with an @-mention; my later reply answers it', async () => {
   const at = '2026-04-09T17:10:00+08:00'
   const replyAt = '2026-04-10T10:00:00+08:00'
   const thread = reviewThread({ at, replyAt })
@@ -106,8 +94,12 @@ test('a reply answers me only from the author, in a thread I wrote in, or with a
     [[{ ...thread, reply: [{ ...authorReply, user: { ...authorReply.user, login: 'user-cd', name: 'user-cd' } }] }], {}],
     // The author's top-level comment that names me is a reply to me.
     [[reviewThread({ at }), commentOf(1, 'user-cb', replyAt, 'done, @me please look again')], { rereview: [`${ID} author-replied`] }],
-    // The author's top-level comment that does not name me is not.
-    [[reviewThread({ at }), commentOf(1, 'user-cb', replyAt, 'done')], {}],
+    // So is one that does not name me: authors answer a review with a new comment (issue 84).
+    [[reviewThread({ at }), commentOf(1, 'user-cb', replyAt, 'done')], { rereview: [`${ID} author-replied`] }],
+    // The author's top-level comment before my last action is not.
+    [[commentOf(1, 'user-cb', at, 'done'), reviewThread({ at: '2026-04-10T11:00:00+08:00' })], {}],
+    // Nor is someone else's top-level comment.
+    [[reviewThread({ at }), commentOf(1, 'user-cd', replyAt, 'done')], {}],
     // In a thread someone else started, the author's reply after mine answers me.
     [[{ ...commentOf(1, 'user-cd', at, 'why?'), reply: [myReply(2, '2026-04-09T18:00:00+08:00'), authorReply] }], { rereview: [`${ID} author-replied`] }],
     // In my thread, the author answering another reviewer's reply answers them, not me.

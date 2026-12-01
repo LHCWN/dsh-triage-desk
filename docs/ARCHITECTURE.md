@@ -207,18 +207,27 @@ files `npm pack` ships and fails on a missing one.
   unread, a log without the viewer's acceptance, or one too long to decide
   (`rereview-log-truncated`) makes the acceptance unknown, so the row is
   under review; a 403 or 404 on a repository's log is
-  `rereview-unavailable` for that repository); `createScanCache`, the
-  adapter's comments by `updated_at` and `notes` and its last gate check, so
-  a pull request not re-checked keeps its last state with an unknown gate),
+  `rereview-unavailable` for that repository); for a request still pending
+  for the viewer, unless its `updated_at` is unchanged since the last read,
+  its log's first page, more only after a reset of the viewer, and its
+  comments only after a push since the acceptance (`rereviewFacts` with
+  `reset` when that push is newer than the viewer's last action);
+  `createScanCache`, the
+  adapter's comments by `updated_at` and `notes`, its last gate check, so
+  a pull request not re-checked keeps its last state with an unknown gate,
+  and each pending request's log answer by `updated_at`),
   `facts.js` (`pullFact`; `namesViewer`; `issueFact`, `mentionFact` and
   `notifiedPull`, whose kind and number come from the item's link through
   the adapter's `parseUrl`, since a notification has neither, with `plainText` for its HTML text; `mergeabilityOf`, every `*_passed` gate but the
   viewer's `merged_by_user_passed` plus `status_without_user_auth`, failing
   closed; `checksOf`, each workflow's latest run on the head; `commentFact`;
   `threadComments`, a thread's nested `reply` list flattened, each reply
-  answering the comment before it; `logFacts`, pushes ("added N commits")
-  with the commit they named, other `commit` entries and the viewer's
-  acceptances ("Review", "Approval" or "Test Gate : pass") in a log, and
+  answering the comment before it, and the author's top-level comments
+  answering the viewer; `logFacts`, pushes ("added N commits")
+  with the commit they named, other `commit` entries, the viewer's
+  acceptances ("Review", "Approval" or "Test Gate : pass") and the resets
+  naming them ("Reset approvers: …") in a log; `pullFact` with `reset`
+  counts the viewer's pending roles as accepted; and
   `headTime`, the newest push, or, when the head is not the commit that push
   named, the first later `commit` entry if every one followed the viewer's
   review (undecided when only some did);
@@ -267,7 +276,8 @@ files `npm pack` ships and fails on a missing one.
     `reviewer` request clears on submission, so one still pending after the
     viewer's review counts as a re-request. Other roles stay pending until
     accepted, so such a request keeps the pull request in *Review* after the
-    viewer's comments.
+    viewer's comments. GitCode resets an acceptance on a push; its adapter
+    reports such a role as accepted, so the push asks for a re-review.
   - `mergeability` is `{ blockers, unknown }`, two lists of named gates
     (`conflict`, `checks`, `approvals`, `changes-requested`, `discussions`,
     `draft`, `behind`, `missing-branch`, `dependencies`, `policy`). GitHub maps
@@ -910,7 +920,9 @@ binding persist.
     `created_by_me` (`myPulls`, `minePulls`), and comments and v8 pipeline
     runs served per pull request; `acceptedRequest` is the recorded
     openHiTLS/openhitls#1120 as a request the viewer accepted, with its log
-    (`acceptedLog`), pushes (`pushLog`) and a review thread (`reviewThread`).
+    (`acceptedLog`), pushes (`pushLog`) and a review thread (`reviewThread`);
+    `resetRequest` is the recorded sandbox me/td-sandbox-a#6, an assignee
+    request whose acceptance the author's push reset.
   - `test/gitcode-contract.test.js` runs `adapterContract` for GitCode;
     `test/gitcode-adapter.test.js` covers the review requests (accepted
     roles, the filter before the cap, detail concurrency, the 429 wait, the
@@ -925,11 +937,15 @@ binding persist.
     HTML text, one row per item, a missing or forbidden notifications
     endpoint, the filter before the cap, the shared queue, and the store);
     `test/gitcode-rereview.test.js` re-reviews (nothing new after an
-    acceptance, a push, the viewer's own push, a reset request back under
-    review, author replies in threads and by mention, slash commands, a push
+    acceptance, a push, the viewer's own push, author replies in threads,
+    at the top level and by mention, slash commands, a push
     logged only as a virtual merge, an unlogged acceptance, log paging and its
     limit, failed reads, a repository refusing its log, the abort, the shared
-    queue, and the store);
+    queue, and the store); `test/gitcode-rereview-reset.test.js` requests
+    whose acceptance a push reset (re-review with the push as reason, a
+    reset without a push back under review, one log page for a request never
+    accepted, the log kept until `updated_at` moves, log paging, failed
+    reads);
     `test/gitcode-connection.test.js` the card's state as checks and reads
     keep it; `test/gitcode-credential.test.js` the token lookup order and the
     transport against local HTTP servers (Bearer only, a redirect refused

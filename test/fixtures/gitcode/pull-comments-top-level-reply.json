@@ -1,0 +1,38 @@
+{
+  "request": "GET /api/v5/repos/me/td-sandbox-a/pulls/6/comments",
+  "status": 200,
+  "headers": {
+    "total_count": "2",
+    "total_page": "1"
+  },
+  "body": [
+    {
+      "id": 205847101,
+      "discussion_id": "7617e0464ce0e6eff366c88b880ccf4e6b99272c",
+      "body": "<redacted>",
+      "created_at": "2026-12-01T18:49:40+08:00",
+      "updated_at": "2026-12-01T18:49:40+08:00",
+      "user": {
+        "id": "000000000000000000000003",
+        "login": "me",
+        "name": "me",
+        "html_url": "https://gitcode.com/me"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 205857608,
+      "discussion_id": "2d6437183a002e3909b555bd9d38171077edb5c8",
+      "body": "<redacted>",
+      "created_at": "2026-12-01T19:15:49+08:00",
+      "updated_at": "2026-12-01T19:15:49+08:00",
+      "user": {
+        "id": "000000000000000000000001",
+        "login": "user-a",
+        "name": "user-a",
+        "html_url": "https://gitcode.com/user-a"
+      },
+      "comment_type": "pr_comment"
+    }
+  ]
+}

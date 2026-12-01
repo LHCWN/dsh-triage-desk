@@ -33,7 +33,11 @@
  *    person; last, for each review request the viewer accepted in every role
  *    that names them, its log (`…/operate_logs`, newest first until the
  *    viewer's newest acceptance) and its comments with their threads, for
- *    re-review (#74).
+ *    re-review (#74); and for each one still pending for the viewer, unless
+ *    its `updated_at` is unchanged since the last read, the first log page,
+ *    and only when that shows a reset of the viewer's acceptance, the rest
+ *    of the log up to that acceptance and, after a push since it, the
+ *    comments (issue 84: a push resets an acceptance).
  * No repository is enumerated.
  *
  * Gates and CI are read on every refresh: a pipeline can finish, and a
@@ -43,10 +47,13 @@
  * its last state, which never counts as ready to merge.
  *
  * The log and comments of an accepted request are read on every refresh as
- * well: whether a push or a threaded reply changes `updated_at` or `notes`
- * is to be confirmed (#84), and missing one would hide the row. When they
- * can't be read, the viewer's acceptance counts as unknown, so the request
- * is shown under review rather than lost.
+ * well: a push and a top-level comment change `updated_at`, accepting does
+ * not (issue 84), but whether a reply inside a thread changes it is to be
+ * confirmed, and missing one would hide the row. When they can't be read,
+ * the viewer's acceptance counts as unknown, so the request is shown under
+ * review rather than lost. A pending request's log is kept until its
+ * `updated_at` moves: what can reset an acceptance, a push, moves it, and
+ * missing a change there only leaves the row under review.
  */
 
 import { ForgeError } from '../contract.js'
@@ -111,8 +118,9 @@ const MAX_COMMENT_PAGES = 3
  * comments with their threads, this many a page. GitCode has no reviews list
  * (#70), so these say what followed the acceptance: a push, logged as "added
  * N commit(s)", or the author's reply. How a person's acceptance and its
- * reset are logged comes from public pull requests (#74); with a second
- * account it is to be confirmed from real use (#84).
+ * reset are logged comes from public pull requests (#74) and, for an
+ * assignee's acceptance reset by a push, from a sandbox with a helper
+ * account (issue 84).
  */
 const LOG_PAGE_SIZE = 50
 const MAX_LOG_PAGES = 3
@@ -205,10 +213,14 @@ async function eachBounded(items, limit, stop, work) {
  * `notified` keeps, for each notified pull request a detail read checked,
  * whether it names the viewer (`request`) and the newest notification's
  * time it was read for (`at`, the read's time for a notification without
- * one), until that falls out of the window.
+ * one), until that falls out of the window. `pending` keeps, for each
+ * review request pending for the viewer whose log was read, the detail's
+ * `updated_at` it was read at and what it found (`history`: the log facts
+ * and comments after a push reset the viewer's acceptance, else null), while
+ * the request is listed.
  */
 export function createScanCache() {
-  return { reads: 0, checked: new Map(), comments: new Map(), notified: new Map() }
+  return { reads: 0, checked: new Map(), comments: new Map(), notified: new Map(), pending: new Map() }
 }
 
 /** The head commit of a detail read, or null. */
@@ -226,17 +238,24 @@ const repoPath = (repo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURI
  * is older than the log pages read, which hold a push, the pull request's
  * creation stands in for it: those pushes followed the acceptance.
  * `unconfirmed` when that could not be read or decided (`readHistory`).
+ *
+ * For a pending request whose acceptance a push reset (`pull.history` set,
+ * `pull.accepted` false), the same facts with `reset`, but only when the
+ * push is newer than the viewer's last action: one they commented on since
+ * leaves the request open, as GitCode shows it, rather than hidden.
  */
 function rereviewFacts(pull, viewer, isMe) {
-  if (!pull.accepted) return {}
-  if (!pull.history) return { unconfirmed: true }
+  if (!pull.history) return pull.accepted ? { unconfirmed: true } : {}
+  const undecided = pull.accepted ? { unconfirmed: true } : {}
   const { log, comments } = pull.history
   const mine = comments.filter((comment) => comment.author !== null && comment.author.login === viewer).map((comment) => comment.at)
   const at = latestIso(log.acceptedAt || utcIso(pull.detail.created_at), ...mine)
-  if (at === null) return { unconfirmed: true }
-  const headAt = headTime(log, pull.detail.head && pull.detail.head.sha, at)
-  if (headAt === undefined) return { unconfirmed: true }
-  return { reviews: [{ author: { login: viewer, isBot: null }, state: viewerReviewState(pull.detail, isMe), at, commit: null }], headAt, comments }
+  if (at === null) return undecided
+  const headAt = headTime(log, headOf(pull.detail), at)
+  if (headAt === undefined) return undecided
+  const facts = { reviews: [{ author: { login: viewer, isBot: null }, state: viewerReviewState(pull.detail, isMe), at, commit: null }], headAt, comments }
+  if (pull.accepted) return facts
+  return headAt !== null && headAt > at ? { ...facts, reset: true } : {}
 }
 
 /**
@@ -479,11 +498,16 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // request stays `unconfirmed`. A 403 or 404 on the log turns re-review off
   // for that repository in this read: one organization's policy, or a
   // deployment without the endpoint.
+  // A `pending` request reads its log only while it shows a reset of the
+  // viewer: its first page shows none for a request never accepted (one
+  // request), and reset with no push since the acceptance, it reads no
+  // comments. Resolves true once the request is decided (read, or found to
+  // need no more), so the scan cache can keep the answer.
   const viewerIs = (login) => isViewer(me, login)
   const logsUnavailable = new Set()
   let cutLogs = 0
-  const readHistory = async (pull) => {
-    if (logsUnavailable.has(pull.repo.slug) || stopped || aborted()) return
+  const readHistory = async (pull, pending = false) => {
+    if (logsUnavailable.has(pull.repo.slug) || stopped || aborted()) return false
     const what = `${pull.repo.slug}#${pull.number}`
     let log = logFacts([], viewerIs)
     let complete
@@ -491,7 +515,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       complete = await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/operate_logs`, {}, { size: LOG_PAGE_SIZE, max: MAX_LOG_PAGES, api: 'v5' }, ({ body }) => {
         if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered a log with something other than a list', { reason: 'bad-response' })
         log = logFacts(body, viewerIs, log)
-        return log.acceptedAt !== null
+        return log.acceptedAt !== null || (pending && log.resetAt === null)
       })
     } catch (error) {
       if (error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
@@ -500,9 +524,12 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
         }
         logsUnavailable.add(pull.repo.slug)
       } else failed(error, `GitCode log of ${what}`)
-      return
+      return false
     }
-    if (aborted()) return
+    if (aborted()) return false
+    // Pending, and no reset of the viewer since their newest acceptance: open
+    // as GitCode says, never accepted or still to accept in another role.
+    if (pending && (log.resetAt === null || (log.acceptedAt !== null && log.resetAt <= log.acceptedAt))) return true
     // The whole log without an acceptance of the viewer: GitCode logged it in
     // a form not recognised, so when it
     // happened is unknown. Cut before the acceptance and without a push, the
@@ -510,7 +537,13 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     // unconfirmed; a cut log is reported as a limit.
     if (log.acceptedAt === null && (complete || log.pushedAt === null)) {
       if (!complete) cutLogs += 1
-      return
+      return true
+    }
+    // Reset with no push since the acceptance (a target-branch change): open again, nothing new to look at.
+    if (pending) {
+      const acceptedAt = log.acceptedAt || utcIso(pull.detail.created_at)
+      const headAt = headTime(log, headOf(pull.detail), acceptedAt)
+      if (!headAt || headAt <= acceptedAt) return true
     }
     try {
       const rows = []
@@ -518,14 +551,17 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
         rows.push(...body)
         return false
       })
-      if (aborted()) return
+      if (aborted()) return false
       // A slash command to a bot is no one's reply and no review (`/compile`
       // after a push is not a look at it), unless it is the viewer's `/lgtm` or `/approve`.
-      const comments = threadComments(rows, viewerIs, me[0]).filter((comment) => !commandsOnly(comment.body) ||
+      const author = pull.detail.user && pull.detail.user.login
+      const comments = threadComments(rows, viewerIs, me[0], author).filter((comment) => !commandsOnly(comment.body) ||
         (comment.author !== null && comment.author.login === me[0] && reviewCommand(comment.body)))
       pull.history = { log, comments }
+      return true
     } catch (error) {
       failed(error, `GitCode comments of ${what}`)
+      return false
     }
   }
   // Pages of one list, at most `max` of `size`, until `take(answer)` says it
@@ -618,6 +654,17 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     }
     pull.accepted = Boolean(pull.detail) && viewerAccepted(pull.detail, viewerIs)
     if (pull.accepted) work.push(() => readHistory(pull))
+    else if (pull.detail && namesViewer(pull.detail, viewerIs)) {
+      // Pending: whether a push reset the viewer's acceptance, kept until `updated_at` moves (a push or a comment, not an acceptance, issue 84).
+      const updatedAt = pull.detail.updated_at
+      const kept = cache.pending.get(pull.id)
+      if (kept !== undefined && kept.updatedAt === updatedAt) pull.history = kept.history
+      else {
+        work.push(async () => {
+          if (await readHistory(pull, true)) cache.pending.set(pull.id, { updatedAt, history: pull.history || null })
+        })
+      }
+    }
   }
   // Notified pull requests go with the review requests, before the viewer's
   // own: a cut read would hide a request to test, while an own pull request
@@ -664,9 +711,12 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     facts.push({ pull, fact: pullFact(pull.row, detail, pull.roles, me, { checks, comments, stale }) })
   }
   // Only a complete listing says a pull request is gone; a failed or cut one keeps the cache.
-  const mineListed = lists.every(({ scope }, index) => scope !== 'created_by_me' || firstPages[index].status === 'fulfilled') &&
-    morePages.every(({ list }, index) => list.scope !== 'created_by_me' || pageReads[index] !== null)
-  if (mineListed) for (const map of [cache.checked, cache.comments]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id)
+  const listedFully = (which) => lists.every((list, index) => list.list !== which || firstPages[index].status === 'fulfilled') &&
+    morePages.every(({ list }, index) => list.list !== which || pageReads[index] !== null)
+  if (listedFully('authored')) for (const map of [cache.checked, cache.comments]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id)
+  // A request found through a notification that this read missed is read again when it comes back.
+  const requestIds = new Set([...shownRequests, ...shownNotified].map((pull) => pull.id))
+  if (listedFully('reviewRequested')) for (const id of cache.pending.keys()) if (!requestIds.has(id)) cache.pending.delete(id)
   if (cutLogs > 0) {
     warnings.push(limitWarning('rereview-log-truncated', { entries: MAX_LOG_PAGES * LOG_PAGE_SIZE, pulls: cutLogs },
       `GitCode: on ${cutLogs} review requests you accepted, the newest ${MAX_LOG_PAGES * LOG_PAGE_SIZE} log entries show neither your acceptance nor a push, so they are listed under review`))
