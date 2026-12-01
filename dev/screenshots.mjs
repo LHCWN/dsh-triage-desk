@@ -303,10 +303,12 @@ window.shoot = async () => {
   await settle()
   if (window.unexpected.length > 0) throw new Error('unexpected requests: ' + window.unexpected.join(', '))
   const { box, top = box, bottom = box, margin = 0, above = margin, below = margin } = SHOT.clip
+  // Page coordinates, which the capture's clip uses: a step may have scrolled.
   const area = need(...box).getBoundingClientRect()
+  const { scrollX, scrollY } = window
   return {
-    left: area.left - margin, right: area.right + margin,
-    top: need(...top).getBoundingClientRect().top - above, bottom: need(...bottom).getBoundingClientRect().bottom + below,
+    left: scrollX + area.left - margin, right: scrollX + area.right + margin,
+    top: scrollY + need(...top).getBoundingClientRect().top - above, bottom: scrollY + need(...bottom).getBoundingClientRect().bottom + below,
   }
 }
 </script>
