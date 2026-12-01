@@ -181,7 +181,7 @@ you or the machine.
 **What a refresh reads.**
 
 1. `GET /user`, the account;
-2. five lists, newest first, up to 4 pages of 50 each (10 pages while
+2. six lists, newest first, up to 4 pages of 50 each (10 pages while
    organizations are selected or personal repositories are off); rows past
    that are not read (`prs-truncated`):
    - `GET /user/pulls` with `state=open&sort=updated&direction=desc` for the
@@ -192,14 +192,17 @@ you or the machine.
      already holds the 50 newest);
    - `GET /notifications?type=mention&state=unread&since=<30 days ago>`, your
      unread mentions;
+   - `GET /notifications?type=pull_request&state=all&since=<30 days ago>`,
+     your pull request notifications, read or not (requests to test, below);
 3. the organization filter and the personal toggle, then a cap of 50 review
-   requests, 50 of your pull requests, 50 assigned issues and 50 mentions
-   (`prs-truncated`, shown as a limit tagged GitCode).
+   requests, 50 of your pull requests, 50 assigned issues, 50 mentions and
+   20 notified pull requests (`prs-truncated`, shown as a limit tagged GitCode).
    No list has an organization parameter, so the filter is applied first: a
    few rows in a selected organization are shown even behind hundreds of
    newer ones elsewhere (up to 500 per list). No repository list is read;
 4. `GET /repos/{owner}/{repo}/pulls/{number}` for
-   each review request, because list rows leave the request roles empty;
+   each review request, because list rows leave the request roles empty, and
+   for each notified pull request no list holds, newest notification first;
    then for each of your pull requests its detail (the merge gates: list rows
    don't carry them, and their `mergeable` can be out of date), its pipeline
    runs (`GET /api/v8/repos/{owner}/{repo}/actions/runs?pull_request_id=N`)
@@ -224,24 +227,34 @@ flag. A pull request where you already accepted every role that names you is
 not awaiting you; the row's reason names the role ("direct approval
 request"). A pull request closed or merged since it was listed is dropped. A
 row whose detail read failed is still shown, with the role of the list it came
-from, and the refresh is marked incomplete.
+from, and the refresh is marked incomplete. `need_my_review` lists the pull
+requests naming you as approver, `need_my_approve` those naming you as
+reviewer, and both keep a request you accepted. `assigned_to_me` isn't read:
+it lists pull requests that name you in no role.
+
+**Requests to test.** No `/user/pulls` scope lists a pull request that names
+you only as tester. GitCode does send you a `pull_request` notification
+when a pull request is opened naming you in any role, tester included, but
+the notification doesn't say why it was sent (other news about a pull
+request comes the same way). So each notified pull request that no list
+holds gets a detail read, at most 20 a refresh, newest notification first;
+one naming you in a role is a review request like the others, including
+re-review once you accepted it. One that asks nothing of you (closed, or
+naming you nowhere) isn't read again until a newer notification about it;
+the rest wait for the next refresh (`prs-truncated`). Limits: a request to
+test is found only while its notification is less than 30 days old, and
+only if GitCode sent one.
 
 *To be confirmed from real use* ([#84](https://github.com/LHCWN/dsh-triage-desk/issues/84)):
-which roles each `/user/pulls` scope returns (read as reviewer for
-`need_my_review` and approver for `need_my_approve`), whether a request you
-accepted stays listed, and whether `/user/pulls` rows look like repository
-list rows (without their comment count, comments are read on every refresh).
+whether GitCode notifies a tester added after the pull request was opened.
 Where the detail read doesn't name you in any role, the row is shown rather
-than dropped. For your pull requests: whether `status_without_user_auth`
-also leaves out `merge_by_self_passed`, what `ci_state_passed` says for a
+than dropped. For your pull requests: what `ci_state_passed` says for a
 failing pipeline the repository doesn't require, and which events change
 `updated_at` and the comment count. For issues and mentions: that an issue
 "in progress" is listed (it should be: see below), what a real mention's
 link and text look like, whether opening it on GitCode marks it read, and
 which token permission `/notifications` needs. For re-review: whether a
-request you accepted stays in the `/user/pulls` review scopes (if GitCode
-drops it, its re-review can't be found), how a tester's acceptance is logged, whether a rejected approval keeps
-`accept` true,
+rejected approval keeps `accept` true,
 whether every repository logs acceptances and resets as the public ones do,
 and whether a push or a threaded reply changes `updated_at` (until then the
 log and comments are read on every refresh).
@@ -256,8 +269,8 @@ log and comments are read on every refresh).
   pull request can be merged, so a pull request to a repository you can't
   push to can still be ready (for a maintainer to merge). `can_merge_check`
   also follows your permission, so it counts only where you may merge.
-  `merge_by_self_passed` ("disable merge by self") blocks: whether GitCode's
-  verdict already leaves it out is to be confirmed. A required pipeline that
+  `merge_by_self_passed` ("disable merge by self") blocks on its own, since
+  GitCode's verdict leaves it out. A required pipeline that
   hasn't passed (`ci_state_passed`) blocks with either green-checks setting.
 - *Needs your action* lists a conflict from the detail read
   (`conflict_passed`), never from a list row's `mergeable`, which can say
@@ -293,9 +306,9 @@ GitCode no longer counts as awaiting you:
 - *Your review* is the newest of your acceptance and your comments on the
   pull request (`/lgtm` and `/approve` included; other slash commands, such
   as `/compile` or `/retest`, are not a look at the changes). GitCode logs an
-  acceptance by the person accepting, as "Review Gate : pass" or "Approval
-  Gate : pass" (a tester's is taken to be "Test Gate : pass"; other gates
-  don't count); the detail read has no acceptance time. An approval of yours
+  acceptance by the person accepting, as "Review Gate : pass", "Approval
+  Gate : pass" or, for a tester, "Test Gate : pass" (other gates don't
+  count); the detail read has no acceptance time. An approval of yours
   that reads rejected (`accept_status`) is shown as requested changes.
 - *New commits since your review*: a push after your review, logged as
   "added N commit(s)" with the commits it added. Pushes you made yourself

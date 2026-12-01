@@ -1,0 +1,158 @@
+/**
+ * Review requests no `/user/pulls` scope lists: a request to test names the
+ * viewer only in `testers`, and no scope returns it (issue 84,
+ * `test/fixtures/gitcode/user-pulls-roles-*`). GitCode sends a
+ * `type=pull_request` notification when a pull request names the viewer in a
+ * role (`notifications-pull-request`), so the adapter reads the detail of
+ * each notified pull request no list holds. Read through the fake GitCode
+ * API and classified by the shared classifier.
+ */
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { classify } from '../classify.js'
+import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
+import { MAX_NOTIFIED } from '../forges/gitcode/scan.js'
+import { normalizeSettings } from '../settings.js'
+import { FAKE_CREDENTIAL, fakeGitcode, notificationOf, pushLog, recorded, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
+import { fixedClock } from './helpers/forge-contract.js'
+
+const NOW = Date.parse('2026-12-01T00:00:00.000Z')
+const NOTIFIED = '/notifications?type=pull_request&state=all&since=2026-11-01T08%3A00%3A00%2B08%3A00&per_page=50&page=1'
+
+async function setup({ config = {}, ...fake } = {}) {
+  const clock = fixedClock(NOW)
+  const api = fakeGitcode(fake)
+  const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
+  await account.refresh()
+  const adapter = createGitcodeAdapter({ settings: normalizeSettings({ forges: { gitcode: config } }), transport: api.transport, clock, account })
+  return { api, adapter }
+}
+
+const classified = (result) => classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW)
+const reasons = (rows) => rows.map((row) => `${row.id} ${row.reasonDetail}`)
+const reads = (api, path) => api.seen.filter((entry) => entry === path).length
+
+/** A pull request in `repo` numbered `number` whose detail names the viewer as a tester (`accept`), and its notification. */
+function testRequest(repo, number, { accept = false, createdAt } = {}) {
+  const row = syntheticRow(repo, number)
+  return {
+    detail: withViewer({ ...row, assignees: [] }, 'testers', accept),
+    notice: notificationOf(`https://gitcode.com/${repo}/pull/${number}`, createdAt === undefined ? {} : { createdAt }),
+  }
+}
+
+/** The fake's requests: no scope lists anything, `pulls` (`testRequest`s and the like) are notified. */
+function notifiedOnly(pulls) {
+  return {
+    rows: {},
+    details: Object.fromEntries(pulls.map(({ detail }) => [`${detail.base.repo.full_path}#${detail.number}`, detail])),
+    notified: pulls.map(({ notice }) => notice),
+  }
+}
+
+test('a request to test, which no scope lists, is found through its pull request notification and awaits review', async () => {
+  const { api, adapter } = await setup({ requests: notifiedOnly([testRequest('cann/ops-nn', 501)]) })
+  const result = await adapter.fetch()
+  assert.deepEqual(api.errors, [])
+  assert.deepEqual(result.warnings, [])
+  assert.deepEqual(reasons(classified(result).review), ['gitcode:pr:cann/ops-nn#501 direct test request'])
+  assert.ok(api.seen.includes(NOTIFIED), 'every pull request notification of the window, read or not')
+  assert.equal(reads(api, '/repos/cann/ops-nn/pulls/501'), 1)
+})
+
+test('a notified pull request a scope lists, or the viewer\'s own, is read once, as listed', async () => {
+  const requests = reviewRequests()
+  requests.notified = [1968, 1881].map((number) => notificationOf(`https://gitcode.com/openHiTLS/openhitls/pull/${number}`))
+  const { api, adapter } = await setup({ requests })
+  const result = await adapter.fetch()
+  assert.deepEqual(api.errors, [])
+  assert.equal(reads(api, '/repos/openHiTLS/openhitls/pulls/1968'), 1)
+  assert.equal(reads(api, '/repos/openHiTLS/openhitls/pulls/1881'), 1)
+  assert.deepEqual(reasons(classified(result).review).sort(), [
+    'gitcode:pr:atomgit-cli/cli#646 direct approval request',
+    'gitcode:pr:openHiTLS/openhitls#1968 direct approval request',
+  ])
+})
+
+test('a notified pull request that asks nothing of the viewer is read once, and again only after a newer notification', async () => {
+  const news = { detail: { ...syntheticRow('cann/ops-nn', 601), assignees: [] }, notice: notificationOf('https://gitcode.com/cann/ops-nn/pull/601') }
+  const merged = { detail: { ...recorded('pull-detail-merged').body }, notice: notificationOf(`https://gitcode.com/atomgit-cli/cli/pull/${recorded('pull-detail-merged').body.number}`) }
+  const requests = notifiedOnly([news, merged])
+  const { api, adapter } = await setup({ requests })
+  const first = await adapter.fetch()
+  assert.deepEqual(classified(first).review, [])
+  assert.deepEqual(first.facts.sources.flatMap((source) => source.pulls), [], 'no fact: neither asks anything of the viewer')
+  const detailReads = () => api.seen.filter((entry) => /^\/repos\/[^?]+\/pulls\/\d+$/.test(entry)).length
+  assert.equal(detailReads(), 2)
+  await adapter.fetch()
+  assert.equal(detailReads(), 2, 'the answer is kept while no newer notification came')
+  // The viewer is named a tester since, and notified again.
+  requests.details['cann/ops-nn#601'] = withViewer(news.detail, 'testers', false)
+  requests.notified.unshift(notificationOf('https://gitcode.com/cann/ops-nn/pull/601', { createdAt: '2026-11-30T11:00:00+08:00' }))
+  const third = await adapter.fetch()
+  assert.equal(detailReads(), 3)
+  assert.deepEqual(reasons(classified(third).review), ['gitcode:pr:cann/ops-nn#601 direct test request'])
+})
+
+test('a pending test request is read again on every refresh, so its acceptance closes it', async () => {
+  const pull = testRequest('cann/ops-nn', 502)
+  const requests = notifiedOnly([pull])
+  const { api, adapter } = await setup({ requests })
+  assert.equal(classified(await adapter.fetch()).review.length, 1)
+  requests.details['cann/ops-nn#502'] = withViewer({ ...syntheticRow('cann/ops-nn', 502), assignees: [] }, 'testers', true)
+  requests.logs = { 'cann/ops-nn#502': recorded('pull-operate-logs-test-gate').body }
+  const after = await adapter.fetch()
+  assert.equal(reads(api, '/repos/cann/ops-nn/pulls/502'), 2)
+  assert.deepEqual(classified(after).review, [])
+})
+
+test('a test request I accepted asks for a re-review after a push, from the log\'s "Test Gate : pass"', async () => {
+  const sha = 'c0ffee00d15ea5e0000000000000000000000002'
+  const pull = testRequest('cann/ops-nn', 503, { accept: true })
+  pull.detail.head = { ...pull.detail.head, sha }
+  const [acceptance] = recorded('pull-operate-logs-test-gate').body
+  const requests = notifiedOnly([pull])
+  requests.logs = { 'cann/ops-nn#503': [pushLog('2026-11-29T12:00:00+08:00', sha), { ...acceptance, created_at: '2026-11-28T12:00:00+08:00' }] }
+  const { api, adapter } = await setup({ requests })
+  const result = await adapter.fetch()
+  assert.deepEqual(api.errors, [])
+  const sections = classified(result)
+  assert.deepEqual(sections.review, [])
+  assert.deepEqual(sections.rereview.map((row) => `${row.id} ${row.reason}`), ['gitcode:pr:cann/ops-nn#503 changes-after-my-review'])
+})
+
+test('notified pull requests outside the organization filter are not read', async () => {
+  const { api, adapter } = await setup({ requests: notifiedOnly([testRequest('busy-org/repo', 1), testRequest('cann/ops-nn', 504)]), config: { orgs: ['cann'] } })
+  const result = await adapter.fetch()
+  assert.deepEqual(reasons(classified(result).review), ['gitcode:pr:cann/ops-nn#504 direct test request'])
+  assert.equal(reads(api, '/repos/busy-org/repo/pulls/1'), 0)
+})
+
+test(`at most ${MAX_NOTIFIED} notified pull requests are read at once, newest notification first; the rest on the next refresh`, async () => {
+  const total = MAX_NOTIFIED + 5
+  const pulls = Array.from({ length: total }, (_, index) => ({
+    detail: { ...syntheticRow('cann/ops-nn', 700 + index), assignees: [] },
+    notice: notificationOf(`https://gitcode.com/cann/ops-nn/pull/${700 + index}`, { createdAt: `2026-11-${String(29 - Math.floor(index / 4)).padStart(2, '0')}T${String(10 + (index % 4)).padStart(2, '0')}:00:00+08:00` }),
+  }))
+  const { api, adapter } = await setup({ requests: notifiedOnly(pulls) })
+  const first = await adapter.fetch()
+  const detailReads = () => api.seen.filter((entry) => /^\/repos\/cann\/ops-nn\/pulls\/\d+$/.test(entry))
+  assert.equal(detailReads().length, MAX_NOTIFIED)
+  assert.ok(!detailReads().includes(`/repos/cann/ops-nn/pulls/${700 + total - 1}`), 'the oldest notification waits')
+  assert.deepEqual(first.warnings.map((warning) => [warning.code, warning.kind, warning.params]),
+    [['prs-truncated', 'limit', { list: 'notified', read: MAX_NOTIFIED, total }]])
+  const second = await adapter.fetch()
+  assert.equal(detailReads().length, total, 'only the five left are read')
+  assert.deepEqual(second.warnings, [])
+})
+
+test('a token that may not read notifications hides test requests with a warning and keeps the rest', async () => {
+  const requests = reviewRequests()
+  const { adapter } = await setup({
+    requests,
+    override: (path, query) => (path === '/notifications' && query.get('type') === 'pull_request' ? { status: 403, headers: {}, body: recorded('error-forbidden').body } : undefined),
+  })
+  const result = await adapter.fetch()
+  assert.deepEqual(result.warnings.map((warning) => warning.code), ['notified-unavailable'])
+  assert.equal(classified(result).review.length, 2)
+})

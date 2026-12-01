@@ -35,7 +35,7 @@ test('review requests the viewer has not accepted are awaiting review, each reas
   const rows = review(result)
   assert.deepEqual(rows.map((row) => [row.id, row.reasonDetail]).sort(), [
     // Listed in both scopes and named in no role by its detail: shown, not lost (#84).
-    ['gitcode:pr:atomgit-cli/cli#646', 'assigned to you for review'],
+    ['gitcode:pr:atomgit-cli/cli#646', 'direct approval request'],
     ['gitcode:pr:openHiTLS/openhitls#1968', 'direct approval request'],
   ])
   assert.ok(!rows.some((row) => row.id === 'gitcode:pr:openHiTLS/openhitls#1881'), 'a request the viewer already accepted is not awaiting them')
@@ -43,7 +43,14 @@ test('review requests the viewer has not accepted are awaiting review, each reas
   assert.deepEqual(result.sources.map((source) => `${source.kind}:${source.login}`).sort(), ['org:atomgit-cli', 'org:openHiTLS'])
 })
 
-test('a read is one /user, the two review scopes and created_by_me newest first, assigned issues, mentions, one detail per review request, and the log and comments of the one I accepted', async () => {
+test('where the detail names the viewer nowhere, each scope stands in with the role it lists: need_my_review approval, need_my_approve review', async () => {
+  const rows = { need_my_review: [syntheticRow('cann/ops-nn', 1)], need_my_approve: [syntheticRow('cann/ops-nn', 2)] }
+  const details = { 'cann/ops-nn#1': rows.need_my_review[0], 'cann/ops-nn#2': rows.need_my_approve[0] }
+  const result = await (await setup({ fake: { requests: { rows, details } } })).adapter.fetch()
+  assert.deepEqual(review(result).map((row) => [row.number, row.reasonDetail]).sort(), [[1, 'direct approval request'], [2, 'assigned to you for review']])
+})
+
+test('a read is one /user, the two review scopes and created_by_me newest first, assigned issues, mentions, pull request notifications, one detail per review request, and the log and comments of the one I accepted', async () => {
   const { adapter, api } = await setup()
   await adapter.fetch()
   const lists = api.seen.filter((entry) => entry.startsWith('/user/pulls'))
@@ -56,6 +63,7 @@ test('a read is one /user, the two review scopes and created_by_me newest first,
   assert.deepEqual(api.seen.filter((entry) => /^\/(user\/issues|notifications)\?/.test(entry)), [
     '/user/issues?filter=assigned&state=open&sort=updated_at&direction=desc&per_page=50&page=1',
     '/notifications?type=mention&state=unread&since=2026-11-01T08%3A00%3A00%2B08%3A00&per_page=50&page=1',
+    '/notifications?type=pull_request&state=all&since=2026-11-01T08%3A00%3A00%2B08%3A00&per_page=50&page=1',
   ])
   assert.deepEqual(api.seen.filter((entry) => entry.startsWith('/repos/')).sort(), [
     '/repos/atomgit-cli/cli/pulls/646',
@@ -214,7 +222,7 @@ test('further pages are read as total_page announces them, at most four per scop
   const rows = Array.from({ length: 210 }, (_, index) => syntheticRow(`org${index}/app`, index + 1))
   const { adapter, api } = await setup({ fake: { requests: requestsOf(rows) } })
   const result = await adapter.fetch()
-  const pages = api.seen.filter((entry) => entry.includes('scope=need_my_review')).map((entry) => new URLSearchParams(entry.split('?')[1]).get('page'))
+  const pages = api.seen.filter((entry) => entry.includes('scope=need_my_approve')).map((entry) => new URLSearchParams(entry.split('?')[1]).get('page'))
   assert.deepEqual(pages, ['1', '2', '3', '4'])
   assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params.read, warning.params.total]), [
     ['prs-truncated', 200, 210],
@@ -247,7 +255,7 @@ test('with organizations selected, older pages are followed further, so a select
   const { adapter, api } = await setup({ fake: { requests: requestsOf([...newer, ...selected]) }, config: { orgs: ['cann'] } })
   const result = await adapter.fetch()
   assert.deepEqual(review(result).map((row) => row.number).sort(), [901, 902, 903])
-  assert.equal(api.seen.filter((entry) => entry.includes('scope=need_my_review')).length, 6, 'all six pages, none past the last')
+  assert.equal(api.seen.filter((entry) => entry.includes('scope=need_my_approve')).length, 6, 'all six pages, none past the last')
   assert.deepEqual(result.warnings, [])
 })
 
@@ -255,7 +263,7 @@ test('without a total_page header, a full last page still reports that later req
   const rows = Array.from({ length: 210 }, (_, index) => syntheticRow(`org${index}/app`, index + 1))
   const { adapter, api } = await setup({ fake: { requests: requestsOf(rows), pagingHeaders: false } })
   const result = await adapter.fetch()
-  assert.equal(api.seen.filter((entry) => entry.includes('scope=need_my_review')).length, 4)
+  assert.equal(api.seen.filter((entry) => entry.includes('scope=need_my_approve')).length, 4)
   assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params.read, warning.params.total]), [
     ['prs-truncated', 200, null],
     ['prs-truncated', MAX_PULLS, 200],

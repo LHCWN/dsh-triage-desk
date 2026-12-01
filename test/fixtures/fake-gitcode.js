@@ -8,14 +8,17 @@
  * The recording account had no pull requests or review requests (#70), so
  * `/user/pulls` rows are recorded `/repos/{o}/{r}/pulls` rows, and the
  * details are recorded detail reads with the viewer (`me`) put into a role,
- * or made the author for `created_by_me`. That `/user/pulls` rows look like
- * repository list rows is to be confirmed from real use (#84). Comments and
- * pipeline runs are recorded ones, served per pull request.
+ * or made the author for `created_by_me`. Real `/user/pulls` rows look like
+ * repository list rows (`user-pulls-roles-*`, #84). Each scope lists the role
+ * it was measured to: `need_my_review` approval reviewers, `need_my_approve`
+ * assignees. Comments and pipeline runs are recorded ones, served per pull
+ * request.
  *
  * It had no assigned issues or mentions either: `/user/issues` rows are
  * recorded repository issue rows with the viewer assigned (`assignedIssue`),
  * and mention notifications follow the recorded entry shape with a link to
- * an issue or pull request (`mentionOf`). `/user/issues` answers the
+ * an issue or pull request (`mentionOf`). Pull request notifications
+ * (`notificationOf`) follow the recorded `notifications-pull-request` entry. `/user/issues` answers the
  * recorded 400 for `state=progressing`, and `/notifications` keeps only the
  * unread entries created since `since`, as documented.
  */
@@ -69,16 +72,16 @@ const rowFor = (name, number) => recorded(name).body.find((row) => row.number ==
 
 /**
  * The default review requests:
- * - openHiTLS/openhitls#1968, listed for approval, the viewer a pending approval reviewer;
- * - openHiTLS/openhitls#1881, listed for review, the viewer an assignee who already accepted,
+ * - openHiTLS/openhitls#1968, listed in `need_my_review`, the viewer a pending approval reviewer;
+ * - openHiTLS/openhitls#1881, listed in `need_my_approve`, the viewer an assignee who already accepted,
  *   its log holding only that acceptance;
  * - atomgit-cli/cli#646, listed in both scopes, the detail naming the viewer in no role.
  */
 export function reviewRequests() {
   return {
     rows: {
-      need_my_review: [rowFor('repo-pulls', 646), firstRow('repo-pulls-stale-mergeable')],
-      need_my_approve: [rowFor('repo-pulls', 646), firstRow('repo-pulls-roles-missing')],
+      need_my_review: [rowFor('repo-pulls', 646), firstRow('repo-pulls-roles-missing')],
+      need_my_approve: [rowFor('repo-pulls', 646), firstRow('repo-pulls-stale-mergeable')],
     },
     details: {
       'openHiTLS/openhitls#1968': withViewer(recorded('pull-detail-approval-required').body, 'approval_reviewers', false),
@@ -144,10 +147,11 @@ export function syntheticRow(repo, number, updatedAt = '2026-11-20T10:00:00+08:0
 }
 
 /**
- * Review requests over `rows` (`syntheticRow`s) listed for `scope`: each
- * detail is its row with the viewer as a pending assignee.
+ * Review requests over `rows` (`syntheticRow`s) listed for `scope`
+ * (`need_my_approve`, which lists assignees): each detail is its row with
+ * the viewer as a pending assignee.
  */
-export function requestsOf(rows, scope = 'need_my_review') {
+export function requestsOf(rows, scope = 'need_my_approve') {
   const details = Object.fromEntries(rows.map((row) => [`${row.base.repo.full_path}#${row.number}`, withViewer({ ...row, assignees: [] }, 'assignees', false)]))
   return { rows: { [scope]: rows }, details }
 }
@@ -269,6 +273,25 @@ export function mentionOf(url, { actor = 'user-a', createdAt = '2026-11-30T10:00
   }
 }
 
+/**
+ * A `type=pull_request` notification linking `url` (GitCode links it as
+ * `…/pull/<n>`), by `actor` (a login) at `createdAt`, from the recorded
+ * entry (`notifications-pull-request`); `extra` overrides fields.
+ */
+let notices = 0
+export function notificationOf(url, { actor = 'user-a', createdAt = '2026-11-30T10:00:00+08:00', ...extra } = {}) {
+  const entry = structuredClone(recorded('notifications-pull-request').body.list[0])
+  notices += 1
+  return {
+    ...entry,
+    id: `f${String(notices).padStart(31, '0')}`,
+    html_url: url,
+    actor: { ...entry.actor, login: actor },
+    created_at: createdAt,
+    ...extra,
+  }
+}
+
 const answer = (status, body, headers = {}) => ({ status, headers, body })
 /** One page of `items` for `per_page`/`page`, with GitCode's paging headers. */
 function paged(items, query, wrap = (page) => page) {
@@ -286,7 +309,8 @@ const fromFixture = (name) => {
  * The fake: `transport.get(url, { token, signal })` as `createFetchTransport`
  * has it. `requests` (`{ rows: { <scope>: rows }, details: { 'slug#n': detail } }`)
  * is what the account sees, with optional `issues` (`/user/issues` rows, see
- * `assignedIssue`), `mentions` (notification entries, see `mentionOf`) and
+ * `assignedIssue`), `mentions` (notification entries, see `mentionOf`),
+ * `notified` (`type=pull_request` notifications, see `notificationOf`) and
  * `logs` (`{ 'slug#n': entries }`, operate logs newest first);
  * `override(path, query)` may return an answer (or
  * throw) before the default handling, for failure cases. `seen` lists every
@@ -314,11 +338,12 @@ export function fakeGitcode({ requests = reviewRequests(), override, delay, pagi
       return paged(issues, query)
     }
     if (pathname === '/notifications') {
-      if (query.get('type') !== 'mention') errors.push('/notifications without type=mention')
+      const type = query.get('type')
+      if (type !== 'mention' && type !== 'pull_request') errors.push(`/notifications with type=${type}`)
       const since = query.get('since')
       if (since !== null && !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+08:00$/.test(since)) errors.push(`/notifications with since=${since}, not yyyy-MM-ddTHH:mm:ss+08:00`)
       const state = query.get('state') || 'unread'
-      const shown = (requests.mentions || []).filter((entry) => (state === 'all' || entry.unread === (state === 'unread')) &&
+      const shown = ((type === 'pull_request' ? requests.notified : requests.mentions) || []).filter((entry) => (state === 'all' || entry.unread === (state === 'unread')) &&
         (since === null || Date.parse(entry.created_at) >= Date.parse(since)))
       return paged(shown, query, (page) => ({ total: shown.length, list: page }))
     }

@@ -144,7 +144,7 @@ test('read notifications, mentions older than the window, links that are no issu
   ]
   // GitCode filters by state and since itself; this answer ignores both, so the adapter must too.
   const { adapter } = await setup({
-    override: (path) => (path === '/notifications' ? { status: 200, headers: { total_count: '10', total_page: '1' }, body: { total: entries.length, list: entries } } : undefined),
+    override: (path, query) => (path === '/notifications' && query.get('type') === 'mention' ? { status: 200, headers: { total_count: '10', total_page: '1' }, body: { total: entries.length, list: entries } } : undefined),
   })
   const result = await adapter.fetch()
   assert.deepEqual(rowsOf(result).filter((row) => row.reason === 'mentioned').map((row) => row.id), ['gitcode:issue:cann/ops-nn#6'])
@@ -196,7 +196,7 @@ for (const [status, name] of [[404, 'pull-reviews-not-found'], [403, 'error-forb
   test(`a ${status} from the notifications endpoint hides mentions with a warning and keeps every other GitCode row`, async () => {
     const { adapter } = await setup({
       requests: account({ issues: [assignedIssue('cann/cann-local-lm', 79)] }),
-      override: (path) => (path === '/notifications' ? { status, headers: {}, body: recorded(name).body } : undefined),
+      override: (path, query) => (path === '/notifications' && query.get('type') === 'mention' ? { status, headers: {}, body: recorded(name).body } : undefined),
     })
     const result = await adapter.fetch()
     assert.deepEqual(respond(result), ['gitcode:pr:openHiTLS/openhitls#1881 conflict', 'gitcode:issue:cann/cann-local-lm#79 assigned-to-you'])
@@ -249,7 +249,7 @@ test('mentions past one page are read as total_page announces them, with a limit
   const mentions = Array.from({ length: 230 }, (_, index) => mentionOf(ISSUE_URL(`org${index}/app`, index + 1)))
   const { adapter, api } = await setup({ requests: account({ mentions }) })
   const result = await adapter.fetch()
-  const pages = api.seen.filter((entry) => entry.startsWith('/notifications')).map((entry) => new URLSearchParams(entry.split('?')[1]).get('page'))
+  const pages = api.seen.filter((entry) => entry.startsWith('/notifications?type=mention')).map((entry) => new URLSearchParams(entry.split('?')[1]).get('page'))
   assert.deepEqual(pages, ['1', '2', '3', '4'])
   assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params.list, warning.params.read, warning.params.total]), [
     ['prs-truncated', 'mentions', 200, 230],
@@ -262,7 +262,7 @@ test('a cut mention list without total_count takes the total from the answer\'s 
   const { adapter } = await setup({
     requests: account(),
     override: (path, query) => {
-      if (path !== '/notifications') return undefined
+      if (path !== '/notifications' || query.get('type') !== 'mention') return undefined
       const page = Number(query.get('page'))
       return { status: 200, headers: { total_page: '5' }, body: { total: 230, list: mentions.slice((page - 1) * 50, page * 50) } }
     },
@@ -296,7 +296,7 @@ test('the issue and mention reads share the 4-at-a-time queue with every other r
   })
   await adapter.fetch()
   assert.equal(api.state.maxInFlight, CONCURRENCY)
-  assert.deepEqual(api.seen.slice(0, 6).map((entry) => entry.split('?')[0]), ['/user', '/user/pulls', '/user/pulls', '/user/pulls', '/user/issues', '/notifications'])
+  assert.deepEqual(api.seen.slice(0, 7).map((entry) => entry.split('?')[0]), ['/user', '/user/pulls', '/user/pulls', '/user/pulls', '/user/issues', '/notifications', '/notifications'])
 })
 
 test('no token and no email from an issue author, an assignee or a mention\'s actor reaches a fact or a row', async () => {
@@ -334,7 +334,7 @@ test('in one snapshot, GitCode\'s assigned issue and mention join GitHub\'s Need
   ])
   assert.equal(snapshot.counts.respond, 3)
   assert.equal(snapshot.meta.forges.gitcode.outcome, 'complete')
-  assert.equal(snapshot.meta.forges.gitcode.rateLimit.cost, 12, '/user, three pull lists, issues, mentions, and two pull requests\' detail, runs and comments')
+  assert.equal(snapshot.meta.forges.gitcode.rateLimit.cost, 13, '/user, three pull lists, issues, mentions, pull request notifications, and two pull requests\' detail, runs and comments')
 })
 
 test('a scan without the time to start the mention window from fails at once with a clear error', async () => {

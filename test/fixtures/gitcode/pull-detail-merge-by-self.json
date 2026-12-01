@@ -1,0 +1,109 @@
+{
+  "request": "GET /api/v5/repos/me/td-sandbox-b/pulls/1",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "id": 9739608,
+    "html_url": "https://gitcode.com/me/td-sandbox-b/merge_requests/1",
+    "number": 1,
+    "state": "open",
+    "title": "<redacted>",
+    "url": "https://api.gitcode.com/api/v5/repos/me/td-sandbox-b/pulls/1",
+    "issue_url": "https://api.gitcode.com/api/v5/repos/me/td-sandbox-b/pulls/1/issues",
+    "body": "<redacted>",
+    "assignees_number": 0,
+    "assignees": [],
+    "testers": [],
+    "approval_reviewers": [],
+    "labels": [],
+    "created_at": "2026-12-01T17:49:51+08:00",
+    "updated_at": "2026-12-01T17:49:52+08:00",
+    "closed_at": "",
+    "merged_at": "",
+    "draft": false,
+    "can_merge_check": false,
+    "prune_branch": false,
+    "mergeable": true,
+    "user": {
+      "id": "000000000000000000000003",
+      "login": "me",
+      "name": "me",
+      "html_url": "https://gitcode.com/me"
+    },
+    "head": {
+      "ref": "test-green",
+      "sha": "a5346ec50d0e222c594f3fffcffcf499604b7f1c",
+      "label": "test-green",
+      "repo": {
+        "path": "td-sandbox-b",
+        "name": "td-sandbox-b",
+        "namespace": {
+          "path": "me"
+        },
+        "full_name": "me/td-sandbox-b",
+        "html_url": "https://gitcode.com/me/td-sandbox-b.git"
+      },
+      "user": {
+        "id": "000000000000000000000003",
+        "login": "me",
+        "name": "me",
+        "html_url": "https://gitcode.com/me"
+      }
+    },
+    "base": {
+      "ref": "main",
+      "sha": "330544d33af45933e180663fa272ed46fd13fc87",
+      "label": "main",
+      "repo": {
+        "path": "td-sandbox-b",
+        "name": "td-sandbox-b",
+        "namespace": {
+          "path": "me"
+        },
+        "full_name": "me/td-sandbox-b",
+        "html_url": "https://gitcode.com/me/td-sandbox-b.git"
+      }
+    },
+    "mergeable_state": {
+      "merge_request_id": 9739608,
+      "state": false,
+      "status_without_user_auth": true,
+      "conflict_passed": true,
+      "branch_missing_passed": true,
+      "non_ff_passed": true,
+      "mr_state_passed": true,
+      "merged_by_user_passed": true,
+      "work_in_progress_passed": true,
+      "resolve_discussion_passed": true,
+      "ci_state_passed": true,
+      "merge_by_self_passed": false,
+      "can_force_merge": false,
+      "approval_reviewers_required_passed": true,
+      "approval_approvers_required_passed": true,
+      "approval_testers_required_passed": true,
+      "merge_request_switch": {
+        "review_mode": "approval",
+        "merge_method": "merge",
+        "only_allow_merge_if_all_discussions_are_resolved": false,
+        "disable_merge_by_self": true,
+        "only_allow_merge_if_pipeline_succeeds": false,
+        "disable_squash_merge": false,
+        "squash_merge_with_no_merge_commit": false,
+        "approval_required_reviewers_count": 0,
+        "approval_required_reviewers_branch": "*",
+        "add_notes_after_merged": false,
+        "mark_auto_merged_mr_as_closed": false,
+        "can_force_merge": false,
+        "can_reopen": true
+      },
+      "reason": {},
+      "check_tasks_num": 0,
+      "all_depend_merge_request_merged_passed": true,
+      "approval_approvers_result": 2,
+      "approval_testers_result": 2
+    },
+    "visibility_reason": "public",
+    "close_related_issue": false,
+    "squash_merge": false
+  }
+}
