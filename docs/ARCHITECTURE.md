@@ -24,8 +24,9 @@ files `npm pack` ships and fails on a missing one.
   over the fetch transport and the plugin's GitCode account), the exact web routes, the `triage_desk` tool and the
   system-prompt section. The GitCode account (`createGitcodeAccount`) is made
   once per `apply` and outlives saves: its credential, request budget and
-  connection state; a lookup that finds another credential (`fingerprint`)
-  starts a new budget, so a 429's wait stays with the account it answered. Its first lookup starts at `apply`; GitCode's forge entry
+  connection state; each token on each host has its own budget and 429
+  wait (`budgetKey`, a hash of both), kept while DSH runs, so a 429's wait
+  stays with the account it answered, also across a switch and back. Its first lookup starts at `apply`; GitCode's forge entry
   offers it as `ready()`, so a build plans GitCode once it ends instead of
   skipping it, while GitHub is read meanwhile. It keeps its public exports (`apply`, `inject`,
   `name`, `createSnapshotCache`, `shouldCacheSnapshot`, `hasTransientWarnings`).
@@ -208,8 +209,8 @@ files `npm pack` ships and fails on a missing one.
   GitCode Actions' `v8`; `createRequestLimiter` under half of the documented
   per-user limits, with `usedThisHour()`; `gitcodeError` over GitCode's error shapes,
   `Retry-After` (seconds or an HTTP date, cut to an hour), GitCode's words
-  with every email and any part of the token removed before they are cut
-  to 200 characters, and a 403's missing scope, taken from GitCode's "requested
+  with every email, the token and any word of 8 or more characters found
+  inside it removed before they are cut to 200 characters, and a 403's missing scope, taken from GitCode's "requested
   scope:… is not covered" or else from the endpoint), `scan.js` (`scanGitcode`, every request `CONCURRENCY` at
   a time (`eachBounded`, which refills every free place each time an item
   finishes, items added meanwhile included): `/user` and six lists, the two review scopes and `created_by_me`
@@ -265,8 +266,8 @@ files `npm pack` ships and fails on a missing one.
   adapter's comments by `updated_at` and `notes`, its last gate check, so
   a pull request not re-checked keeps its last state with an unknown gate,
   and each pending request's log answer by `updated_at`, head and the
-  viewer's roles; the adapter starts a new one when the credential's
-  `fingerprint` changes),
+  viewer's roles; the adapter starts a new one, and its planned cache time,
+  when the account's budget changes: another token or host),
   `facts.js` (`pullFact`; `namesViewer`; `issueFact`, `mentionFact` and
   `notifiedPull`, whose kind and number come from the item's link through
   the adapter's `parseUrl`, since a notification has neither, with `plainText` for its HTML text; `mergeabilityOf`, every `*_passed` gate but the
@@ -291,7 +292,8 @@ files `npm pack` ships and fails on a missing one.
   `credential.js`'s `PUBLIC_HOSTS` and `invalidHost` from its
   `normalizeHost`), `settings.js`
   (`gitcodeSettings`), `links.js` (`parseGitcodeUrl`, both web hosts, and a
-  self-hosted `GC_HOST` compared with the link's host and port),
+  self-hosted `GC_HOST` compared with the link's host and port, a link
+  without a port being on its scheme's default),
   `slug.js` (nested owners), and its launch module ([Launching](#launching)):
   `launch.js` (`gitcodeLaunch`: the public web hosts as links and remote
   hosts, also the adapter's `parseUrl`; a self-hosted `GC_HOST`'s rows are

@@ -7,6 +7,7 @@
  * sections of the viewer's own pull requests, assigned issues and mentions.
  */
 
+import { createHash } from 'node:crypto'
 import { ForgeError } from '../contract.js'
 import { DEFAULT_HOST, HOUR, createGitcodeClient, createRequestLimiter } from './api.js'
 import { noteGitcodeRead } from './connection.js'
@@ -44,13 +45,21 @@ function cacheTime(ttlMs, cost, budget) {
 }
 
 /**
+ * The account a credential reads as, for its request budget: a hash of its
+ * host and token, not of where the token was found, since GitCode counts
+ * requests per user. Never the token.
+ */
+const budgetKey = (credential) => createHash('sha256').update(JSON.stringify([credential.host, credential.token])).digest('hex')
+
+/**
  * The plugin's GitCode account: the credential the last lookup found and the
  * host it is for, the request budget every read and check share (GitCode
  * counts requests per user), and the connection state Settings shows. It
- * outlives settings saves. The budget and a 429's wait belong to one
- * credential: a lookup that finds another (another token, host or place it
- * is kept) starts a new budget. A lookup that finds none keeps it, so a
- * failed lookup does not lift a 429's wait. `lookup()` resolves
+ * outlives settings saves. Each token on each host has its own budget and
+ * 429 wait, kept while DSH runs: a lookup that finds another switches
+ * `limiter` to that one's, and one that finds the same token in another
+ * place, or none, keeps the current one, so neither lifts a 429's wait.
+ * `lookup()` resolves
  * `{ credential, host }`, the credential null when no token is found
  * (`lookupGitcodeCredential` bound to the machine); `clock` is a `Clock`.
  */
@@ -60,8 +69,8 @@ export function createGitcodeAccount({ lookup, clock }) {
   let pending = null
   let first = null
   let status = null
-  // The fingerprint of the credential the request budget counts for.
-  let budgetFor = null
+  // The budget of each token on each host, by `budgetKey`.
+  const budgets = new Map()
   const account = {
     limiter: createRequestLimiter({ clock }),
     /** The credential of the last lookup, or null. */
@@ -84,9 +93,10 @@ export function createGitcodeAccount({ lookup, clock }) {
             current = found.credential
             host = found.host
             if (changed) status = null
-            if (current !== null && current.fingerprint !== budgetFor) {
-              account.limiter = createRequestLimiter({ clock })
-              budgetFor = current.fingerprint
+            if (current !== null) {
+              const key = budgetKey(current)
+              if (!budgets.has(key)) budgets.set(key, createRequestLimiter({ clock }))
+              account.limiter = budgets.get(key)
             }
             return changed
           })
@@ -156,20 +166,22 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
     async fetch({ signal } = {}) {
       const credential = account.current()
       if (credential === null) throw new ForgeError('unauthenticated', 'no GitCode token was found', { reason: 'no-token' })
-      if (account.limiter !== cacheFor) {
+      // This credential's budget, for the whole read, should a lookup switch the account's meanwhile.
+      const { limiter } = account
+      if (limiter !== cacheFor) {
         cache = createScanCache()
         ttlMs = settings.ttlMs
-        cacheFor = account.limiter
+        cacheFor = limiter
       }
-      const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
+      const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter, clock, signal })
       try {
         const scanned = await scanGitcode({ settings: own, client, signal, cache, now: clock.now(), parseUrl: (url) => parseGitcodeUrl(url, readHosts(credential)) })
-        const { budget } = account.limiter
+        const { budget } = limiter
         ttlMs = cacheTime(settings.ttlMs, client.requests, budget)
         // GitCode sends no rate-limit headers (#70): this is the plugin's own count.
         const rateLimit = {
           cost: client.requests,
-          remaining: Math.max(0, budget.perHour - account.limiter.usedThisHour()),
+          remaining: Math.max(0, budget.perHour - limiter.usedThisHour()),
           resetAt: null,
           ttlStretchedMs: ttlMs > settings.ttlMs ? ttlMs : null,
         }

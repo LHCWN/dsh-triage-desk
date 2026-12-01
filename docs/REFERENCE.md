@@ -234,7 +234,8 @@ same account. They are looked for in:
    login saved for gitcode.com, or the reverse).
 
 `GC_HOST` names a self-hosted GitCode, read at `api.<host>` (a port, as in
-`git.example.com:8443`, is kept, and links must name the same port); as in `gc`, the
+`git.example.com:8443`, is kept, and links must be on the same port, a link
+without one being on 443 for https); as in `gc`, the
 token variables then don't count and the token comes from the `gc` login for
 that host. A `GC_HOST` that is not a host name (such as `localhost:8080`)
 finds no token at all, so a self-hosted token never reaches the public API.
@@ -677,11 +678,12 @@ request count). When the budget is used up, or GitCode answers 429, no
 request is sent before the time it gives (`Retry-After`, or a minute without
 one), the rows read so far are kept, and GitCode is marked incomplete. A
 `Retry-After` further away than an hour, GitCode's longest limit window,
-counts as an hour. There is no retry loop. The budget and a 429's wait
-belong to one token: another token, another `GC_HOST`, or the same token
-found in another place starts afresh, and so does what the reads keep
-between refreshes (comments, gate checks, notified pull requests, pending
-requests' logs). A refresh that runs into the budget or the 45-second read
+counts as an hour. There is no retry loop. Each token on each host has its
+own budget and 429 wait, kept while DSH runs: switching to another token or
+`GC_HOST` and back keeps the first one's wait, and the same token found in
+another place keeps its budget. What the reads keep between refreshes
+(comments, gate checks, notified pull requests, pending requests' logs)
+starts afresh with another token or host. A refresh that runs into the budget or the 45-second read
 deadline checks the pull requests it skipped first next time; until then
 each keeps its last state (a conflict or red CI stays listed) but is never
 listed as ready to merge.

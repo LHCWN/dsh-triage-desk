@@ -114,21 +114,19 @@ function missingPermission(path, said) {
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
 
-/** The shortest start of the token that, ending GitCode's text, is taken for the token cut short. */
-const MIN_TOKEN_PART = 4
+/** The shortest piece of the token taken for part of it; a shorter one could be any word. */
+const MIN_TOKEN_PART = 8
 
 /**
- * `text` with `token` removed: each whole token, and a start of it (at
- * least `MIN_TOKEN_PART` characters) that ends the text, as when GitCode
- * cut its own echo of the token short.
+ * `text` with `token` removed: each whole token, and each word (letters,
+ * digits, `_` and `-`) of at least `MIN_TOKEN_PART` characters found inside
+ * the token, as when GitCode cut its own echo of the token short
+ * (`'abcd1234…'`).
  */
 function withoutToken(text, token) {
   if (token === '') return text
-  const scrubbed = text.split(token).join('<token>')
-  for (let length = token.length - 1; length >= MIN_TOKEN_PART; length -= 1) {
-    if (scrubbed.endsWith(token.slice(0, length))) return `${scrubbed.slice(0, -length)}<token>`
-  }
-  return scrubbed
+  return text.split(token).join('<token>')
+    .replace(/[\w-]+/g, (word) => (word.length >= MIN_TOKEN_PART && token.includes(word) ? '<token>' : word))
 }
 
 /**

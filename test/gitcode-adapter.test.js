@@ -217,6 +217,8 @@ test('no part of the token survives a cut message: one across the 200-character 
     { error_message: `${'x'.repeat(190)}${FAKE_TOKEN} was refused` },
     // GitCode's own text ends inside the token.
     { error_message: `token ${FAKE_TOKEN.slice(0, 12)}` },
+    // Or cuts it short with an ellipsis, in quotes.
+    { error_message: `invalid token '${FAKE_TOKEN.slice(0, 12)}...'` },
   ]
   for (const body of bodies) {
     const { adapter } = await setup({ fake: { override: (path) => (path === '/repos/openHiTLS/openhitls/pulls/1881' ? { status: 500, headers: {}, body } : undefined) } })
@@ -470,6 +472,19 @@ test('with a self-hosted GC_HOST that names a port, issues, mentions and notifie
   const respond = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW).respond
   assert.deepEqual(respond.map((row) => row.id).sort(), ['gitcode:issue:team/app#3', 'gitcode:issue:team/app#5'])
   assert.deepEqual(review(result).map((row) => row.id), ['gitcode:pr:team/app#7'])
+})
+
+test('a self-hosted GC_HOST that names the default port of https reads links without it, as a browser writes them', async () => {
+  const host = 'git.corp.example:443'
+  const requests = { ...reviewRequests(), rows: {}, mentions: [mentionOf('https://git.corp.example/team/app/issues/5'), mentionOf('http://git.corp.example/team/app/issues/6')] }
+  const { adapter } = await setup({
+    fake: { requests },
+    found: { ...FAKE_CREDENTIAL, host, source: { file: 'gc' } },
+    wrap: (transport) => ({ get: (url, options) => transport.get(url.replace(`https://api.${host}/`, 'https://api.gitcode.com/'), options) }),
+  })
+  const result = await adapter.fetch()
+  const respond = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW).respond
+  assert.deepEqual(respond.map((row) => row.id), ['gitcode:issue:team/app#5'], 'http on port 80 is another server')
 })
 
 test('with a self-hosted GC_HOST the adapter parses links as its launch module does, so the snapshot marks that host\'s rows as not launchable', async () => {

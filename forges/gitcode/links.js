@@ -8,6 +8,12 @@ import { parseSlug } from './slug.js'
 
 /** The public web hosts, which HTTPS clone remotes name too. */
 export const WEB_HOSTS = Object.freeze(['gitcode.com', 'www.gitcode.com', 'atomgit.com', 'www.atomgit.com'])
+/**
+ * The port a link without one is on. A self-hosted `GC_HOST` may name a
+ * port (`git.example.com:8443`, or `:443`), which `URL` leaves out of `host`
+ * when it is the scheme's default; a link must be on the same port.
+ */
+const DEFAULT_PORTS = { 'https:': '443', 'http:': '80' }
 /** The path segment before a pull request or issue number; GitCode links merge requests, `/pull/` also opens one. */
 const ROUTE_KINDS = { merge_requests: 'pull', pull: 'pull', pulls: 'pull', issues: 'issue' }
 
@@ -28,8 +34,7 @@ export function parseGitcodeUrl(value, hosts = WEB_HOSTS) {
     return null
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
-  // With its port, as a self-hosted `GC_HOST` may name one; `URL` drops a scheme's default port.
-  if (!hosts.includes(url.host.toLowerCase())) return null
+  if (!hosts.some((host) => host === url.host || host === `${url.hostname}:${url.port || DEFAULT_PORTS[url.protocol]}`)) return null
   let segments
   try {
     segments = url.pathname.split('/').filter((segment) => segment.length > 0).map((segment) => decodeURIComponent(segment))
