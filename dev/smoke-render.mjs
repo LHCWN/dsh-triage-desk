@@ -591,9 +591,11 @@ function settingsHarness({
   // `host.snapshot` replaces the served snapshot for later loads. Snapshot
   // reads are counted; `holdSnapshots` parks them in `pendingSnapshots` until
   // released, and `failSnapshots` answers that many of them with a 404.
+  // `holdLaunches` parks launch answers in `pendingLaunches` the same way.
   const host = {
     saveError: null, unavailable: false, configReads: 0, snapshot: null,
     snapshotReads: 0, holdSnapshots: false, failSnapshots: 0, pendingSnapshots: [],
+    holdLaunches: false, pendingLaunches: [],
   }
   const response = (status, payload) => ({ status, ok: status >= 200 && status < 300, json: async () => payload })
   const document = {
@@ -642,7 +644,7 @@ function settingsHarness({
         launches.push({ url, body })
         // `host.launchError`: the error both routes answer instead.
         if (host.launchError) return Promise.resolve(response(400, { ok: false, error: host.launchError }))
-        return Promise.resolve(response(200, url === '/triage-desk/launch'
+        const answer = response(200, url === '/triage-desk/launch'
           ? {
               ok: true,
               mode: body.target === 'terminal' ? 'shell' : 'draft',
@@ -654,7 +656,9 @@ function settingsHarness({
               terminal,
               delivery: { mode: 'draft', pasteBlocked: null, platform: 'darwin' },
             }
-          : { ok: true, prompt, trimmed, scenario: { id: body.scenario || 'review-pr' } }))
+          : { ok: true, prompt, trimmed, scenario: { id: body.scenario || 'review-pr' } })
+        if (host.holdLaunches && url === '/triage-desk/launch') return new Promise((resolve) => host.pendingLaunches.push(() => resolve(answer)))
+        return Promise.resolve(answer)
       }
       if (url === '/triage-desk/config' && options.method === 'POST') {
         return new Promise((resolve, reject) => pending.push({ resolve, reject, body: JSON.parse(options.body) }))
@@ -1404,14 +1408,14 @@ for (const labels of [{ sections: { review: 'awaiting my review', rereview: 're-
   harness.dispose()
 }
 
+const sshDraftConfig = { supportsEditablePrompt: true, sshServers: [{ alias: 'build', agent: 'claude' }], sshAgents: [{ id: 'claude', label: 'Claude Code' }] }
+
 for (const [edited, early] of [[false, false], [true, false], [false, true]]) {
   // On Windows the host renders a local draft for PowerShell and an SSH draft
   // for a POSIX shell: choosing an SSH host renders an unedited draft again
   // for it, also when the local draft was still loading. An edited draft is
   // the user's text and is kept.
-  const harness = settingsHarness({ snapshotPayload: snapshot, prompt: 'Review this pull request', configExtra: {
-    platform: 'win32', supportsEditablePrompt: true, sshServers: [{ alias: 'build', agent: 'claude' }], sshAgents: [{ id: 'claude', label: 'Claude Code' }],
-  } })
+  const harness = settingsHarness({ snapshotPayload: snapshot, prompt: 'Review this pull request', configExtra: { ...sshDraftConfig, platform: 'win32' } })
   await harness.flush()
   harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'launch.title'))
   const field = (name, tag) => flattenTree(harness.nodes().find((node) => node.type === 'label' &&
@@ -1435,9 +1439,7 @@ for (const [edited, early] of [[false, false], [true, false], [false, true]]) {
 }
 
 {
-  const harness = settingsHarness({ snapshotPayload: snapshot, prompt: 'Review this pull request', configExtra: {
-    supportsEditablePrompt: true, sshServers: [{ alias: 'build', agent: 'claude' }], sshAgents: [{ id: 'claude', label: 'Claude Code' }],
-  } })
+  const harness = settingsHarness({ snapshotPayload: snapshot, prompt: 'Review this pull request', configExtra: sshDraftConfig })
   await harness.flush()
   harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'launch.title'))
   await harness.flush()
@@ -1463,6 +1465,44 @@ for (const [edited, early] of [[false, false], [true, false], [false, true]]) {
   assert.equal(request.body.draft, 'Review only the schema migration')
   assert.equal(request.body.url, original.url)
   assert.equal(request.body.section, 'review')
+  harness.dispose()
+}
+
+{
+  // Open on an SSH host behaves like a local launch: the menu shows its busy
+  // head while the host opens the terminal, closes with a toast on success,
+  // and stays open with the error when the launch fails.
+  const harness = settingsHarness({ snapshotPayload: snapshot, prompt: 'Review this pull request', configExtra: sshDraftConfig })
+  await harness.flush()
+  const trigger = () => harness.nodes().find((node) => node.props?.['aria-label'] === 'launch.title')
+  const head = () => harness.nodes().find((node) => node.props?.className === 'adx-launch-menu-head')
+  const openButton = () => harness.nodes().find((node) => node.type === 'button' && node.props.children.includes('launch.open'))
+  harness.click(trigger())
+  await harness.flush()
+  harness.change(labeledControl(harness, 'launch.machine', 'select'), 'build')
+  await harness.flush()
+  harness.host.holdLaunches = true
+  harness.click(openButton())
+  await harness.flush()
+  assert.equal(harness.launches.at(-1).body.sshAlias, 'build')
+  assert.deepEqual(flattenTree(head().props.children), ['launch.opening'], 'an SSH launch shows the busy head while it runs')
+  assert.equal(openButton().props.disabled, true, 'Open is disabled while the SSH launch runs')
+  harness.host.pendingLaunches.shift()()
+  harness.host.holdLaunches = false
+  await harness.flush()
+  assert.equal(harness.store.get().openMenu, null, 'a successful SSH launch closes the menu')
+  assert.ok(harness.store.get().toast, 'a successful SSH launch shows its toast')
+  harness.click(trigger())
+  await harness.flush()
+  harness.change(labeledControl(harness, 'launch.machine', 'select'), 'build')
+  await harness.flush()
+  harness.host.launchError = { code: 'open-failed', message: 'no terminal emulator found' }
+  harness.click(openButton())
+  await harness.flush()
+  assert.equal(harness.store.get().openMenu, 'review:pull:1', 'a failed SSH launch keeps the menu open')
+  const alert = harness.nodes().find((node) => node.props?.className === 'adx-launch-error')
+  assert.ok(alert && flattenTree(alert.props.children).includes('launch.failed'), 'a failed SSH launch shows its error')
+  assert.deepEqual(flattenTree(head().props.children), ['launch.openWith'], 'a failed SSH launch leaves the busy state')
   harness.dispose()
 }
 
@@ -1870,7 +1910,7 @@ function menuAction(harness, label) {
   await harness.flush()
   assert.equal(harness.launches[0].body.sshAlias, 'second')
   assert.equal(harness.launches[0].body.scenario, 'review-pr')
-  assert.equal(scenarioPicker(harness).props.value, 'review-pr')
+  assert.equal(harness.store.get().openMenu, null, 'a successful SSH launch closes the menu, as a local one does')
   assert.equal(harness.store.get().toast.text, 'launch.sshConnecting:second,Claude Code')
   harness.dispose()
 }
@@ -1892,6 +1932,7 @@ for (const trimmed of [null, { shown: 1, total: 2 }]) {
   harness.click(menuAction(harness, 'launch.prepare'))
   await harness.flush()
   assert.equal(harness.launches[0].body.urls.length, 2)
+  assert.equal(harness.store.get().openMenu, null, 'a successful SSH launch closes the section menu')
   assert.equal(harness.store.get().toast.text,
     'launch.sshConnecting:build,Claude Code' + 'launch.terminalFallback' + (trimmed ? 'launch.trimmed:1,2' : ''),
     'SSH confirmation names the destination, flags the terminal fallback and keeps the trimmed count')
