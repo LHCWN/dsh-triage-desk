@@ -307,7 +307,8 @@ broken connection opens the card and says what to do; a missing permission
 is named as the token page names it. With a self-hosted GitCode (`GC_HOST`)
 and no token found, the card names that host instead of the steps above: the
 token variables don't count there, only a `gc` login to that host does, and
-self-hosted GitCode isn't fully supported yet.
+self-hosted GitCode isn't fully supported yet. A `GC_HOST` that isn't a host
+name (such as `localhost:8080`) is named as such.
 
 **Other ways to connect and details**, folded at the bottom of the card:
 

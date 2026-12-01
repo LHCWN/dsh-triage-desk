@@ -107,10 +107,11 @@ function forgesMeta(reads) {
 }
 
 /**
- * `item`, with `unsupportedHost` when its link is a web link its forge's
- * launch module doesn't parse (a self-hosted GitCode's, `GC_HOST`): the
- * link's host, so the panel disables the row's launch and says why. The
- * launch route refuses such a row by the same `parseUrl`.
+ * `item`, with `unsupportedHost` when its link is on a web host its forge's
+ * launch module parses no link of (a self-hosted GitCode's, `GC_HOST`): that
+ * host, so the panel disables the row's launch and says why. The launch
+ * route refuses such a row by the same `parseUrl`. A link the forge refuses
+ * on one of its own hosts is not marked: its host is not the reason.
  */
 function withLaunchHost(item, adapter) {
   if (typeof item.url !== 'string' || adapter.parseUrl(item.url) !== null) return item
@@ -120,7 +121,10 @@ function withLaunchHost(item, adapter) {
   } catch {
     return item
   }
-  return url.protocol === 'https:' || url.protocol === 'http:' ? { ...item, unsupportedHost: url.hostname } : item
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return item
+  // Whether the forge parses a plain repository link on that host.
+  const ownHost = adapter.parseUrl(`${url.protocol}//${url.host}/owner/repo`) !== null
+  return ownHost ? item : { ...item, unsupportedHost: url.hostname }
 }
 
 /**

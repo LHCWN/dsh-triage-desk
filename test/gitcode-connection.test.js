@@ -116,6 +116,10 @@ test('with no token found, the state still names a self-hosted GC_HOST, so the c
   const account = createGitcodeAccount({ lookup: async () => lookedUp(null, host), clock })
   const { state, source, host: shown, selfHosted } = await checkGitcodeConnection({ account, transport: unused, clock })
   assert.deepEqual({ state, source, host: shown, selfHosted }, { state: 'no-token', source: null, host: 'git.example.com', selfHosted: true })
+  assert.equal((await checkGitcodeConnection({ account, transport: unused, clock })).invalidHost, false)
+  host = 'localhost:8080'
+  const invalid = await checkGitcodeConnection({ account, transport: unused, clock })
+  assert.deepEqual([invalid.host, invalid.selfHosted, invalid.invalidHost], ['localhost:8080', true, true], 'a GC_HOST that is no host name says so: no gc login can help')
   host = 'gitcode.com'
   assert.equal(await account.refresh(), true, 'a changed GC_HOST is a change, so the kept status is dropped')
   assert.equal(account.status(), null)

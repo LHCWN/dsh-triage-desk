@@ -261,8 +261,9 @@ files `npm pack` ships and fails on a missing one.
   which writes one there; identity fields
   only, never an email), `connection.js` (the Settings
   card's state: `checkGitcodeConnection`, `noteGitcodeRead`; `host` from
-  the account's last lookup, token or not, and `selfHosted` from
-  `credential.js`'s `PUBLIC_HOSTS`), `settings.js`
+  the account's last lookup, token or not, `selfHosted` from
+  `credential.js`'s `PUBLIC_HOSTS` and `invalidHost` from its
+  `normalizeHost`), `settings.js`
   (`gitcodeSettings`), `links.js` (`parseGitcodeUrl`, both web hosts),
   `slug.js` (nested owners), and its launch module ([Launching](#launching)):
   `launch.js` (`gitcodeLaunch`: the public web hosts as links and remote
@@ -335,8 +336,9 @@ files `npm pack` ships and fails on a missing one.
     the pills don't read (GitHub: `reviewDecision`, `mergeable`,
     `mergeStateStatus`) and is copied onto the row unchanged; it cannot
     replace a field the classifier sets. GitCode's is empty. A row whose
-    web link its forge's `parseUrl` refuses (a self-hosted GitCode's) also
-    carries `unsupportedHost`, the link's host (`snapshot.js`).
+    web link is on a host its forge's `parseUrl` parses no link of (a
+    self-hosted GitCode's) also carries `unsupportedHost`, that host
+    (`snapshot.js`).
 - `launcher.js` — the launcher layer's public entry: named re-exports only.
   Names it does not re-export are internal to `launcher/`. Modules:
   - `agent-command.js` — `commandWords` (static word decoding with raw spans),
@@ -883,8 +885,8 @@ its route and the `forges.gitcode` block of a save. `launchForges` lists the
 forges whose rows can launch an agent (`FORGE_LAUNCH`); a row of another
 forge gets a disabled launch button and stays out of section groups, and
 without the list the client keeps its older rule (rows with GitHub URLs).
-A snapshot row whose web link its forge's launch module doesn't parse (a
-self-hosted GitCode's) carries `unsupportedHost`, the link's host
+A snapshot row whose web link is on a host its forge's launch module parses
+no link of (a self-hosted GitCode's) carries `unsupportedHost`, that host
 (`withLaunchHost` in `snapshot.js`, by the adapter's `parseUrl`): it gets a
 disabled launch button that names the host and stays out of section groups
 too. An older host sends no such field; the client enables the row and the

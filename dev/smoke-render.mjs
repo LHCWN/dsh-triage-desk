@@ -3865,31 +3865,36 @@ const openSettings = async (harness, t = (key) => key) => {
 {
   // A self-hosted GC_HOST with no token found: the card names the host, says
   // self-hosted GitCode isn't fully supported, and suggests no token variable
-  // (they don't count for that host), in its steps or its details. A public
-  // host with no token still gets the export step.
+  // (they don't count for that host) and no launch, in its steps or its
+  // details. A GC_HOST that is no host name says so instead. A public host
+  // with no token still gets the export step.
   for (const lang of ['en', 'zh']) {
     const tr = dictionaryT(lang)
     for (const platform of ['linux', 'win32']) {
-      const command = platform === 'win32' ? 'gitcode auth login' : 'gc auth login'
-      const harness = settingsHarness({ snapshotPayload: inbox(), t: tr, configExtra: { ...gitcodeConfig, platform } })
-      harness.host.gitcode = gitcodeState('no-token', { host: 'git.example.com', selfHosted: true })
-      await openSettings(harness, tr)
-      harness.click(summaryOf(harness, tr('settings.gitcodeTitle')))
-      const text = harness.text()
-      const label = lang + ' ' + platform
-      assert.ok(text.includes(tr('settings.gitcodeSelfHosted', { host: 'git.example.com', command })), label + ': the host is named: ' + text)
-      for (const variable of ['GITCODE_TOKEN', 'GC_TOKEN', 'ATOMGIT_TOKEN', 'setx', 'export ']) assert.ok(!text.includes(variable), label + ': no ' + variable)
-      assert.ok(!harness.nodes().some((node) => node.props?.className === 'adx-gitcode-command'), label + ': no command to copy')
-      assert.ok(!harness.nodes().some((node) => node.props?.href === GITCODE_TOKEN_PAGE), label + ': no public token page')
-      assert.ok(harness.nodes().some((node) => node.type === 'button' && flattenTree(node.props.children).includes(tr('settings.gitcodeCheck'))), label + ': Check again')
-      assert.ok(detailsOf(harness, tr('settings.gitcodeDetails')), label + ': the details stay reachable')
-      harness.dispose()
+      for (const [host, line, other] of [
+        ['git.example.com', tr('settings.gitcodeSelfHosted', { host: 'git.example.com' }), tr('settings.gitcodeInvalidHost', { host: 'git.example.com' })],
+        ['localhost:8080', tr('settings.gitcodeInvalidHost', { host: 'localhost:8080' }), tr('settings.gitcodeSelfHosted', { host: 'localhost:8080' })],
+      ]) {
+        const harness = settingsHarness({ snapshotPayload: inbox(), t: tr, configExtra: { ...gitcodeConfig, platform } })
+        harness.host.gitcode = gitcodeState('no-token', { host, selfHosted: true, invalidHost: host === 'localhost:8080' })
+        await openSettings(harness, tr)
+        harness.click(summaryOf(harness, tr('settings.gitcodeTitle')))
+        const text = harness.text()
+        const label = lang + ' ' + platform + ' ' + host
+        assert.ok(text.includes(line) && !text.includes(other), label + ': the host is named: ' + text)
+        for (const unwanted of ['GITCODE_TOKEN', 'GC_TOKEN', 'ATOMGIT_TOKEN', 'setx', 'export ', 'auth login', tr('settings.gitcodeAgents')]) assert.ok(!text.includes(unwanted), label + ': no ' + unwanted)
+        assert.ok(!harness.nodes().some((node) => node.props?.className === 'adx-gitcode-command'), label + ': no command to copy')
+        assert.ok(!harness.nodes().some((node) => node.props?.href === GITCODE_TOKEN_PAGE), label + ': no public token page')
+        assert.ok(harness.nodes().some((node) => node.type === 'button' && flattenTree(node.props.children).includes(tr('settings.gitcodeCheck'))), label + ': Check again')
+        assert.ok(detailsOf(harness, tr('settings.gitcodeDetails')), label + ': the details stay reachable')
+        harness.dispose()
+      }
     }
     const harness = settingsHarness({ snapshotPayload: inbox(), t: tr, configExtra: gitcodeConfig })
     harness.host.gitcode = gitcodeState('no-token')
     await openSettings(harness, tr)
     harness.click(summaryOf(harness, tr('settings.gitcodeTitle')))
-    assert.ok(harness.text().includes('export GITCODE_TOKEN=<token>') && !harness.text().includes(tr('settings.gitcodeSelfHosted', { host: 'gitcode.com', command: 'gc auth login' })), lang + ': the public host keeps its steps')
+    assert.ok(harness.text().includes('export GITCODE_TOKEN=<token>') && harness.text().includes(tr('settings.gitcodeAgents')) && !harness.text().includes(tr('settings.gitcodeSelfHosted', { host: 'gitcode.com' })), lang + ': the public host keeps its steps')
     harness.dispose()
   }
 }

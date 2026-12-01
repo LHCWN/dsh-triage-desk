@@ -332,7 +332,8 @@ window.__ModuleLoader__.load({
       'settings.gitcodeConnected': 'Connected as @{login}',
       'settings.gitcodeSource': 'Token from {source}',
       'settings.gitcodeHost': 'Self-hosted GitCode at {host}, set by GC_HOST.',
-      'settings.gitcodeSelfHosted': 'GC_HOST names a self-hosted GitCode at {host}, which Triage Desk doesn’t fully support yet: its token is read only from a gc CLI login to that host ({command}), and its rows can’t launch agents.',
+      'settings.gitcodeSelfHosted': 'GC_HOST names a self-hosted GitCode at {host}, which Triage Desk doesn’t fully support yet: its token is read only from the gc CLI’s login to that host, and its rows can’t launch agents.',
+      'settings.gitcodeInvalidHost': 'GC_HOST is set to {host}, which isn’t a host name, so no GitCode token is looked up. Set it to your GitCode’s host name, such as code.example.com, or remove it, then check again.',
       'settings.gitcodeWhere.process': '{variable} in DSH’s environment',
       'settings.gitcodeWhere.shell': '{variable} in your shell profile',
       'settings.gitcodeWhere.user': '{variable} in your user environment',
@@ -849,7 +850,8 @@ window.__ModuleLoader__.load({
       'settings.gitcodeConnected': '已连接为 @{login}',
       'settings.gitcodeSource': '令牌来自{source}',
       'settings.gitcodeHost': '自托管 GitCode：{host}，由 GC_HOST 指定。',
-      'settings.gitcodeSelfHosted': 'GC_HOST 指定了自托管 GitCode：{host}。Triage Desk 尚未完全支持自托管 GitCode：只从 gc CLI 对该主机的登录中读取令牌（{command}），其行也不能启动智能体。',
+      'settings.gitcodeSelfHosted': 'GC_HOST 指定了自托管 GitCode：{host}。Triage Desk 尚未完全支持自托管 GitCode：只从 gc CLI 对该主机的登录中读取令牌，其行也不能启动智能体。',
+      'settings.gitcodeInvalidHost': 'GC_HOST 设置为 {host}，这不是主机名，因此不会查找 GitCode 令牌。请把它设为你的 GitCode 主机名（如 code.example.com）或删除它，然后重新检查。',
       'settings.gitcodeWhere.process': ' DSH 环境中的 {variable}',
       'settings.gitcodeWhere.shell': ' shell 配置文件中的 {variable}',
       'settings.gitcodeWhere.user': '用户环境变量 {variable}',
@@ -5911,8 +5913,6 @@ window.__ModuleLoader__.load({
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'failed' },
             t('settings.gitcodeCheckFailed', { message: state.gitcodeError })))
         }
-        // On Windows the CLI is `gitcode`: `gc` is PowerShell's Get-Content alias, and the CLI installs both names.
-        const gcLogin = (windows ? 'gitcode' : 'gc') + ' auth login'
         // Creating the token: GitCode's token page (a self-hosted token is made on
         // that host, whose page isn't known) and what to set to Read-only there.
         const tokenStep = () => [
@@ -5928,7 +5928,8 @@ window.__ModuleLoader__.load({
           h('summary', { className: 'adx-advanced-summary' }, t('settings.gitcodeDetails')),
           // The token variables and the public token guide don't apply to a self-hosted GitCode.
           !gitcodeSelfHosted && [
-            h('p', { className: 'adx-form-note', key: 'gc' }, t('settings.gitcodeSetupGc', { command: gcLogin })),
+            // On Windows the CLI is `gitcode`: `gc` is PowerShell's Get-Content alias, and the CLI installs both names.
+            h('p', { className: 'adx-form-note', key: 'gc' }, t('settings.gitcodeSetupGc', { command: (windows ? 'gitcode' : 'gc') + ' auth login' })),
             h('p', { className: 'adx-form-note', key: 'order' }, t('settings.gitcodeSetupOrder'), ' ',
               h('a', { className: 'adx-link', href: GITCODE_TOKEN_DOC_URL, target: '_blank', rel: 'noreferrer noopener' }, t('settings.gitcodeTokenHelp'))),
           ],
@@ -5937,13 +5938,14 @@ window.__ModuleLoader__.load({
             h('ul', { className: 'adx-gitcode-sections', key: 'list' }, state.gitcodeSections.map((id) =>
               h('li', { key: id }, t('settings.gitcodeSectionLine', { section: t('section.' + id), what: t('settings.gitcodeSection.' + id) })))),
           ],
-          h('p', { className: 'adx-form-note' }, t('settings.gitcodeAgents')))
+          // A self-hosted GitCode's rows launch no agents.
+          !gitcodeSelfHosted && h('p', { className: 'adx-form-note' }, t('settings.gitcodeAgents')))
         if (gitcode === null || gitcode.state === 'no-token') {
           const command = windows ? 'setx GITCODE_TOKEN "<token>"' : 'export GITCODE_TOKEN=<token>'
           rows.push(h('p', { className: 'adx-form-note', key: 'intro' }, t('settings.gitcodeIntro')))
           // The token variables don't count for a self-hosted host, so no step suggests one.
           if (gitcodeSelfHosted) rows.push(
-            h('p', { className: 'adx-form-note', key: 'self-hosted' }, t('settings.gitcodeSelfHosted', { host: gitcode.host, command: gcLogin })),
+            h('p', { className: 'adx-form-note', key: 'self-hosted' }, t(gitcode.invalidHost === true ? 'settings.gitcodeInvalidHost' : 'settings.gitcodeSelfHosted', { host: gitcode.host })),
             h('div', { className: 'adx-auth-actions', key: 'check' }, checkButton))
           else rows.push(h('ol', { className: 'adx-steps', key: 'steps' },
             h('li', { key: 'token' }, tokenStep()),

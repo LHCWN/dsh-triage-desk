@@ -9,7 +9,7 @@
 
 import { ForgeError } from '../contract.js'
 import { createGitcodeClient } from './api.js'
-import { PUBLIC_HOSTS } from './credential.js'
+import { normalizeHost, PUBLIC_HOSTS } from './credential.js'
 import { utcIso } from './facts.js'
 
 /**
@@ -18,6 +18,7 @@ import { utcIso } from './facts.js'
  * @property {{ variable: string, where: string } | { file: 'gc' } | null} source  where the token came from
  * @property {string} host  the host, also with no token: `gitcode.com`, `atomgit.com` or a self-hosted `GC_HOST`
  * @property {boolean} selfHosted  whether `host` is a self-hosted GitCode, not one of its public hosts
+ * @property {boolean} invalidHost  whether `host` is a `GC_HOST` that is not a host name (`localhost:8080`)
  * @property {string | null} login  the account, once GitCode answered
  * @property {{ path: string, name: string }[] | null} orgs  the organizations `/users/orgs` lists
  * @property {string | null} expiresAt  when the token expires, as GitCode reports it
@@ -51,6 +52,8 @@ const empty = (credential, host) => ({
   source: credential === null ? null : credential.source,
   host,
   selfHosted: !PUBLIC_HOSTS.includes(host),
+  // A GC_HOST that is no host name finds no token at all, so no gc login can help.
+  invalidHost: normalizeHost(host) === null,
   login: null,
   orgs: null,
   expiresAt: null,

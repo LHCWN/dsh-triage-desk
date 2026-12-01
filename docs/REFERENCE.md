@@ -183,7 +183,7 @@ The Settings card shows which variable was used (or "the gc
 login"), never the token, and names the host `GC_HOST` sets whether or not
 a token is found (the connection's `host`: `GC_HOST` as a host name, as set
 when it is not one, else `gitcode.com`; `selfHosted` when it is neither
-public host).
+public host, `invalidHost` when it is not a host name).
 
 **Token permissions.** The inbox only reads. Under **Select scopes** on
 GitCode's token page, each section and item is Read-write, Read-only or
@@ -555,7 +555,8 @@ links under its own heading, with GitCode's tooling note under GitCode's.
   them only when the template asks for them.
 - *Self-hosted.* Rows of a self-hosted GitCode (`GC_HOST`) can't launch
   agents yet. The snapshot marks such a row with its link's host
-  (`unsupportedHost`); its launch button is disabled with a title that says
+  (`unsupportedHost`, set when the forge's launch `parseUrl` parses no link
+  on that host); its launch button is disabled with a title that says
   why, and a group launch from the panel leaves it out. A launch or group
   that includes such a row anyway (an older panel, a direct request) is
   refused with the reason.
@@ -633,7 +634,9 @@ steps are replaced by one line that names the host, says self-hosted GitCode
 isn't fully supported yet, that its token is read only from a `gc` login to
 that host and that its rows can't launch agents, plus **Check again**; no
 token variable is suggested there or in the folded details, which drop the
-variable order and the `gc` sign-in line for a self-hosted host. A rejected token or a missing permission shows the
+variable order, the `gc` sign-in line and the agents line for a self-hosted
+host. A `GC_HOST` that is not a host name gets a line saying so instead: no
+token is looked up for it, so it has to become a host name or go. A rejected token or a missing permission shows the
 token step again, unnumbered, under what went wrong. A
 check makes three requests: `/user`, `/users/orgs` and one `/user/pulls` row.
 It tells these states apart, and opens itself for all but the first:
