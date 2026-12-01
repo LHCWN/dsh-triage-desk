@@ -31,12 +31,18 @@ async function setup({ config = {}, ...fake } = {}) {
 const classified = (result) => classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW)
 const reasons = (rows) => rows.map((row) => `${row.id} ${row.reasonDetail}`)
 const reads = (api, path) => api.seen.filter((entry) => entry === path).length
+/** The detail reads of pull requests sent so far. */
+const detailReads = (api) => api.seen.filter((entry) => /^\/repos\/[^?]+\/pulls\/\d+$/.test(entry))
 
-/** A pull request in `repo` numbered `number` whose detail names the viewer as a tester (`accept`), and its notification. */
-function testRequest(repo, number, { accept = false, createdAt } = {}) {
-  const row = syntheticRow(repo, number)
+/**
+ * A pull request in `repo` numbered `number` whose detail names the viewer
+ * as a tester (`accept`), or nowhere with `tester: false`, and its
+ * notification at `createdAt`.
+ */
+function testRequest(repo, number, { accept = false, tester = true, createdAt } = {}) {
+  const detail = { ...syntheticRow(repo, number), assignees: [] }
   return {
-    detail: withViewer({ ...row, assignees: [] }, 'testers', accept),
+    detail: tester ? withViewer(detail, 'testers', accept) : detail,
     notice: notificationOf(`https://gitcode.com/${repo}/pull/${number}`, createdAt === undefined ? {} : { createdAt }),
   }
 }
@@ -75,22 +81,21 @@ test('a notified pull request a scope lists, or the viewer\'s own, is read once,
 })
 
 test('a notified pull request that asks nothing of the viewer is read once, and again only after a newer notification', async () => {
-  const news = { detail: { ...syntheticRow('cann/ops-nn', 601), assignees: [] }, notice: notificationOf('https://gitcode.com/cann/ops-nn/pull/601') }
+  const news = testRequest('cann/ops-nn', 601, { tester: false })
   const merged = { detail: { ...recorded('pull-detail-merged').body }, notice: notificationOf(`https://gitcode.com/atomgit-cli/cli/pull/${recorded('pull-detail-merged').body.number}`) }
   const requests = notifiedOnly([news, merged])
   const { api, adapter } = await setup({ requests })
   const first = await adapter.fetch()
   assert.deepEqual(classified(first).review, [])
   assert.deepEqual(first.facts.sources.flatMap((source) => source.pulls), [], 'no fact: neither asks anything of the viewer')
-  const detailReads = () => api.seen.filter((entry) => /^\/repos\/[^?]+\/pulls\/\d+$/.test(entry)).length
-  assert.equal(detailReads(), 2)
+  assert.equal(detailReads(api).length, 2)
   await adapter.fetch()
-  assert.equal(detailReads(), 2, 'the answer is kept while no newer notification came')
+  assert.equal(detailReads(api).length, 2, 'the answer is kept while no newer notification came')
   // The viewer is named a tester since, and notified again.
   requests.details['cann/ops-nn#601'] = withViewer(news.detail, 'testers', false)
   requests.notified.unshift(notificationOf('https://gitcode.com/cann/ops-nn/pull/601', { createdAt: '2026-11-30T11:00:00+08:00' }))
   const third = await adapter.fetch()
-  assert.equal(detailReads(), 3)
+  assert.equal(detailReads(api).length, 3)
   assert.deepEqual(reasons(classified(third).review), ['gitcode:pr:cann/ops-nn#601 direct test request'])
 })
 
@@ -130,19 +135,16 @@ test('notified pull requests outside the organization filter are not read', asyn
 
 test(`at most ${MAX_NOTIFIED} notified pull requests are read at once, newest notification first; the rest on the next refresh`, async () => {
   const total = MAX_NOTIFIED + 5
-  const pulls = Array.from({ length: total }, (_, index) => ({
-    detail: { ...syntheticRow('cann/ops-nn', 700 + index), assignees: [] },
-    notice: notificationOf(`https://gitcode.com/cann/ops-nn/pull/${700 + index}`, { createdAt: `2026-11-${String(29 - Math.floor(index / 4)).padStart(2, '0')}T${String(10 + (index % 4)).padStart(2, '0')}:00:00+08:00` }),
-  }))
+  const pulls = Array.from({ length: total }, (_, index) => testRequest('cann/ops-nn', 700 + index,
+    { tester: false, createdAt: `2026-11-${String(29 - Math.floor(index / 4)).padStart(2, '0')}T${String(10 + (index % 4)).padStart(2, '0')}:00:00+08:00` }))
   const { api, adapter } = await setup({ requests: notifiedOnly(pulls) })
   const first = await adapter.fetch()
-  const detailReads = () => api.seen.filter((entry) => /^\/repos\/cann\/ops-nn\/pulls\/\d+$/.test(entry))
-  assert.equal(detailReads().length, MAX_NOTIFIED)
-  assert.ok(!detailReads().includes(`/repos/cann/ops-nn/pulls/${700 + total - 1}`), 'the oldest notification waits')
+  assert.equal(detailReads(api).length, MAX_NOTIFIED)
+  assert.ok(!detailReads(api).includes(`/repos/cann/ops-nn/pulls/${700 + total - 1}`), 'the oldest notification waits')
   assert.deepEqual(first.warnings.map((warning) => [warning.code, warning.kind, warning.params]),
     [['prs-truncated', 'limit', { list: 'notified', read: MAX_NOTIFIED, total }]])
   const second = await adapter.fetch()
-  assert.equal(detailReads().length, total, 'only the five left are read')
+  assert.equal(detailReads(api).length, total, 'only the five left are read')
   assert.deepEqual(second.warnings, [])
 })
 

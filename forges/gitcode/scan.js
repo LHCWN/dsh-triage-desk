@@ -397,6 +397,19 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   }
   // By `updatedAt`, newest first; UTC ISO strings order as text, and an unknown time last.
   const newestFirst = (a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')
+  // GitCode paths compare without case, and a notification's link may spell
+  // one otherwise than a row's `full_path`: items match by lower-case ID.
+  const key = (fact) => fact.id.toLowerCase()
+  // One entry per item, at its newest: a page boundary, or several
+  // notifications about one item, list it twice.
+  const newestPerItem = (facts) => {
+    const byKey = new Map()
+    for (const fact of facts) {
+      const kept = byKey.get(key(fact))
+      if (kept === undefined || newestFirst(fact, kept) < 0) byKey.set(key(fact), fact)
+    }
+    return [...byKey.values()]
+  }
   const capped = (rows, list, what, max = MAX_PULLS) => {
     rows.sort(newestFirst)
     if (rows.length > max) {
@@ -409,21 +422,14 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   const shownMine = capped(mine, 'authored', 'of your pull requests')
 
   // Notified pull requests no list holds, each at its newest notification,
-  // except those a detail read found to ask nothing of the viewer since
-  // then. GitCode paths compare without case.
+  // except those a detail read found to ask nothing of the viewer since then.
   const windowStart = new Date(since).toISOString()
-  const key = (fact) => fact.id.toLowerCase()
-  const known = new Set([...requests, ...mine].map(key))
-  const notified = new Map()
-  for (const entry of items.notified) {
-    const pull = notifiedPull(entry, parseUrl)
-    if (pull === null || known.has(key(pull)) || !included(pull.repo.slug, sourceOf(pull.repo.slug, me), settings)) continue
-    const kept = notified.get(key(pull))
-    if (kept === undefined || (pull.at || '') > (kept.at || '')) notified.set(key(pull), pull)
-  }
   for (const [id, at] of cache.notified) if (at < windowStart) cache.notified.delete(id)
-  const unanswered = [...notified.values()].filter((pull) => !(cache.notified.get(pull.id) >= pull.at))
-    .map((pull) => ({ ...pull, updatedAt: pull.at }))
+  const known = new Set([...requests, ...mine].map(key))
+  const unanswered = newestPerItem(items.notified.map((entry) => notifiedPull(entry, parseUrl))
+    .filter((pull) => pull !== null && !known.has(key(pull)) && included(pull.repo.slug, sourceOf(pull.repo.slug, me), settings)))
+    .filter((pull) => !(cache.notified.get(key(pull)) >= pull.updatedAt))
+    .map((pull) => ({ ...pull, row: null, roles: [], notified: true }))
   const shownNotified = capped(unanswered, 'notified', 'notified pull requests', MAX_NOTIFIED)
 
   // Per pull request reads, CONCURRENCY at a time: review requests' details,
@@ -582,21 +588,22 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // after every check of the viewer's own pull requests: a read the deadline
   // or the budget cuts short leaves requests under review, not own pull
   // requests unchecked. `eachBounded` picks up work added while it runs.
+  // A notified pull request is a request only once its detail names the
+  // viewer; one closed, or naming them nowhere, is remembered as no request.
+  const readRequest = async (pull) => {
+    await readDetail(pull)
+    if (pull.notified) {
+      if (!pull.detail || !namesViewer(pull.detail, viewerIs)) {
+        if ((pull.detail || gone.has(pull.id)) && pull.updatedAt !== null) cache.notified.set(key(pull), pull.updatedAt)
+        return
+      }
+      pull.row = pull.detail
+    }
+    pull.accepted = Boolean(pull.detail) && viewerAccepted(pull.detail, viewerIs)
+    if (pull.accepted) work.push(() => readHistory(pull))
+  }
   const work = [
-    ...shownRequests.map((pull) => async () => {
-      await readDetail(pull)
-      pull.accepted = Boolean(pull.detail) && viewerAccepted(pull.detail, viewerIs)
-      if (pull.accepted) work.push(() => readHistory(pull))
-    }),
-    // A notified pull request is a request once its detail names the viewer;
-    // one closed, or naming them nowhere, is remembered as no request.
-    ...shownNotified.map((pull) => async () => {
-      await readDetail(pull)
-      if (pull.detail && namesViewer(pull.detail, viewerIs)) {
-        Object.assign(pull, { row: pull.detail, roles: [], request: true, accepted: viewerAccepted(pull.detail, viewerIs) })
-        if (pull.accepted) work.push(() => readHistory(pull))
-      } else if ((pull.detail || gone.has(pull.id)) && pull.at !== null) cache.notified.set(pull.id, pull.at)
-    }),
+    ...[...shownRequests, ...shownNotified].map((pull) => () => readRequest(pull)),
     ...checkOrder.flatMap((pull) => [
       () => readDetail(pull),
       () => readRuns(pull),
@@ -606,8 +613,9 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   await eachBounded(work, CONCURRENCY, () => stopped || aborted(), (task) => task())
 
   const facts = []
-  for (const pull of [...shownRequests, ...shownNotified.filter((each) => each.request)]) {
-    if (!gone.has(pull.id)) facts.push({ pull, fact: pullFact(pull.row, pull.detail || null, pull.roles, me, rereviewFacts(pull, me[0], viewerIs)) })
+  // A notified pull request without a row is no request, or was not read.
+  for (const pull of [...shownRequests, ...shownNotified]) {
+    if (!gone.has(pull.id) && pull.row !== null) facts.push({ pull, fact: pullFact(pull.row, pull.detail || null, pull.roles, me, rereviewFacts(pull, me[0], viewerIs)) })
   }
   const seen = new Set()
   for (const pull of shownMine) {
@@ -652,18 +660,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // link that is no issue or pull request is skipped. GitCode filters
   // notifications by `state` and `since` itself; one it marks read, or older
   // than the window, is still left out, and one without a time is kept.
-  // A notification's link may spell a path otherwise than the row's
-  // `full_path`: items match by lower-case ID (`key`).
-  const shownItems = (facts, list, what) => {
-    // One row per item, at its newest: a page boundary or several mentions of one item list it twice.
-    const byKey = new Map()
-    for (const fact of facts) {
-      if (fact === null || !included(fact.repo, sourceOf(fact.repo, me), settings)) continue
-      const kept = byKey.get(key(fact))
-      if (kept === undefined || newestFirst(fact, kept) < 0) byKey.set(key(fact), fact)
-    }
-    return capped([...byKey.values()], list, what, MAX_ITEMS)
-  }
+  const shownItems = (facts, list, what) =>
+    capped(newestPerItem(facts.filter((fact) => fact !== null && included(fact.repo, sourceOf(fact.repo, me), settings))), list, what, MAX_ITEMS)
   const issues = shownItems(items.assignedIssues.map((row) => issueFact(row, parseUrl)), 'assignedIssues', 'assigned issues')
   // A mention of a listed assigned issue adds nothing: the issue's row has its
   // title and labels, which a notification lacks. A mention of a listed pull

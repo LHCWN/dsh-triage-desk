@@ -539,8 +539,8 @@ export function issueFact(row, parseUrl) {
 
 /**
  * The pull request a `type=pull_request` notification is about, as `{ id,
- * repo, number, at }` (`repo` the link's `{ owner, name, slug }`, `at` the
- * notification's UTC ISO time or null), or null for another type or a link
+ * repo, number, updatedAt }` (`repo` the link's `{ owner, name, slug }`,
+ * `updatedAt` the notification's UTC ISO time or null), or null for another type or a link
  * that is no pull request. GitCode notifies each person a new pull request
  * names in a role, a tester too, whom no `/user/pulls` scope lists (#84).
  * The notification doesn't say why it was sent, so only a detail read tells
@@ -550,7 +550,7 @@ export function notifiedPull(entry, parseUrl) {
   if (!isObject(entry) || entry.type !== 'pull_request' || typeof entry.html_url !== 'string') return null
   const link = parseUrl(entry.html_url)
   if (link === null || link.kind !== 'pull') return null
-  return { id: itemId('pull', link.slug, link.number), repo: { owner: link.owner, name: link.name, slug: link.slug }, number: Number(link.number), at: utcIso(entry.created_at) }
+  return { id: itemId('pull', link.slug, link.number), repo: { owner: link.owner, name: link.name, slug: link.slug }, number: Number(link.number), updatedAt: utcIso(entry.created_at) }
 }
 
 /**
