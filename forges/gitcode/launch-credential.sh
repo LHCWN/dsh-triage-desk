@@ -107,28 +107,39 @@ END {
 # up. GNU and uutils timeout(1) send SIGTERM to the command's PID and its
 # process group, which stops a command an rc file started (it would keep the
 # output pipe open), then SIGKILL a second later (`-k 1`): an interactive
-# bash or zsh (the -lic probe) ignores SIGTERM (bash(1), zshmisc(1)). The PID
-# matters because an interactive zsh that can open the terminal takes a
-# process group of its own (job control); GNU signals it "in case it has
-# itself become group leader" (cleanup() in coreutils' timeout.c), and
-# uutils 0.10 was measured doing the same. Any other timeout(1) is not used:
-# macOS's signals only its own group, so that zsh runs on and the launch
-# waits for it (issue 137), and busybox's may lack -k. Without one, a
-# watchdog stops the shell by PID: it pauses it, kills the commands it
-# started (pkill -P, on macOS and procps), then kills it.
+# bash or zsh (the -lic probe) ignores SIGTERM (bash(1), zshmisc(1)). GNU
+# signals the PID "in case it has itself become group leader" (cleanup() in
+# coreutils' timeout.c); uutils 0.10 was measured doing the same. Any other
+# timeout(1) is not used, its behaviour not being verified here: the review
+# in issue 137 reports that macOS's signals only its own group, which a zsh
+# with job control leaves, and busybox's may lack -k. Without one, a
+# watchdog kills the shell and everything it started (td_gc_kill_tree).
 # dev/smoke-gitcode-launch.mjs checks each case, with a BSD-style timeout(1).
 td_gc_run() {
   case $(timeout --version 2>/dev/null) in
     *'(GNU coreutils)'*|*'(uutils coreutils)'*)
-      timeout -k 1 "$td_gc_timeout" "$@"
-      return ;;
+      if timeout -k 1 1 true 2>/dev/null; then
+        timeout -k 1 "$td_gc_timeout" "$@"
+        return
+      fi ;;
   esac
   "$@" &
   td_gc_pid=$!
-  { sleep "$td_gc_timeout"; kill -s STOP "$td_gc_pid" && { pkill -KILL -P "$td_gc_pid"; kill -s KILL "$td_gc_pid"; }; } </dev/null >/dev/null 2>&1 &
+  { sleep "$td_gc_timeout"; td_gc_kill_tree "$td_gc_pid"; } </dev/null >/dev/null 2>&1 &
   td_gc_watch=$!
   wait "$td_gc_pid" 2>/dev/null || :
   kill "$td_gc_watch" 2>/dev/null || :
+}
+
+# Kills process $1 and every process it started, however deep: each is
+# paused first so it starts nothing more, then its children (from POSIX
+# `ps -A -o pid= -o ppid=`) get the same, then it is killed.
+td_gc_kill_tree() {
+  kill -s STOP "$1" 2>/dev/null || return 0
+  ps -A -o pid= -o ppid= 2>/dev/null | awk -v parent="$1" '$2 == parent { print $1 }' | while read -r td_gc_child; do
+    td_gc_kill_tree "$td_gc_child"
+  done
+  kill -s KILL "$1" 2>/dev/null || :
 }
 
 # Sets td_gc_source (where the token came from, "none", or "self-hosted
@@ -145,8 +156,15 @@ td_gitcode_credential() {
   fi
   # zsh and bash read their rc files only as interactive shells (-lic, with
   # `builtin` against an rc-file alias), others their profile as login shells.
+  # +m keeps job control off: otherwise an interactive zsh that can open the
+  # terminal moves to a process group of its own and takes the terminal,
+  # which it hands back on exit to the group it started in (timeout(1)'s,
+  # gone by then) or never, when it is killed, and the agent would start in
+  # the background. Measured with zsh 5.9 in a pty: with +m it stays in the
+  # launcher's group and leaves the terminal alone, and still reads .zshrc.
+  # bash keeps job control off here anyway, its stderr being no terminal.
   case ${td_gc_shell##*/} in
-    bash|zsh) td_gc_probe=$(td_gc_run "$td_gc_shell" -lic "builtin $td_gc_printf" </dev/null 2>/dev/null) || td_gc_probe= ;;
+    bash|zsh) td_gc_probe=$(td_gc_run "$td_gc_shell" +m -lic "builtin $td_gc_printf" </dev/null 2>/dev/null) || td_gc_probe= ;;
     *) td_gc_probe=$(td_gc_run "$td_gc_shell" -lc "$td_gc_printf" </dev/null 2>/dev/null) || td_gc_probe= ;;
   esac
   td_gc_found=$(printf '%s\n' "$td_gc_probe" | awk -v vars="$td_gc_vars" -v tokens="$td_gc_tokens" -v public="$td_gc_public" -v marker="$td_gc_marker" "$td_gc_awk") || td_gc_found=none

@@ -15,7 +15,8 @@
  *   - a POSIX login shell stuck in its profile is stopped at the probe's
  *     limit and leaves no process running, with the system's timeout(1), a
  *     BSD-style one whose probe shell leaves its process group, and the
- *     watchdog used without either;
+ *     watchdog used without either; in a terminal (a pty), a zsh probe,
+ *     ended or stopped, leaves the agent in the terminal's foreground;
  *   - the read and write commands the GitCode prompts give the agent
  *     (`gitcodeReadCommand`, `gitcodeWriteCommand`) are run against a local
  *     raw TCP server with a dummy token: the recorded request carries exactly
@@ -36,9 +37,27 @@ import { VARIABLES } from '../forges/gitcode/credential.js'
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { gitcodeReadCommand, gitcodeWriteCommand, GITCODE_API } from '../forges/gitcode/prompts.js'
 import { buildClipboardLauncherScript, buildWindowsClipboardLauncherScript } from '../launcher.js'
-import { removeOnExit } from './fixtures/platform.mjs'
+import { pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
 
 const windows = process.platform === 'win32'
+const PYTHON_PTY = windows ? null : pythonWithPty()
+/**
+ * Runs argv in a pty (Python's pty.spawn), as a launch runs in a terminal.
+ * Once the fake agent says `agent: done`, it types Ctrl-D, which ends the
+ * interactive shell the launcher leaves open after the agent.
+ */
+const PTY_RUN = [
+  'import os, pty, sys',
+  'tail = [b""]',
+  'def master_read(fd):',
+  '    data = os.read(fd, 1024)',
+  '    tail[0] = (tail[0] + data)[-64:]',
+  '    if b"agent: done" in tail[0]:',
+  '        tail[0] = b""',
+  '        os.write(fd, b"\\x04")',
+  '    return data',
+  'sys.exit(pty.spawn(sys.argv[1:], master_read) >> 8)',
+].join('\n')
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'triage-desk-gitcode-launch-'))
 removeOnExit(root)
 const realRoot = await fs.realpath(root)
@@ -87,13 +106,13 @@ function authJson(host, token) {
  * agent that reports whether it got `expect` as GITCODE_TOKEN. `home` files
  * are written first; `env` is the terminal's environment.
  */
-async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expect, loginShell, probeSeconds, withoutTimeout = false, tools = {} }) {
+async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expect, loginShell, probeSeconds, withoutTimeout = false, tools = {}, pty = false }) {
   const home = await makeHome(files)
   const bin = path.join(home, 'bin')
   await fs.mkdir(bin, { recursive: true })
   // `withoutTimeout`: PATH holds only the tools the lookup needs, without timeout(1), as on macOS.
   if (withoutTimeout) {
-    for (const tool of ['uname', 'sed', 'sleep', 'pkill']) {
+    for (const tool of ['uname', 'sed', 'sleep', 'ps']) {
       const file = which(tool)
       if (file) await fs.symlink(file, path.join(bin, tool))
     }
@@ -103,7 +122,10 @@ async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expe
   // The awk the snippet runs: each implementation in turn.
   await fs.writeFile(path.join(bin, 'awk'), `#!/bin/sh\nexec ${awk} "$@"\n`, { mode: 0o755 })
   const agent = path.join(bin, 'fake-agent')
-  await fs.writeFile(agent, '#!/bin/sh\nif [ -z "${GITCODE_TOKEN-}" ]; then echo "agent: no token"; elif [ "$GITCODE_TOKEN" = "$EXPECT" ]; then echo "agent: token ok"; else echo "agent: wrong token"; fi\nif [ -n "${GC_TOKEN-}" ]; then echo "agent: GC_TOKEN set"; fi\n', { mode: 0o755 })
+  await fs.writeFile(agent, '#!/bin/sh\nif [ -z "${GITCODE_TOKEN-}" ]; then echo "agent: no token"; elif [ "$GITCODE_TOKEN" = "$EXPECT" ]; then echo "agent: token ok"; else echo "agent: wrong token"; fi\nif [ -n "${GC_TOKEN-}" ]; then echo "agent: GC_TOKEN set"; fi\n' +
+    // In a terminal, the agent must be in its foreground process group, or it stops on its first read.
+    'if [ -n "${TD_PTY-}" ] && [ "$(ps -o pgid= -p $$ | tr -d \' \')" != "$(ps -o tpgid= -p $$ | tr -d \' \')" ]; then echo "agent: not in the terminal foreground"; fi\n' +
+    'if [ -n "${TD_PTY-}" ]; then echo "agent: done"; fi\n', { mode: 0o755 })
   const dir = await fs.mkdtemp(path.join(root, 'launch-'))
   const script = path.join(dir, 'launch.command')
   // `probeSeconds` shortens the login-shell probe's time limit for the stuck-shell cases.
@@ -111,9 +133,11 @@ async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expe
     .map((line) => (probeSeconds !== undefined && /^td_gc_timeout=\d+$/.test(line) ? 'td_gc_timeout=' + probeSeconds : line))
   assert.ok(probeSeconds === undefined || environment.includes('td_gc_timeout=' + probeSeconds), 'the probe has a time limit')
   await fs.writeFile(script, buildClipboardLauncherScript({ cwd: home, title: 'GitCode', bareCommand: agent, platform, environment }), { mode: 0o700 })
-  const result = spawnSync(shell, [script], {
+  // `pty`: the launcher runs in a terminal of its own, as a launch does.
+  const [command, args] = pty ? [PYTHON_PTY, ['-I', '-c', PTY_RUN, shell, script]] : [shell, [script]]
+  const result = spawnSync(command, args, {
     encoding: 'utf8', timeout: 20_000, input: '',
-    env: { ...baseEnv, HOME: home, PATH: withoutTimeout ? bin : bin + ':/usr/bin:/bin', EXPECT: expect ?? '', ...withHome({ SHELL: loginShell, ...env }, home) },
+    env: { ...baseEnv, HOME: home, PATH: withoutTimeout ? bin : bin + ':/usr/bin:/bin', EXPECT: expect ?? '', ...(pty ? { TD_PTY: '1' } : {}), ...withHome({ SHELL: loginShell, ...env }, home) },
   })
   return assertNoTokens(result.stdout + result.stderr, name)
 }
@@ -147,18 +171,22 @@ exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
  * interactive zsh does when it can open the terminal (job control), then
  * runs bash with the probe's arguments; bash -i ignores SIGTERM like zsh -i.
  */
-const GROUP_LEAVING_ZSH = `#!/bin/sh\nexec perl -e 'setpgrp(0, 0); exec @ARGV or exit 127' /bin/bash "$@"\n`
+const GROUP_LEAVING_ZSH = `#!/bin/sh\nexec perl -e 'setpgrp(0, 0); exec @ARGV or exit 127' ${which('bash')} "$@"\n`
 
 /**
- * The PIDs a stuck case's probe wrote into `files` of `dir` that still run;
- * each is killed, so a failed case leaves no spinning shell behind.
+ * The PIDs a stuck case's probe wrote into `files` of `dir` that still run
+ * one of the probe's commands; each is killed, so a failed case leaves no
+ * spinning shell behind.
  */
 async function leftoverProcesses(dir, files) {
   const left = []
   for (const file of files) {
     const pid = (await fs.readFile(path.join(dir, file), 'utf8')).trim()
-    // A zombie waiting for its new parent to reap it is gone too.
-    const running = () => /^[^Z]/.test(spawnSync('ps', ['-o', 'stat=', '-p', pid], { encoding: 'utf8' }).stdout.trim())
+    // A zombie waiting for its new parent to reap it is gone too, and a PID taken by another program isn't the probe's.
+    const running = () => {
+      const [stat = '', comm = ''] = spawnSync('ps', ['-o', 'stat=', '-o', 'comm=', '-p', pid], { encoding: 'utf8' }).stdout.trim().split(/\s+/)
+      return !stat.startsWith('Z') && /^-?(sh|bash|dash|zsh|sleep)$/.test(path.basename(comm))
+    }
     let alive = running()
     for (let tries = 0; alive && tries < 10; tries += 1) {
       await new Promise((resolve) => setTimeout(resolve, 100))
@@ -190,7 +218,7 @@ async function posixCredentialCases() {
   // A zsh script is what macOS launches (`.command` files run by zsh).
   const shells = await distinct([['sh', '/bin/sh', 'linux'], ['bash', which('bash'), 'linux'], ['dash', which('dash'), 'linux'], ['zsh', which('zsh'), 'darwin']])
   const mac = process.platform === 'darwin'
-  const hasPkill = Boolean(which('pkill'))
+  const hasPs = Boolean(which('ps'))
   const canLeaveGroup = Boolean(which('perl') && which('bash'))
   for (const [awkName, awk] of awks) {
     for (const [shellName, shell, platform] of shells) {
@@ -228,12 +256,13 @@ async function posixCredentialCases() {
       // leaves neither the shell nor a command it started running. Each writes its PID to $TD_PIDS.
       // Once per shell: with timeout(1) where it exists, and with the watchdog that replaces it.
       const loop = 'echo $$ > "$TD_PIDS/shell"\nwhile :; do :; done\n'
-      const command = 'echo $$ > "$TD_PIDS/shell"\n/bin/sh -c \'echo $$ > "$TD_PIDS/command"; exec sleep 30\'\n'
+      // A command waiting on another, not exec'd, so what holds the pipe is the shell's grandchild.
+      const command = 'echo $$ > "$TD_PIDS/shell"\n/bin/sh -c \'/bin/sh -c "echo \\$\\$ > \\"\\$TD_PIDS/grandchild\\"; exec sleep 30"; echo done\'\n'
       const stuck = awk !== awks[0][1] ? [] : [
         { what: 'a profile stuck in a loop', text: loop },
         { what: 'a profile stuck in a loop, without timeout(1)', text: loop, withoutTimeout: true },
         ...(mac || !which('timeout') ? [] : [{ what: 'a profile waiting on a command', text: command }]),
-        ...(!hasPkill ? [] : [{ what: 'a profile waiting on a command, without timeout(1)', text: command, withoutTimeout: true }]),
+        ...(!hasPs ? [] : [{ what: 'a profile waiting on a command, without timeout(1)', text: command, withoutTimeout: true }]),
         // macOS's timeout(1) misses an interactive zsh that took its own process group; the watchdog stops it by PID.
         // Under one launcher shell: the cases without timeout(1) run the watchdog under each.
         ...(!canLeaveGroup || shell !== shells[0][1] ? [] : [{ what: 'a probe shell that leaves the process group of a BSD timeout(1)', text: loop,
@@ -252,6 +281,28 @@ async function posixCredentialCases() {
         assert.match(out, /agent: token ok/, tag + ': ' + what + out)
         assert.ok(elapsed < 8000, `${tag}: ${what}: the launch went on after the probe's limit (${elapsed} ms)`)
         assert.ok(written.includes('shell'), `${tag}: ${what}: the probe shell ran its profile`)
+        assert.deepEqual(left, [], `${tag}: ${what}: no probe process is left running`)
+      }
+      // In a terminal, an interactive zsh can take a process group of its own and the terminal with it. After the
+      // probe, ended or stopped, the agent must still be in the terminal's foreground. Once, with zsh as the login shell.
+      const zsh = which('zsh')
+      // Stuck for the probe only: the interactive shell the launcher leaves open after the agent reads .zshrc too.
+      const loopOnce = 'if [ ! -e "$TD_PIDS/shell" ]; then echo $$ > "$TD_PIDS/shell"; while :; do :; done; fi\n'
+      const terminal =!PYTHON_PTY || !zsh || awk !== awks[0][1] || shell !== shells[0][1] ? [] : [
+        { what: 'a zsh login-shell export, in a terminal', files: { '.zshrc': 'export GITCODE_TOKEN=profile-token\n' }, expect: 'profile-token' },
+        { what: 'a zsh stuck in .zshrc, in a terminal', files: { '.zshrc': loopOnce }, stuck: true },
+        { what: 'a zsh stuck in .zshrc, in a terminal, with a BSD-style timeout(1)', files: { '.zshrc': loopOnce }, stuck: true, tools: { timeout: BSD_TIMEOUT } },
+      ]
+      for (const { what, files, expect = 'env-gitcode-token', stuck: isStuck = false, tools } of terminal) {
+        const pids = await fs.mkdtemp(path.join(root, 'pids-'))
+        const started = Date.now()
+        out = await runPosix({ name: tag + ': ' + what, shell, platform, awk, loginShell: zsh, files, tools, pty: true, expect,
+          env: { TD_PIDS: pids, ...(isStuck ? { GITCODE_TOKEN: 'env-gitcode-token' } : {}) }, probeSeconds: isStuck ? 1 : undefined })
+        const elapsed = Date.now() - started
+        const left = await leftoverProcesses(pids, await fs.readdir(pids))
+        assert.match(out, /agent: token ok/, tag + ': ' + what + out)
+        assert.doesNotMatch(out, /agent: not in the terminal foreground/, tag + ': ' + what + ': the agent owns the terminal' + out)
+        assert.ok(elapsed < 8000, `${tag}: ${what}: the launch went on after the probe's limit (${elapsed} ms)`)
         assert.deepEqual(left, [], `${tag}: ${what}: no probe process is left running`)
       }
       out = await run('nothing', { expect: '' })
