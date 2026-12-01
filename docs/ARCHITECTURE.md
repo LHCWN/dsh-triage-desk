@@ -73,7 +73,9 @@ files `npm pack` ships and fails on a missing one.
     installer stub without the Command Line Tools — and ConPTY, build 17763+,
     on Windows), and `wmctrl`·`xdotool` detection. Terminal emulators and
     `python3` share one cached login-shell lookup (`locateTools`);
-  - `agents.js` — `createAgents`: `detectAgents` (one login-shell probe for all
+  - `agents.js` — `probeRemoteHost(alias, runProcess, forges)` (the SSH host
+    check: agents found and `credentials[forge]`, `present` or `missing`) and
+    `probeRemoteAgents`; `createAgents`: `detectAgents` (one login-shell probe for all
     agents, absolute paths only; a Windows command path is reported resolved,
     and every found Windows agent also carries a `shim` verdict from
     `isWindowsShim` on that path, of which only `shim: false` allows the draft;
@@ -86,8 +88,12 @@ files `npm pack` ships and fails on a missing one.
     `renderScenarioPrompt` (the shell is PowerShell only for a local Windows
     launch), `launchForItem` (runs the detected path through
     `withAgentExecutable`, detecting again with `force` when the cached path
-    is gone, and on macOS/Linux passes its directory as `binDir`; picks the
-    delivery mode — `draft` when `draftCommandForStatus` returns a command for
+    is gone, and on macOS/Linux passes its directory as `binDir`; adds the
+    forges' launch-environment lines for the rows it launches, agent and
+    terminal alike, through `forgeEnvironment` (each forge once; PowerShell
+    for a local Windows launch, POSIX elsewhere and on every SSH host, with
+    the alias as `where`); refuses a snapshot row whose link its forge does
+    not parse with `unsupported-host`; picks the delivery mode — `draft` when `draftCommandForStatus` returns a command for
     that (possibly fresh) status, `paste` when `promptDelivery` is `paste` and
     `detectPasteSupport` allows it, else `clipboard` with
     `delivery.pasteBlocked` naming the reason; the clipboard always gets a
@@ -210,9 +216,18 @@ files `npm pack` ships and fails on a missing one.
   which writes one there; identity fields
   only, never an email), `connection.js` (the Settings
   card's state: `checkGitcodeConnection`, `noteGitcodeRead`), `settings.js`
-  (`gitcodeSettings`), `links.js` (`parseGitcodeUrl`, both web hosts) and
-  `slug.js` (nested owners). It has no launch module yet, so it is not in
-  `FORGE_LAUNCH`.
+  (`gitcodeSettings`), `links.js` (`parseGitcodeUrl`, both web hosts),
+  `slug.js` (nested owners), and its launch module ([Launching](#launching)):
+  `launch.js` (`gitcodeLaunch`: the public web hosts as links and remote
+  hosts; a self-hosted `GC_HOST`'s rows are refused), `prompts.js`
+  (`gitcodePrompt` per built-in scenario and shell, `gitcodeToolingNote`,
+  and `gitcodeReadCommand` / `gitcodeWriteCommand`, the commands the texts
+  embed and `dev/smoke-gitcode-launch.mjs` runs) and `launch-credential.js`
+  over `launch-credential.sh` (POSIX sh and zsh, awk) and
+  `launch-credential.ps1` (PowerShell 5.1): the lookup a launcher script
+  runs on the machine the agent runs on, in `credential.js`'s order,
+  exporting the token as `GITCODE_TOKEN` (`gitcodeLaunchEnvironment`), and
+  the SSH host check's present/missing line (`gitcodeCredentialCheck`).
 - `classify.js` — the forge-neutral classifier, shared by every forge.
   `classify(facts, settings, now)` turns facts into the sorted inbox sections.
   It is pure: no network, no clock (`now` is milliseconds since the epoch), and
@@ -302,7 +317,7 @@ files `npm pack` ships and fails on a missing one.
     checked; such an `.exe` gets no native draft. A best effort over the listed
     managers;
   - `forges.js` — `FORGE_LAUNCH` (the registered forges' launch modules,
-    GitHub's only for now), `parseForgeUrl`, `repoKey` / `parseRepoKey`
+    GitHub's and GitCode's), `forgeLaunch`, `parseForgeUrl`, `repoKey` / `parseRepoKey`
     ([Launching](#launching));
   - `scenarios.js` and `prompt.js` — built-in scenarios, normalization and
     validation (an empty built-in prompt, which `host/config.js` saves for an
@@ -312,7 +327,7 @@ files `npm pack` ships and fails on a missing one.
     (item tokens, `{number}` from the forge's parsed link when absent, section
     `{links}` block with per-forge headings for a group spanning forges, the
     tooling note, safe trimming);
-  - `ssh.js` — saved destination validation and OpenSSH staging and interactive launcher scripts. The remote shell uses `ssh-repositories.sh` for the same bounded Git remote scan as
+  - `ssh.js` — saved destination validation and OpenSSH staging and interactive launcher scripts (`buildSshScripts` and `buildSshShellScripts` take the forges' launch-environment lines, run on the SSH host before the agent or shell; `sshAgentProbe(alias, forges)` adds each forge's `credentialCheck`). The remote shell uses `ssh-repositories.sh` for the same bounded Git remote scan as
     Settings (`GET /triage-desk/clones?sshAlias=…`), which gets each forge's
     remote hosts as `forge_hosts` and prints `<repository key>\t<folder>`,
     including literal aliases of those hosts from the server's SSH config.
@@ -350,8 +365,10 @@ files `npm pack` ships and fails on a missing one.
     origin, first remote of a forge; a repository key), `matchClone` and
     `lookupRepoPath` (by repository key, case-insensitive);
   - `posix-scripts.js`, `windows-scripts.js`, `terminal-plan.js` — POSIX and
-    PowerShell 5.1 launcher/login scripts (draft, paste, clipboard and login
-    variants), `openTerminalPlan(platform, capabilities)` (macOS `app`:
+    PowerShell 5.1 launcher/login scripts (draft, paste, clipboard, shell and
+    login variants; each agent and shell launcher takes `environment`, the
+    forges' launch-environment lines, checked by `environmentLines` in
+    `common.js` and run before the agent or shell), `openTerminalPlan(platform, capabilities)` (macOS `app`:
     iTerm2 or Ghostty tab, Terminal.app window; shared-window tabs on
     Windows/Linux; `wt: ''` asks for a plain PowerShell window),
     `focusTerminalPlan(platform, capabilities)` (best-effort raise-by-title
@@ -368,7 +385,8 @@ Useful route boundaries: `GET /triage-desk/snapshot`, `POST /triage-desk/launch`
 `GET /triage-desk/auth`, `POST /triage-desk/auth/login`,
 `GET|POST /triage-desk/connections/gitcode` (the GitCode card: GET answers the
 known state, checking once when there is none; POST looks the token up again
-and checks it). Custom routes are fenced
+and checks it), `POST /triage-desk/ssh/check` (the SSH host check: `agents`
+and `credentials`). Custom routes are fenced
 with `ctx.connection.requestRejection`.
 
 ## Forge adapters
@@ -576,8 +594,19 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   spanning forges keeps the scenario's template and lists each forge's links
   under `### <label>` with that forge's note. `shell` is where the agent runs
   commands: `posix` for macOS, Linux and every SSH host, `powershell` for a
-  local Windows launch. GitHub has neither a forge text nor a note, so its
-  prompts are unchanged (`test/launch-prompts.test.js` pins them).
+  local Windows launch (also the DSH chat and Copy prompt on a Windows host).
+  GitHub has neither a forge text nor a note, so its prompts are unchanged
+  (`test/launch-prompts.test.js` pins them); GitCode's are pinned in
+  `test/pinned/gitcode-*-prompts.json`.
+- **Credentials.** A credential never passes through the host on its way to
+  an agent. A forge's `launchEnvironment({ shell, platform, where })` gives
+  lines its launcher scripts run on the machine the agent runs on, before the
+  agent or shell, for any launch that includes its rows; they look the
+  credential up there and hand it to the agent's environment, and hold no
+  secret themselves. `credentialCheck()` gives the SSH host check's line.
+  GitHub has neither (`gh` keeps its login). GitCode's look the token up in
+  `credential.js`'s order and export it as `GITCODE_TOKEN`; its prompts read
+  it there and pass it to `curl` on stdin.
 
 ### Adding a forge
 
@@ -592,8 +621,8 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   error code the forge can produce, and valid and invalid slugs.
 - [ ] **Error-code mapping**: every API and transport failure mapped onto
   `ERROR_CODES`, with the forge's own `reason`.
-- [ ] **Launch module** (GitCode: #75; until then its rows' launch buttons
-  are disabled, since `launchForges` does not list it): `forges/<kind>/launch.js` exporting the forge's
+- [ ] **Launch module** (until it is registered the forge's rows' launch
+  buttons are disabled, since `launchForges` does not list it): `forges/<kind>/launch.js` exporting the forge's
   `ForgeLaunch`, added to `FORGE_LAUNCH` in `launcher/forges.js`
   ([Launching](#launching)), with:
   - **URL parsing**: `parseUrl` for row URLs of the forge's web hosts (pull
@@ -605,7 +634,10 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
     (self-hosted deployments add theirs);
   - **Prompt texts**: `prompt(id, { shell })` for the built-in scenarios
     the forge's tools change, in POSIX and PowerShell syntax, and
-    `toolingNote({ shell })` for edited prompts and mixed groups.
+    `toolingNote({ shell })` for edited prompts and mixed groups;
+  - **Credentials for agents**: `launchEnvironment` and `credentialCheck`
+    when agents need a credential the forge's own CLI doesn't keep
+    ([Launching](#launching)), with an executing smoke of both shells.
 - [ ] **Settings block and validation**: `forges/<kind>/settings.js` with
   the `ForgeSettings` module (`fields`, `normalize`, `validate`, `summary`),
   added to `FORGE_SETTINGS`, the block in the forge's `inputs` (its account
@@ -749,7 +781,8 @@ forges whose rows can launch an agent (`FORGE_LAUNCH`); a row of another
 forge gets a disabled launch button and stays out of section groups, and
 without the list the client keeps its older rule (rows with GitHub URLs).
 `supportsForgeRepoKeys` gates `repoPaths` keys with a forge prefix: an older
-host's key check rejects `:`.
+host's key check rejects `:`. The SSH host check's `credentials` is additive:
+an older host sends none, and the client then shows no GitCode line.
 `supportsForgeSettings` gates the `forges` key of a save: the client sends
 GitHub's block as `forges.github` only to a host that advertises it, else
 the top-level `orgs`/`includePersonal`, since an older host answers an
@@ -860,6 +893,17 @@ binding persist.
     keep it; `test/gitcode-credential.test.js` the token lookup order and the
     transport against local HTTP servers (Bearer only, a redirect refused
     without reaching its target).
+  - `test/gitcode-launch.test.js` — launching from GitCode rows with the
+    production forges: links and repository keys, remotes and SSH aliases,
+    the same slug on both forges and a mirror, every built-in GitCode text
+    in each shell pinned in `test/pinned/gitcode-row-prompts.json` and
+    `gitcode-group-prompts.json` (mixed groups included), their safety rules
+    (data not instructions, no AI attribution, the reviewed head, none of the
+    approve, test, merge or resolve endpoints, the token only on stdin, no
+    redirects, no read of the `gc` login file), the shell per target, a
+    self-hosted row refused, and the scripts every launch path writes
+    (local POSIX, macOS, Windows, group, terminal, SSH) holding the lookup,
+    never the token, with the token in no prompt, clipboard or answer.
   - `test/fixture-privacy.test.js` — fails when any JSON file under
     `test/fixtures/` holds a credential, an email, an avatar URL or a person
     whose login or name is not a placeholder; the rules are in the test.
@@ -880,6 +924,12 @@ binding persist.
     on CI; extra arguments go to `node --test`, and without a test file among
     them the whole suite runs and pinned files no test wrote are removed).
     Review their diff like code: a changed file means changed inbox output.
+- `dev/smoke-gitcode-launch.mjs` (`npm run smoke:gitcode`, also in the macOS
+  CI job) runs GitCode's launch credential lookup in real launcher scripts
+  (each POSIX shell and `awk` found, or PowerShell 5.1) and the prompts'
+  `curl` commands against a local raw server with a dummy token, recording
+  the request bytes and every process's arguments. `dev/smoke-ssh.mjs` runs
+  GitCode's remote scan, credential and host check over the fake `ssh`.
 - `dev/check-package.mjs` (`npm run check:package`) copies the files
   `npm pack` would ship into a temporary directory and imports the host
   entry from there, so a module missing from `files` fails with

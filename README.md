@@ -32,7 +32,7 @@ a named SSH host. The inbox reads GitHub through the signed-in local CLI.
 - **Agent tool**: `triage_desk` gives a DSH agent the same snapshot and can open a terminal on request.
 - **Sources and languages**: personal repositories plus up to 10 organizations; the panel follows the DSH language (English or Chinese).
 - **Large organizations**: organizations as big as `llvm` load in a lighter mode instead of failing ([details](docs/REFERENCE.md#large-sources)).
-- **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review**, those you accepted that got new commits or a reply from the author since under **Awaiting my re-review**, your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, and issues assigned to you and unread mentions under **Needs your action**, next to GitHub's ([setup](#gitcode-atomgit)).
+- **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review**, those you accepted that got new commits or a reply from the author since under **Awaiting my re-review**, your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, and issues assigned to you and unread mentions under **Needs your action**, next to GitHub's. Agents launch from GitCode rows too ([setup](#gitcode-atomgit)).
 
 <img src="docs/screenshots/reviews.png" width="900" alt="Reviews tab showing a PR with new commits since my review and feedback on my own PRs">
 
@@ -126,7 +126,9 @@ tab or window. If the included PRs all belong to one repository, the launcher
 looks for a matching working copy, locally or on the selected SSH server.
 
 Once you send it, the review scenarios post one GitHub review of inline comments
-tagged `[P1]`–`[P3]` on the head commit they reviewed, and never approve. The fix and reply scenarios wait for your
+tagged `[P1]`–`[P3]` on the head commit they reviewed, and never approve. On a
+GitCode row they post single comments instead, since GitCode has no batched
+review, starting with a summary that names the commit they reviewed. The fix and reply scenarios wait for your
 OK before pushing or posting; triage only reports back. None of them add AI
 attribution.
 
@@ -283,9 +285,26 @@ repositories toggle. It tells a missing token, a rejected or expired token, a
 missing permission, a rate limit and an unreachable GitCode apart. Comments
 from accounts recognised as bots, and slash commands such as `/retest`, are
 neither feedback nor a reply. With
-sources of both forges, source chips read "GitCode · cann", rows show a small
-forge mark, and agents can't yet be launched from GitCode rows. Details and
-limits: [reference](docs/REFERENCE.md#gitcode-atomgit).
+sources of both forges, source chips read "GitCode · cann" and rows show a small
+forge mark.
+
+**Agents on GitCode rows.** GitCode rows launch agents, terminals and DSH chats
+like GitHub's, and a group may mix both forges. The built-in templates have a
+GitCode version that calls the GitCode API with `curl` and uses plain `git`, so
+no GitCode CLI is needed while a token is set. Review templates post single
+comments and never approve, mark tests passed, resolve discussions or merge. The token never passes
+through DSH: the launch script looks it up on the machine the agent runs on
+(this computer, or the SSH host with its own token), in the same order as
+above, and gives it to the agent as `GITCODE_TOKEN`. Without one it says so
+and still starts the agent. To post comments, that token needs write access to pull requests and issues. The agent passes the token to `curl` on stdin,
+never as a command argument. In a DSH chat or a copied prompt the agent uses
+`GITCODE_TOKEN` or `GC_TOKEN` from its own environment, and otherwise calls
+the API through `gc api` (`gitcode api` on Windows), so it never reads the
+`gc` login file. Selecting an SSH host for a GitCode row tells whether that
+host has a token. Commands use PowerShell syntax for agents on a local Windows
+computer and POSIX syntax everywhere else, including SSH hosts. Rows of a self-hosted
+GitCode (`GC_HOST`) can't launch agents yet. Details and limits:
+[reference](docs/REFERENCE.md#gitcode-atomgit).
 
 ## Settings
 
