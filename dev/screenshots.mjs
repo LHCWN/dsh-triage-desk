@@ -152,6 +152,8 @@ const routes = {
     ok: true, agents: SSH_AGENTS.slice(0, 5), credentials: { gitcode: { label: 'GitCode', state: 'present' } },
   },
 }
+// The host's normalizers expand `~` in local paths: no shot may show this machine's home folder.
+if (JSON.stringify(routes).includes(os.homedir())) throw new Error('a route payload holds this machine\'s home folder')
 
 /*
  * Each shot: the steps the page takes once the inbox has loaded, and what is
