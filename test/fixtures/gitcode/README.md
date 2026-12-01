@@ -7,7 +7,8 @@ that show how GitCode logs a push, an acceptance and a reset, and threads a
 reply. Fifteen more come from sandbox repositories on 2026-12-01 (issue 84):
 which role each `/user/pulls` scope lists, a request to test, the
 notifications that announce requests, and a push that reset an acceptance.
-Each file is one request:
+Three more come from public repositories on 2026-12-01 (issue 97): how a
+thread's replies are ordered and what they change. Each file is one request:
 
 ```json
 { "request": "GET /api/v5/…", "status": 200, "headers": { … }, "body": … }
@@ -118,3 +119,6 @@ for leaked personal data.
 | `pull-detail-role-assignee-reset.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/6` | !6 of `pull-detail-role-assignee-accepted` after the author pushed one commit: the viewer's `accept` is `false` again, the head is the pushed commit, and `updated_at` is the reset's time (accepting had left it at the creation). |
 | `pull-operate-logs-reset-push.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/6/operate_logs` | The viewer's acceptance as assignee ("Approval Gate : pass"), then, by the author, "Reset approvers: me" and a second later the push ("added 1 commit, force_push=false"). |
 | `pull-comments-top-level-reply.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/6/comments` | The viewer's comment after accepting and the author's answer: a new top-level `pr_comment` with its own `discussion_id`, not a reply in the viewer's discussion. |
+| `pull-comments-thread-reply.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls/1965/comments?direction=desc&per_page=50&page=1` | The author (`user-db`) answering a reviewer's inline comments inside their threads. Newest first by the comment that opened each thread: the last thread kept opened a month before the others but holds the newest comment, the author's reply, which left the thread's `updated_at` alone. The same thread holds GitCode's "changed this line on …" note in the author's name. |
+| `pull-comments-reply-updated.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls/2087/comments?direction=desc&per_page=50&page=1` | The whole answer: ten top-level comments, and a bot's two replies in a thread, the newest comments of the pull request. |
+| `repo-pulls-reply-updated.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls?state=open&sort=updated&direction=desc&per_page=50&page=1` | The row of the same pull request (2087), whose log has no entry after those replies: its `updated_at` is the replies' time, and `notes` is 10, the top-level count, without the replies. |

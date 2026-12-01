@@ -1,0 +1,130 @@
+{
+  "request": "GET /api/v5/repos/openHiTLS/openhitls/pulls/1965/comments?direction=desc&per_page=50&page=1",
+  "status": 200,
+  "headers": {
+    "total_count": "18",
+    "total_page": "1"
+  },
+  "body": [
+    {
+      "id": 203294218,
+      "discussion_id": "092a88c5f98a7e4804685febb89e4fe70b02fc63",
+      "body": "<redacted>",
+      "created_at": "2026-11-24T11:22:08+08:00",
+      "updated_at": "2026-11-24T15:06:04+08:00",
+      "user": {
+        "id": "000000000000000000000d01",
+        "login": "user-da",
+        "name": "user-da",
+        "html_url": "https://gitcode.com/user-da"
+      },
+      "comment_type": "diff_comment",
+      "resolved": true,
+      "resolved_by": {
+        "id": "000000000000000000000d02",
+        "login": "user-db",
+        "name": "user-db",
+        "html_url": "https://gitcode.com/user-db"
+      },
+      "diff_position": {
+        "start_new_line": 393,
+        "end_new_line": 393,
+        "position_type": "text"
+      },
+      "reply": [
+        {
+          "id": 203367745,
+          "body": "<redacted>",
+          "created_at": "2026-11-24T15:04:50+08:00",
+          "updated_at": "2026-11-24T15:06:04+08:00",
+          "user": {
+            "id": "000000000000000000000d02",
+            "login": "user-db",
+            "name": "user-db",
+            "html_url": "https://gitcode.com/user-db"
+          }
+        }
+      ]
+    },
+    {
+      "id": 203294207,
+      "discussion_id": "3cb17c609091388dd83938825ec08638d15bdee9",
+      "body": "<redacted>",
+      "created_at": "2026-11-24T11:22:07+08:00",
+      "updated_at": "2026-11-24T11:22:07+08:00",
+      "user": {
+        "id": "000000000000000000000d01",
+        "login": "user-da",
+        "name": "user-da",
+        "html_url": "https://gitcode.com/user-da"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 196138767,
+      "discussion_id": "6cac3895b0714dabd8f070386c4df302e1abd6c3",
+      "body": "/retest",
+      "created_at": "2026-10-27T10:10:19+08:00",
+      "updated_at": "2026-10-27T10:10:19+08:00",
+      "user": {
+        "id": "000000000000000000000d02",
+        "login": "user-db",
+        "name": "user-db",
+        "html_url": "https://gitcode.com/user-db"
+      },
+      "comment_type": "pr_comment"
+    },
+    {
+      "id": 195975757,
+      "discussion_id": "8aefc4c10e726b8fa00f8d8c3a3631e8cc424cf3",
+      "body": "<redacted>",
+      "created_at": "2026-10-26T16:22:59+08:00",
+      "updated_at": "2026-10-29T11:29:18+08:00",
+      "user": {
+        "id": "000000000000000000000d01",
+        "login": "user-da",
+        "name": "user-da",
+        "html_url": "https://gitcode.com/user-da"
+      },
+      "comment_type": "diff_comment",
+      "resolved": true,
+      "resolved_by": {
+        "id": "000000000000000000000d02",
+        "login": "user-db",
+        "name": "user-db",
+        "html_url": "https://gitcode.com/user-db"
+      },
+      "diff_position": {
+        "start_new_line": 387,
+        "end_new_line": 387,
+        "position_type": "text"
+      },
+      "reply": [
+        {
+          "id": 196035205,
+          "body": "changed this line on [fec5e99a](https://gitcode.com/openHiTLS/openhitls/commits/detail/fec5e99a85c9a143f78406ab963dce092d811899?ref=fix_0918&prId=1965) view [diff detail](https://gitcode.com/openHiTLS/openhitls/merge_requests/1965/diffs?diffId=8144646&start_sha=ce670c4c306253797075cc9070e21e91b832c9bc&filePath=pki/print/src/hitls_pki_print.c#6b658be1cd97659ffecf1e14df746403b4deb242_380_387)",
+          "created_at": "2026-10-26T19:27:52+08:00",
+          "updated_at": "2026-10-26T19:27:52+08:00",
+          "user": {
+            "id": "000000000000000000000d02",
+            "login": "user-db",
+            "name": "user-db",
+            "html_url": "https://gitcode.com/user-db"
+          }
+        },
+        {
+          "id": 203522507,
+          "body": "<redacted>",
+          "created_at": "2026-11-24T20:32:37+08:00",
+          "updated_at": "2026-11-24T20:32:37+08:00",
+          "user": {
+            "id": "000000000000000000000d02",
+            "login": "user-db",
+            "name": "user-db",
+            "html_url": "https://gitcode.com/user-db"
+          }
+        }
+      ]
+    }
+  ]
+}

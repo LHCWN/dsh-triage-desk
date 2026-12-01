@@ -28,7 +28,7 @@ const isCounterId = (id) => (typeof id === 'string' ? /^0{16}[0-9a-f]+$/.test(id
 /** Logins and names of people are placeholders: the recording account is `me`, its organization `my-org`. */
 const PLACEHOLDER = /^(?:me|my-org|user-[a-z]{1,2}|ci-bot-[a-z]|robot-[a-z])(?:（机器人）)?$/
 /** Public organizations the fixtures were recorded from (paths and display names); every other account name must be a placeholder. */
-const PUBLIC_NAMESPACES = new Set(['atomgit-cli', 'openHiTLS', 'cann', 'CANN', 'mindspore', 'hf_mirrors', 'HuggingFace镜像', 'Qwen'])
+const PUBLIC_NAMESPACES = new Set(['atomgit-cli', 'openHiTLS', 'cann', 'CANN', 'mindspore', 'MindSpore', 'hf_mirrors', 'HuggingFace镜像', 'Qwen'])
 /** The name git records for a commit's author or committer. */
 const GIT_AUTHOR = 'git-author'
 

@@ -13,7 +13,7 @@ import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../for
 import { normalizeSettings } from '../settings.js'
 import { createSnapshotStore, READ_DEADLINE } from '../host/snapshot.js'
 import { CONCURRENCY, MAX_PULLS } from '../forges/gitcode/scan.js'
-import { FAKE_CREDENTIAL, FAKE_TOKEN, commentOf as comment, commenter, fakeGitcode, minePulls, myPulls, recorded, requestsOf, syntheticRow } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, asViewer, commentOf as comment, commenter, fakeGitcode, minePulls, myPulls, recorded, replyOf, requestsOf, syntheticRow, threadOf } from './fixtures/fake-gitcode.js'
 import { manualClock } from './fixtures/fake-forge.js'
 import { fakeCtx, pr } from './fixtures/fake-gh.js'
 import { fixedClock } from './helpers/forge-contract.js'
@@ -184,12 +184,15 @@ test('my own slash command does not answer feedback, and a comment that only sta
     ['atomgit-cli/cli#646 review-feedback'])
 })
 
-test('past the comment window without reaching a person or my last comment, the refresh says older comments were not read', async () => {
-  const notices = Array.from({ length: 70 }, (_, index) => comment(500 + index, 'ci-bot-a', '2026-11-30T12:00:00+08:00'))
+test('past 150 threads, the refresh says older threads were not read, even with a person\'s comment among those read', async () => {
+  const notices = Array.from({ length: 160 }, (_, index) => comment(500 + index, 'ci-bot-a', '2026-11-30T12:00:00+08:00'))
   const { adapter } = await setup({ fake: { requests: withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), ...notices) } })
   const result = await adapter.fetch()
   assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.kind]), [['truncated-history', 'limit']])
-  assert.match(result.warnings[0].message, /^GitCode: /)
+  assert.match(result.warnings[0].message, /^GitCode: .* 150 most recently started comment threads/)
+  // An unread older thread may hold a newer reply than my comment.
+  const mineAmong = await (await setup({ fake: { requests: withComments(...notices, comment(2, 'me', '2026-11-30T13:00:00+08:00')) } })).adapter.fetch()
+  assert.deepEqual(mineAmong.warnings.map((warning) => warning.code), ['truncated-history'])
   // The cut read is cached like any other, and the next refresh still says it was cut.
   const again = await adapter.fetch()
   assert.deepEqual(again.warnings.map((warning) => warning.code), ['truncated-history'])
@@ -206,17 +209,63 @@ test('a comment time without a zone is GitCode\'s +08:00 and is ordered correctl
   assert.deepEqual(await feedback(before), [])
 })
 
-test('comments are read newest first and reading stops at my last one', async () => {
+test('comments are read newest first with their threads to the end of the list, at most three pages of 50', async () => {
   const older = Array.from({ length: 30 }, (_, index) => comment(100 + index, index % 2 ? 'user-a' : 'robot-c', `2026-11-2${index % 9}T10:00:00+08:00`))
   const recent = [comment(200, 'me', '2026-11-30T09:00:00+08:00'), ...Array.from({ length: 25 }, (_, index) => comment(300 + index, 'ci-bot-a', '2026-11-30T10:00:00+08:00'))]
   const { adapter, api } = await setup({ fake: { requests: withComments(...older, ...recent) } })
   const result = await adapter.fetch()
   const reads = api.seen.filter((entry) => entry.includes('/646/comments'))
+  // My comment is on the first page, but an older thread may hold a newer reply.
   assert.deepEqual(reads, [
-    '/repos/atomgit-cli/cli/pulls/646/comments?direction=desc&per_page=20&page=1',
-    '/repos/atomgit-cli/cli/pulls/646/comments?direction=desc&per_page=20&page=2',
+    '/repos/atomgit-cli/cli/pulls/646/comments?direction=desc&per_page=50&page=1',
+    '/repos/atomgit-cli/cli/pulls/646/comments?direction=desc&per_page=50&page=2',
   ])
   assert.deepEqual(sections(result).feedback, undefined)
+  const many = await setup({ fake: { requests: withComments(...Array.from({ length: 200 }, (_, index) => comment(1000 + index, 'user-a', '2026-11-30T10:00:00+08:00'))) } })
+  await many.adapter.fetch()
+  assert.equal(many.api.seen.filter((entry) => entry.includes('/646/comments')).length, 3)
+})
+
+test('a person\'s reply in an older thread is feedback, read past my newer top-level comment; my own reply in a thread answers', async () => {
+  const opened = comment(1, 'user-a', '2026-11-30T10:00:00+08:00')
+  // The thread opens before my comment, so newest first it comes after it; its reply is newer than both.
+  assert.deepEqual(await feedback(withComments(threadOf(opened, replyOf(11, 'user-b', '2026-11-30T13:00:00+08:00')), comment(2, 'me', '2026-11-30T12:00:00+08:00'))),
+    ['atomgit-cli/cli#646 review-feedback'])
+  assert.deepEqual(await feedback(withComments(threadOf(opened, replyOf(11, 'me', '2026-11-30T13:00:00+08:00')), comment(2, 'user-b', '2026-11-30T12:00:00+08:00'))), [],
+    'my reply in a thread is newer than the newer top-level comment')
+  const pull = (await (await setup({ fake: { requests: withComments(threadOf(opened, replyOf(11, 'user-b', '2026-11-30T13:00:00+08:00'))) } })).adapter.fetch())
+    .facts.sources.flatMap((facts) => facts.pulls).find((each) => each.number === 646)
+  assert.deepEqual(pull.comments.map((each) => [each.author.login, each.at]), [['user-b', '2026-11-30T05:00:00.000Z']])
+})
+
+test('a bot\'s reply, a slash command and GitCode\'s note of my push in a thread are neither feedback nor my answer', async () => {
+  const mine = comment(1, 'me', '2026-11-30T10:00:00+08:00')
+  assert.deepEqual(await feedback(withComments(threadOf(mine, replyOf(11, 'ci-bot-a', '2026-11-30T13:00:00+08:00')))), [])
+  assert.deepEqual(await feedback(withComments(threadOf(mine, replyOf(11, 'user-a', '2026-11-30T13:00:00+08:00', '/lgtm')))), [])
+  // A push to a commented line is noted in its thread in the pusher's name (`pull-comments-reply`): a push, not a reply.
+  const note = 'changed this line on [5c663810](https://gitcode.com/atomgit-cli/cli/commits/detail/5c6638108ded7d2946f67b073fecfd4609c26a48?ref=fix&prId=646) view [diff detail](https://gitcode.com/atomgit-cli/cli/merge_requests/646/diffs)'
+  assert.deepEqual(await feedback(withComments(threadOf(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), replyOf(11, 'me', '2026-11-30T13:00:00+08:00', note)))),
+    ['atomgit-cli/cli#646 review-feedback'])
+})
+
+test('on the recorded threads, my replies inside the reviewer\'s threads answer the reviewer\'s newer top-level comments', async () => {
+  // pull-comments-thread-reply, newest first, with its author (user-db) as me: the newest comment is my reply in the oldest thread read.
+  const recordedRows = asViewer(recorded('pull-comments-thread-reply').body, 'user-db')
+  assert.deepEqual(await feedback(withComments(...[...recordedRows].reverse())), [])
+  // Without my replies other than GitCode's push note, the reviewer's comments ask for an answer.
+  const unanswered = recordedRows.map((row) => ({ ...row, reply: (row.reply || []).filter((reply) => /^changed this line/.test(reply.body)) }))
+  assert.deepEqual(await feedback(withComments(...unanswered.reverse())), ['atomgit-cli/cli#646 review-feedback'])
+})
+
+test('a reply in a thread moves the pull request\'s updated_at but not notes, so the next refresh reads the comments again', async () => {
+  const requests = withComments(threadOf(comment(1, 'user-a', '2026-11-30T10:00:00+08:00')), comment(2, 'me', '2026-11-30T11:00:00+08:00'))
+  const { adapter } = await setup({ fake: { requests } })
+  assert.deepEqual(sections(await adapter.fetch()).feedback, undefined)
+  // `repo-pulls-reply-updated`: the row's updated_at is the reply's time, its notes unchanged.
+  requests.comments['atomgit-cli/cli#646'][0].reply.push(replyOf(11, 'user-a', '2026-11-30T12:00:00+08:00'))
+  assert.deepEqual(sections(await adapter.fetch()).feedback, undefined, 'unchanged updated_at and notes: the cached comments')
+  requests.rows.created_by_me.find((each) => each.number === 646).updated_at = '2026-11-30T12:00:00+08:00'
+  assert.deepEqual(sections(await adapter.fetch()).feedback, ['atomgit-cli/cli#646 review-feedback'])
 })
 
 test('a second refresh with unchanged pull requests reads no comments; a new comment (notes) or a newer updated_at reads them again', async () => {
