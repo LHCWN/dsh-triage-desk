@@ -11,7 +11,7 @@
  */
 import assert from 'node:assert/strict'
 import { systemClock } from '../../forges/contract.js'
-import { nodesOf } from '../../forges/github/facts.js'
+import { isPullNode, nodesOf } from '../../forges/github/facts.js'
 import { createGithubAdapter } from '../../forges/github/index.js'
 import { composeSnapshot, readOutcome } from '../../snapshot.js'
 
@@ -170,36 +170,29 @@ function selectionOf(text, field) {
 }
 
 const COMMENT_AUTHORS = { path: ['comments', 'nodes', 'author'], nodes: (node) => nodesOf(node.comments) }
-const isPullNode = (node) => typeof node.url === 'string' && node.url.includes('/pull/')
+const PULL = { fragment: 'fragment AttentionPR', matches: () => true }
 
 /** The review and comment authors of a pull request, by their path in `AttentionPR`. */
-const PULL_AUTHORS = [{
-  fragment: 'fragment AttentionPR',
-  matches: () => true,
-  authors: [
-    { path: ['reviews', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviews) },
-    COMMENT_AUTHORS,
-    { path: ['reviewThreads', 'nodes', 'comments', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviewThreads).flatMap((thread) => nodesOf(thread.comments)) },
-  ],
-}]
+const PULL_AUTHORS = [
+  { ...PULL, path: ['reviews', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviews) },
+  { ...PULL, ...COMMENT_AUTHORS },
+  { ...PULL, path: ['reviewThreads', 'nodes', 'comments', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviewThreads).flatMap((thread) => nodesOf(thread.comments)) },
+]
 
 /** The comment authors of an issue search node, by its type's fragment. */
 const ISSUE_AUTHORS = [
-  { fragment: 'fragment IssueNode', matches: (node) => !isPullNode(node), authors: [COMMENT_AUTHORS] },
-  { fragment: 'fragment MentionPull', matches: isPullNode, authors: [COMMENT_AUTHORS] },
+  { fragment: 'fragment IssueNode', matches: (node) => !isPullNode(node), ...COMMENT_AUTHORS },
+  { fragment: 'fragment MentionPull', matches: isPullNode, ...COMMENT_AUTHORS },
 ]
 
 /**
  * An answer as GitHub would send it for `query`: GitHub returns `__typename`
- * only where the query selects it, so the authors `fragments` name lose
- * theirs unless their selection asks for it. Non-JSON output passes through.
+ * only where the query selects it, so the `authors` lose theirs unless their
+ * fragment's selection asks for it. Non-JSON output passes through.
  */
-function asSelected(query, reply, fragments = PULL_AUTHORS) {
+function asSelected(query, reply, authors = PULL_AUTHORS) {
   const text = query.replace(/#[^\n]*/g, '')
-  const unselected = fragments.map(({ fragment, matches, authors }) => {
-    const selection = selectionOf(text, fragment)
-    return { matches, authors: authors.filter(({ path }) => !path.reduce(selectionOf, selection).includes('__typename')) }
-  }).filter(({ authors }) => authors.length > 0)
+  const unselected = authors.filter(({ fragment, path }) => !path.reduce(selectionOf, selectionOf(text, fragment)).includes('__typename'))
   if (unselected.length === 0) return reply
   let data
   try {
@@ -209,10 +202,7 @@ function asSelected(query, reply, fragments = PULL_AUTHORS) {
   }
   for (const results of Object.values((data && data.data) || {})) {
     for (const item of nodesOf(results)) {
-      for (const { matches, authors } of unselected) {
-        if (!matches(item)) continue
-        for (const { nodes } of authors) for (const node of nodes(item)) if (node.author) delete node.author.__typename
-      }
+      for (const { matches, nodes } of unselected) if (matches(item)) for (const node of nodes(item)) if (node.author) delete node.author.__typename
     }
   }
   return { ...reply, collected: { ...reply.collected, stdout: handle(0, JSON.stringify(data)).collected.stdout } }

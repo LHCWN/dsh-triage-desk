@@ -12,6 +12,8 @@ const SOURCE = { kind: 'org', login: 'acme', label: 'acme' }
 const SETTINGS = { me: ['me'], includeBotReviews: false, requireGreenChecks: true }
 
 const person = (login, isBot = false) => ({ login, name: null, isBot, avatarUrl: null })
+/** A conversation comment by a person, or by a bot with `isBot`. */
+const comment = (login, at, isBot = false) => ({ author: person(login, isBot), at, body: 'text', replyTo: null })
 const userRequest = (login, role = 'reviewer', state = 'pending') => ({ role, reviewer: { type: 'user', login }, state })
 
 /** A pull request by someone else, open, not a draft, mergeable, green, with no activity. */
@@ -300,7 +302,6 @@ test('pull request rows, mentions included, carry draft, the review verdict and 
 })
 
 test('a bot\'s comment on my pull request is neither feedback nor my reply, whatever the bot-reviews setting', () => {
-  const comment = (login, at, isBot = false) => ({ author: { login, isBot }, at, body: 'text', replyTo: null })
   const mine = (number, comments) => pullFact({ number, author: person('me'), comments, mergeability: { blockers: [], unknown: ['policy'] } })
   const pulls = [
     // A person's comment after my reply is feedback.
@@ -318,7 +319,6 @@ test('a bot\'s comment on my pull request is neither feedback nor my reply, what
 })
 
 test('a bot\'s comment on a mention is neither somebody\'s activity nor my reply, unless the bot is one of my logins', () => {
-  const comment = (login, at, isBot = false) => ({ author: { login, isBot }, at, body: 'text', replyTo: null })
   const mentions = [
     // My reply, then a bot's comment (a CI notice): answered.
     mentionFact(1, 'issue', { comments: [comment('me', '2026-01-06T10:00:00Z'), comment('ci-bot', '2026-01-06T11:00:00Z', true)] }),

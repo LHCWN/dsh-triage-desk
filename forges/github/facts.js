@@ -299,9 +299,12 @@ function mentionMergeability(node) {
   return { blockers, unknown: [...unknown, 'policy'] }
 }
 
+/** Whether an issue search node is a pull request: the mention search selects no `__typename`. */
+export const isPullNode = (node) => typeof node.url === 'string' && node.url.includes('/pull/')
+
 export function mentionFact(node) {
   const fields = issueFields(node)
-  const pull = typeof node.url === 'string' && node.url.includes('/pull/')
+  const pull = isPullNode(node)
   return fields && {
     ...fields,
     kind: pull ? 'pull' : 'issue',
