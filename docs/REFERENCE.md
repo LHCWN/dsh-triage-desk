@@ -177,7 +177,9 @@ Other panel features:
   sections that are empty while others are not.
 - **Settings in the panel** has four parts, in this order.
   - **Connections** has one card per forge. **GitHub** contains the
-    connection, organizations and personal repositories. **GitCode
+    connection, organizations and personal repositories; the organizations
+    hint names the GitHub sources the last refresh read, never GitCode's.
+    **GitCode
     (AtomGit)** is [described below](#gitcode-atomgit); it stays collapsed
     while no GitCode token is found.
   - **Inbox** has what every forge shares, so it needs neither card open:
@@ -390,6 +392,12 @@ pipeline runs need.
   GitCode doesn't document is unknown, which is never ready to merge. CI that
   an external bot reports only through labels (`CI:successful`) or comments
   isn't read.
+- Unknown CI (`checks.state: 'unknown'`: GitCode couldn't say) draws no CI
+  pill on the row, the same as no CI; it never means CI is running. Review and
+  re-review rows are always unknown, since their CI is never read; your own
+  pull request is unknown while its runs weren't all read (or the token may
+  not read GitCode Actions) or one has a status GitCode doesn't document. GitHub always reports a CI state, so its
+  rows never show unknown.
 - *Feedback on my PRs* lists a pull request with a comment from someone else
   after your last comment. A reply inside a thread counts like any comment,
   someone else's as feedback and yours as your answer, wherever its thread

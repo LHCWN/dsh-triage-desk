@@ -43,6 +43,8 @@ const sources = {
   lumen: { forge: 'gitcode', kind: 'org', login: 'lumen' },
 }
 const green = { state: 'success', total: 3, failing: [] }
+// GitCode's review and re-review rows never read CI, as the host sends them.
+const unknown = { state: 'unknown', total: 0, failing: [] }
 // `minutesAgo`: the row's activity, that many minutes before the page loads.
 const row = (base, source, title, author, reason, minutesAgo, extra = {}) => ({
   ...base, source, title, author: { login: author, isBot: false }, reason, minutesAgo,
@@ -53,11 +55,11 @@ const sections = {
   review: [
     row(github('acme/web-console', 412), sources.acme, 'Add keyboard shortcuts to the command palette', 'jules-m', 'review-requested', 120),
     row(gitcode('lumen/edge-runtime', 88), sources.lumen, 'Cache compiled filters between requests', 'chen-wei', 'review-requested', 35,
-      { checks: { state: 'pending', total: 2, failing: [] } }),
+      { checks: unknown }),
   ],
   rereview: [
     row(gitcode('lumen/edge-runtime', 81), sources.lumen, 'Stream worker logs to the dashboard', 'li-na', 'changes-after-my-review', 240,
-      { rereviewCause: 'new-head' }),
+      { rereviewCause: 'new-head', checks: unknown }),
     row(github('acme/api-gateway', 205), sources.acme, 'Retry idempotent upstream calls once', 'sam-k', 're-review-requested', 26 * 60,
       { rereviewCause: 're-requested', approved: true, mergeBlockers: [], approvedBy: [{ login: 'rio-t', isBot: false }] }),
   ],

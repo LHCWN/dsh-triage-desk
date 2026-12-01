@@ -344,7 +344,11 @@ files `npm pack` ships and fails on a missing one.
     reviews window. A team request's `member` is set by the adapter: GitHub
     trusts its `review-requested:` search for a team its membership read
     missed. `branches` lists only failing branches.
-  - `checks.state` adds `unknown` to `success`, `failure`, `pending`, `none`.
+  - `checks.state` adds `unknown` to `success`, `failure`, `pending`, `none`:
+    the forge could not say. Only GitCode sends it, on review and re-review
+    rows (their CI is never read) and on my pull requests with runs left
+    unread or of an undocumented status. Like `none`, it draws no CI pill
+    (`ChecksPill`); unlike `none`, it is never ready to merge.
   - *Ready to merge* needs `draft: false`, no blocker, no unknown gate and a
     known check state, even when green checks are not required. A `checks`
     blocker is the forge's own merge rule and blocks regardless of that
