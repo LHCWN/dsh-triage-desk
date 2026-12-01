@@ -246,7 +246,7 @@ export const RESET = 'me/td-sandbox-a#6'
  */
 export function resetRequest({ logs = recorded('pull-operate-logs-reset-push').body, comments = recorded('pull-comments-top-level-reply').body, detail = {} } = {}) {
   const open = { ...recorded('pull-detail-role-assignee-reset').body, ...detail }
-  const row = { ...structuredClone(recorded('user-pulls-roles-need_my_approve').body.find((each) => each.number === open.number)), updated_at: open.updated_at }
+  const row = { ...rowFor('user-pulls-roles-need_my_approve', open.number), updated_at: open.updated_at }
   return { rows: { need_my_approve: [row] }, details: { [RESET]: open }, logs: { [RESET]: logs }, comments: { [RESET]: comments } }
 }
 

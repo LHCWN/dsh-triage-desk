@@ -219,9 +219,11 @@ you or the machine.
    request still pending for you, its log's first page, to see whether a
    push reset your acceptance: only when that page shows a reset of yours
    are the next pages read, up to your acceptance, and only when a push
-   followed your acceptance are the comments read. The answer is kept until
-   the pull request's `updated_at` changes, which a push or a comment does
-   and an acceptance doesn't. A refresh the
+   followed your acceptance are the comments read. A push or a comment
+   changes the pull request's `updated_at`, an acceptance doesn't. A request
+   found reset is read again once `updated_at` changes; one found not reset
+   only once its head commit changes, since only a push can bring something
+   new to look at. A refresh the
    budget or the read deadline cuts short leaves such requests under
    *Awaiting my review* rather than your pull requests unchecked.
 
@@ -513,10 +515,11 @@ answers carry no rate-limit headers, so Triage Desk counts its own requests
 and stays under half of each limit (200 a minute, 2,000 an hour), refreshes
 and **Check again** together. A refresh is 6 requests, plus one per review
 request, two more per request you accepted (its log and its comments, more
-for very long ones), one more per pending request that changed since the
-last refresh (its log; the first refresh reads every one), and two or three
+for very long ones), one more per pending request that got a push since the
+last refresh (its log, and its comments once a push reset your acceptance;
+the first refresh reads every log), and two or three
 per pull request of yours: 37 to 47
-for 10 of each with none accepted and none changed, about 15 seconds (47 to
+for 10 of each with none accepted and none pushed to, about 15 seconds (47 to
 57 on the first refresh); 47 to 57 when 5 of the requests are accepted ones.
 With 50 of each the first refresh is about 260 requests (about 210 later),
 more than the 45-second read deadline allows. Timed refreshes plan for at most 1,000

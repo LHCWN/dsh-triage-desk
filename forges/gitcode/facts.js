@@ -47,7 +47,7 @@ export function gitcodeTime(ms) {
 const itemId = (kind, slug, number) => `gitcode:${kind === 'pull' ? 'pr' : 'issue'}:${slug}#${number}`
 
 /** The login of a GitCode user object, or null. */
-const loginOf = (user) => (user !== null && typeof user === 'object' && typeof user.login === 'string' && user.login !== '' ? user.login : null)
+export const loginOf = (user) => (user !== null && typeof user === 'object' && typeof user.login === 'string' && user.login !== '' ? user.login : null)
 
 /**
  * Whether a GitCode account is a bot. GitCode has no bot flag (#70): bot
@@ -306,12 +306,12 @@ export function threadComments(rows, isMe, viewer, author) {
     const comment = commentFact(row)
     return comment !== null && comment.author !== null && isMe(comment.author.login) ? { ...comment, author: { ...comment.author, login: viewer } } : comment
   }
+  const answering = typeof author === 'string' && !isMe(author) ? author.toLowerCase() : null
   const comments = []
   for (const row of rows) {
     const first = fact(row)
     if (first === null) continue
-    const byAuthor = first.author !== null && typeof author === 'string' && first.author.login.toLowerCase() === author.toLowerCase()
-    comments.push(byAuthor && !isMe(author) ? { ...first, replyTo: viewer } : first)
+    comments.push(first.author !== null && first.author.login.toLowerCase() === answering ? { ...first, replyTo: viewer } : first)
     const replies = (Array.isArray(row.reply) ? row.reply : []).map(fact).filter((reply) => reply !== null)
       .sort((a, b) => (a.at || '').localeCompare(b.at || ''))
     let previous = first
@@ -374,7 +374,7 @@ export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: nul
     }
     if (entry.action === 'mr_change' && mine && ACCEPTANCE.test(entry.content)) acceptedAt = latestIso(acceptedAt, at)
     const reset = entry.action === 'mr_change' ? RESET.exec(entry.content) : null
-    if (reset !== null && reset[1].split(/[,;]/).some((name) => name.trim() !== '' && isMe(name.trim()))) resetAt = latestIso(resetAt, at)
+    if (reset !== null && reset[1].split(/[,;]/).map((name) => name.trim()).some((name) => name !== '' && isMe(name))) resetAt = latestIso(resetAt, at)
   }
   return { pushedAt, pushedSha, merges, acceptedAt, resetAt }
 }

@@ -208,14 +208,14 @@ files `npm pack` ships and fails on a missing one.
   (`rereview-log-truncated`) makes the acceptance unknown, so the row is
   under review; a 403 or 404 on a repository's log is
   `rereview-unavailable` for that repository); for a request still pending
-  for the viewer, unless its `updated_at` is unchanged since the last read,
-  its log's first page, more only after a reset of the viewer, and its
+  for the viewer, unless unchanged since the last read (its `updated_at`
+  once found reset, else its head), its log's first page, more only after a reset of the viewer, and its
   comments only after a push since the acceptance (`rereviewFacts` with
   `reset` when that push is newer than the viewer's last action);
   `createScanCache`, the
   adapter's comments by `updated_at` and `notes`, its last gate check, so
   a pull request not re-checked keeps its last state with an unknown gate,
-  and each pending request's log answer by `updated_at`),
+  and each pending request's log answer by `updated_at` and head),
   `facts.js` (`pullFact`; `namesViewer`; `issueFact`, `mentionFact` and
   `notifiedPull`, whose kind and number come from the item's link through
   the adapter's `parseUrl`, since a notification has neither, with `plainText` for its HTML text; `mergeabilityOf`, every `*_passed` gate but the

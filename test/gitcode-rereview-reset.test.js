@@ -68,7 +68,7 @@ test('a pending request\'s log is read again only once its updated_at moved: a p
   assert.deepEqual(reasons(commented.classified), { review: [`${ID} review-requested`] })
 })
 
-test('a request I never accepted reads one log page, no comments, and no log again until it changes', async () => {
+test('a request I never accepted reads one log page, no comments, and no log again until a push', async () => {
   const requests = requestsOf([syntheticRow('cann/ops-nn', 7)])
   // A busy log: 50 newest entries without a reset of mine, more behind them.
   const label = acceptedLog().find((entry) => entry.action === 'label')
@@ -79,6 +79,12 @@ test('a request I never accepted reads one log page, no comments, and no log aga
   assert.deepEqual(first.seen, ['/repos/cann/ops-nn/pulls/7', '/repos/cann/ops-nn/pulls/7/operate_logs?per_page=50&page=1'])
   const second = await read()
   assert.deepEqual(second.seen, ['/repos/cann/ops-nn/pulls/7'])
+  // A comment moves updated_at, but only a push can bring a reset with something new to look at.
+  const key = 'cann/ops-nn#7'
+  requests.details[key] = { ...requests.details[key], updated_at: '2026-12-01T12:00:00+08:00' }
+  assert.deepEqual((await read()).seen, ['/repos/cann/ops-nn/pulls/7'])
+  requests.details[key] = { ...requests.details[key], updated_at: '2026-12-01T13:00:00+08:00', head: { ...requests.details[key].head, sha: 'f'.repeat(40) } }
+  assert.deepEqual((await read()).seen, ['/repos/cann/ops-nn/pulls/7', '/repos/cann/ops-nn/pulls/7/operate_logs?per_page=50&page=1'])
 })
 
 test('a reset with no push since my acceptance (a target-branch change) leaves the request awaiting my review, without reading comments', async () => {
