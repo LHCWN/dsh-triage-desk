@@ -130,7 +130,7 @@ test('a mention whose comment window holds only bots, with older comments unread
   ]
   const { snapshot } = await build({ issues: (login) => ok(issueData(login === ME ? { mentions: issuePage(mentions) } : {})) })
   const warning = snapshot.warnings.find((entry) => entry.code === 'truncated-history')
-  assert.equal(warning.message, 'Not read: older comments on 1 mention, where every comment read was from a bot. Your own latest review is always read.')
+  assert.equal(warning.message, 'Not read: older comments on 1 mention, where every comment read was from a bot, so your reply or a person\'s comment may be among them.')
 })
 
 test('item IDs, branch IDs and source keys follow their rules', async () => {

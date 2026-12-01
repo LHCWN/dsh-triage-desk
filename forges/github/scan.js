@@ -640,13 +640,14 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
       const bots = truncated.botComments > 0 ? ` (on ${truncated.botComments}, every comment read was from a bot)` : ''
       parts.push(`older comments on ${counted(truncated.comments, 'pull request', 'pull requests')}${bots}`)
     }
-    if (truncated.mentionBotComments > 0) {
-      parts.push(`older comments on ${counted(truncated.mentionBotComments, 'mention', 'mentions')}, where every comment read was from a bot`)
-    }
     if (truncated.threads > 0) parts.push(`older review threads on ${counted(truncated.threads, 'pull request', 'pull requests')}`)
     if (truncated.search > 0) parts.push(`more search results in ${counted(truncated.search, 'source', 'sources')}`)
-    warnings.push(limitWarning('truncated-history', null, {},
-      `Not read: ${parts.join(', ')}. Your own latest review is always read.`))
+    // Mentions read no reviews, and what their bots' window hides may be my reply.
+    const sentences = parts.length > 0 ? [`${parts.join(', ')}. Your own latest review is always read.`] : []
+    if (truncated.mentionBotComments > 0) {
+      sentences.push(`older comments on ${counted(truncated.mentionBotComments, 'mention', 'mentions')}, where every comment read was from a bot, so your reply or a person's comment may be among them.`)
+    }
+    warnings.push(limitWarning('truncated-history', null, {}, `Not read: ${sentences.join(' Also not read: ')}`))
   }
 
   const orgs = sources.filter((source) => source.kind === 'org').map((source) => source.login)
