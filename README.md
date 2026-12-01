@@ -152,7 +152,7 @@ Each machine has its own default agent. Viewing a host in Settings only changes
 which preferences you edit. Prompt templates are shared across machines. For a
 template with an existing local agent override, **Use machine default** clears it.
 
-<img src="docs/screenshots/ssh-agents.png" width="680" alt="Agent settings for an SSH host with five detected agents and Claude Code selected as the default">
+<img src="docs/screenshots/ssh-agents.png" width="680" alt="Agent settings for an SSH host with five detected agents, Claude Code selected as the default, and a GitCode token found on the host">
 
 For a local repository with several working copies, open **Launch environments**,
 select **This computer**, and expand **Repository overrides**. Add the repository
@@ -190,7 +190,7 @@ and then paste into the remote agent. Time spent at a recognized folder-trust di
 Remote agents start with their own default permissions. You can use **Copy prompt**
 with any agent, including in an SSH session you already have open.
 
-<img src="docs/screenshots/launch-environments.png" width="700" alt="Launch environments with Ghostty, automatic prompt entry, and a local repository search folder selected">
+<img src="docs/screenshots/launch-environments.png" width="680" alt="Launch environments with Ghostty, automatic prompt entry, and a local repository search folder selected">
 
 **Terminals.** Settings → *Launch environments* → **Open agents in** offers
 *Automatic* or one of this platform's terminals; terminals that are not installed

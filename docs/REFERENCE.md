@@ -1328,13 +1328,13 @@ Checks:
   fails when the token or an email reaches the result. Not part of
   `npm run check` or CI.
 - `npm run screenshots`: **opt-in**. Rewrites `docs/screenshots/inbox.png`,
-  `reviews.png` and `connections.png` by running the real client in headless
-  Chrome against the invented accounts and rows in `dev/screenshots.mjs`;
-  every route is answered inside the page, so no host, network or account is
-  used. `CHROME` names the browser binary when none is on PATH, and
+  `reviews.png`, `connections.png`, `group-prompt.png`, `ssh-agents.png` and
+  `launch-environments.png` by running the real client in headless Chrome
+  against the invented accounts, rows, SSH host and folders in
+  `dev/screenshots.mjs`; every route is answered inside the page, so no host,
+  network or account is used. `CHROME` names the browser binary when none is on PATH, and
   `CHROME_NO_SANDBOX=1` starts it without its sandbox where the OS refuses
-  one. The other screenshots are taken by hand from the panel. Not part of
-  `npm run check` or CI.
+  one. Not part of `npm run check` or CI.
 
 ## Releasing (maintainers)
 

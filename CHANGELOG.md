@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The README screenshots of a group's draft, an SSH host's agents and the launch environments are rendered by `npm run screenshots` from invented accounts, hosts and folders, like the others.
+
 ## [0.2.0](https://github.com/LHCWN/dsh-triage-desk/releases/tag/v0.2.0) — 2026-12-01
 
 ### Added

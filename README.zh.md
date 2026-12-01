@@ -90,7 +90,7 @@ dsh plugin --profile <profile> add dsh-triage-desk@latest
 
 每台机器分别保存默认智能体。在设置中切换主机仅切换正在编辑的配置。提示词模板由所有机器共享；已有本机智能体例外的模板可选择「使用机器默认设置」清除例外。
 
-<img src="docs/screenshots/ssh-agents.png" width="680" alt="SSH 主机检测到五个智能体，默认使用 Claude Code">
+<img src="docs/screenshots/ssh-agents.png" width="680" alt="SSH 主机检测到五个智能体，默认使用 Claude Code，并在该主机上找到了 GitCode 令牌">
 
 本机上若有同一仓库的多个工作副本，可在「启动环境」选择「本机」，展开「仓库路径例外」，添加仓库和要使用的本机文件夹。「仓库」留空时，选择 Git 工作副本会自动填入它的仓库：GitHub 为 `owner/repo`，GitCode 为 `gitcode:owner/repo`。每个仓库只能指定一个文件夹，例如 `Acme/App` 和 `acme/app` 指向同一仓库。折叠后，标题会显示例外数量。
 
@@ -102,7 +102,7 @@ dsh plugin --profile <profile> add dsh-triage-desk@latest
 
 本机需要 OpenSSH。服务器需要 POSIX shell 和可写的用户主目录。仓库搜索需要 Git，智能体通过远程交互式 shell 的 PATH 查找。Claude Code 使用原生 `--prefill` 将草稿作为命令行参数传入。在共享服务器上，有权查看该进程参数的人可以读取提示。如需避免提示出现在进程列表中，请自行打开 Claude 并使用**复制提示**。其他远程智能体需要 Python 3 和括号粘贴支持。如果两分钟内未能填入草稿，请先在面板中点击**复制提示**，再粘贴到远程智能体。等待确认已识别的文件夹信任对话框的时间不计入此限制。远程智能体以自身默认权限启动。**复制提示**也适用于已打开的 SSH 会话和其他智能体。
 
-<img src="docs/screenshots/launch-environments.png" width="700" alt="启动环境选用 Ghostty 和自动输入提示词，并设置了本机仓库搜索目录">
+<img src="docs/screenshots/launch-environments.png" width="680" alt="启动环境选用 Ghostty 和自动输入提示词，并设置了本机仓库搜索目录">
 
 **终端。** 设置 → *启动环境* → **智能体打开位置**提供*自动*或本平台的某个终端；未安装的终端会显示为禁用。
 
