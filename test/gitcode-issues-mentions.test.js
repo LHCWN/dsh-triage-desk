@@ -210,21 +210,39 @@ test('the organization filter and the personal toggle apply to issues and mentio
   assert.ok(issueRows.some((row) => row.id === 'gitcode:issue:me/dotfiles#7'), 'the newest are kept')
   assert.ok(!issueRows.some((row) => row.number === 900), 'the oldest is cut')
   assert.deepEqual(everything.warnings.map((warning) => [warning.code, warning.kind, warning.params]),
-    [['items-truncated', 'limit', { list: 'assignedIssues', read: MAX_ITEMS, total: 62 }]])
+    [['prs-truncated', 'limit', { list: 'assignedIssues', read: MAX_ITEMS, total: 62 }]])
   assert.deepEqual(everything.sources.map((source) => `${source.kind}:${source.login}`).slice(0, 1), ['user:me'], 'the personal source first')
   assert.ok(everything.sources.some((source) => source.login === 'hf_mirrors'), 'a nested owner\'s top namespace is its source')
 })
 
-test('assigned issues and mentions past one page are read as total_page announces them, with a limit past the page bound', async () => {
-  const issues = Array.from({ length: 230 }, (_, index) => assignedIssue(`org${index}/app`, index + 1))
-  const { adapter, api } = await setup({ requests: account({ issues }) })
+test('mentions past one page are read as total_page announces them, with a limit past the page bound', async () => {
+  const mentions = Array.from({ length: 230 }, (_, index) => mentionOf(ISSUE_URL(`org${index}/app`, index + 1)))
+  const { adapter, api } = await setup({ requests: account({ mentions }) })
   const result = await adapter.fetch()
-  const pages = api.seen.filter((entry) => entry.startsWith('/user/issues')).map((entry) => new URLSearchParams(entry.split('?')[1]).get('page'))
+  const pages = api.seen.filter((entry) => entry.startsWith('/notifications')).map((entry) => new URLSearchParams(entry.split('?')[1]).get('page'))
   assert.deepEqual(pages, ['1', '2', '3', '4'])
   assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params.list, warning.params.read, warning.params.total]), [
-    ['items-truncated', 'assignedIssues', 200, 230],
-    ['items-truncated', 'assignedIssues', MAX_ITEMS, 200],
+    ['prs-truncated', 'mentions', 200, 230],
+    ['prs-truncated', 'mentions', MAX_ITEMS, 200],
   ])
+})
+
+test('without a filter one page of assigned issues is read, since it holds the 50 newest; with one, further pages are read for the filter', async () => {
+  const issues = Array.from({ length: 230 }, (_, index) => assignedIssue(`org${index}/app`, index + 1, { updated_at: `2026-11-${String(1 + (index % 28)).padStart(2, '0')}T10:00:00+08:00` }))
+  const pagesOf = (api) => api.seen.filter((entry) => entry.startsWith('/user/issues')).map((entry) => new URLSearchParams(entry.split('?')[1]).get('page'))
+  const plain = await setup({ requests: account({ issues }) })
+  const result = await plain.adapter.fetch()
+  assert.deepEqual(pagesOf(plain.api), ['1'])
+  assert.equal(rowsOf(result).filter((row) => row.reason === 'assigned-to-you').length, MAX_ITEMS)
+  assert.ok(rowsOf(result).every((row) => row.kind !== 'issue' || row.updatedAt >= '2026-11-22'), 'the newest 50 (days 28 to 22), as GitCode orders them')
+  assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params.list, warning.params.read, warning.params.total]), [
+    ['prs-truncated', 'assignedIssues', MAX_ITEMS, 230],
+  ])
+  const filtered = await setup({ requests: account({ issues }), config: { orgs: ['org229'] } })
+  const found = await filtered.adapter.fetch()
+  assert.deepEqual(pagesOf(filtered.api), ['1', '2', '3', '4', '5'])
+  assert.deepEqual(respond(found), ['gitcode:issue:org229/app#230 assigned-to-you'])
+  assert.deepEqual(found.warnings, [])
 })
 
 test('the issue and mention reads share the 4-at-a-time queue with every other request', async () => {

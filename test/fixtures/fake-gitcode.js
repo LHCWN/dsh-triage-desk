@@ -175,11 +175,13 @@ const recordedNotification = () => recorded('notifications-all').body.list[0]
  * GitCode documents it ("may contain HTML"); a real mention's text is to be
  * confirmed (#84).
  */
+let mentions = 0
 export function mentionOf(url, { actor = 'user-a', createdAt = '2026-11-30T10:00:00+08:00', ...extra } = {}) {
   const entry = structuredClone(recordedNotification())
+  mentions += 1
   return {
     ...entry,
-    id: `${Buffer.from(url).toString('hex').slice(-24)}${String(createdAt.length).padStart(8, '0')}`,
+    id: String(mentions).padStart(32, '0'),
     type: 'mention',
     unread: true,
     html_url: url,
@@ -228,7 +230,10 @@ export function fakeGitcode({ requests = reviewRequests(), override, delay, pagi
       if (query.get('state') === 'progressing') return fromFixture('user-issues-progressing')
       if (!['open', 'closed', 'rejected', 'all'].includes(query.get('state'))) errors.push('/user/issues without a state')
       if (query.get('filter') !== 'assigned') errors.push('/user/issues without filter=assigned')
-      return paged(requests.issues || [], query)
+      // Newest first, as asked (`sort=updated_at&direction=desc`).
+      const issues = [...(requests.issues || [])]
+      if (query.get('sort') === 'updated_at') issues.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
+      return paged(issues, query)
     }
     if (pathname === '/notifications') {
       if (query.get('type') !== 'mention') errors.push('/notifications without type=mention')

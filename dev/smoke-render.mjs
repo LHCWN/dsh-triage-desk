@@ -3179,7 +3179,7 @@ const openSettings = async (harness) => {
   const mixed = {
     ...inbox({ respond: respondRows }),
     sources: [tester, acme, gitcodeMe, cann],
-    warnings: [{ code: 'items-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'mentions', read: 50, total: 64 }, message: 'GitCode: showing the 50 most recent of 64 mentions' }],
+    warnings: [{ code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'mentions', read: 50, total: 64 }, message: 'GitCode: showing the 50 most recently updated of 64 mentions' }],
     meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
   }
   const storage = memoryStorage()
@@ -3209,7 +3209,7 @@ const openSettings = async (harness) => {
   // A limit of GitCode's mentions names GitCode and the list.
   const limits = harness.nodes().find((node) => node.props?.className === 'adx-notice adx-limits')
   const limitText = flattenTree(limits.props.children)
-  assert.ok(limitText.includes('GitCode') && limitText.includes('limit.itemsTruncated:limit.list.mentions,50,64'), 'GitCode\'s mention limit names its forge and list')
+  assert.ok(limitText.includes('GitCode') && limitText.includes('limit.prsTruncated:limit.list.mentions,50,64'), 'GitCode\'s mention limit names its forge and list')
   assert.ok(limitText.includes('limits.lead'), 'a cut list explains that only the most recent part is shown')
   harness.dispose()
 }

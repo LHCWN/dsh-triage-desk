@@ -173,17 +173,18 @@ you or the machine.
 1. `GET /user`, the account;
 2. five lists, newest first, up to 4 pages of 50 each (10 pages while
    organizations are selected or personal repositories are off); rows past
-   that are not read (`prs-truncated`, `items-truncated`):
+   that are not read (`prs-truncated`):
    - `GET /user/pulls` with `state=open&sort=updated&direction=desc` for the
      scopes `need_my_review` and `need_my_approve` (review requests, merged
      by pull request) and `created_by_me` (your pull requests);
    - `GET /user/issues?filter=assigned&state=open&sort=updated_at&direction=desc`,
-     the issues assigned to you;
+     the issues assigned to you (one page while nothing is filtered: it
+     already holds the 50 newest);
    - `GET /notifications?type=mention&state=unread&since=<30 days ago>`, your
      unread mentions;
 3. the organization filter and the personal toggle, then a cap of 50 review
    requests, 50 of your pull requests, 50 assigned issues and 50 mentions
-   (`prs-truncated` and `items-truncated`, shown as a limit tagged GitCode).
+   (`prs-truncated`, shown as a limit tagged GitCode).
    No list has an organization parameter, so the filter is applied first: a
    few rows in a selected organization are shown even behind hundreds of
    newer ones elsewhere (up to 500 per list). No repository list is read;

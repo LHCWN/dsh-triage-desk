@@ -34,7 +34,7 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { checksOf, commentFact, gitcodeTime, issueFact, mentionFact, pullFact, pullRepo, utcIso } from './facts.js'
+import { checksOf, commentFact, gitcodeTime, issueFact, mentionFact, pullFact, pullRepo } from './facts.js'
 import { parseGitcodeUrl } from './links.js'
 
 /**
@@ -179,19 +179,38 @@ const repoPath = (repo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURI
  * into its item.
  * @returns {Promise<import('../contract.js').ForgeResult>}
  */
-export async function scanGitcode({ settings, client, signal, cache = createScanCache(), now, parseUrl = (url) => parseGitcodeUrl(url) }) {
+export async function scanGitcode({ settings, client, signal, cache = createScanCache(), now, parseUrl = parseGitcodeUrl }) {
   const warnings = []
   const aborted = () => signal !== undefined && signal.aborted
   const read = (cache.reads += 1)
-  const maxPages = settings.orgs.length > 0 || !settings.includePersonal ? MAX_FILTERED_PAGES : MAX_PAGES
-  // Every list the read pages through. `label` names it in a failure, `limit` in a truncation.
+  const filtered = settings.orgs.length > 0 || !settings.includePersonal
+  const maxPages = filtered ? MAX_FILTERED_PAGES : MAX_PAGES
+  const since = now - MENTION_WINDOW_DAYS * DAY
+  // Every listed pull request, merged across scopes by its link; issue and notification rows by list.
+  const listed = new Map()
+  const items = { assignedIssues: [], mentions: [] }
+  const addPulls = (role) => (rows) => {
+    for (const row of rows) {
+      // A row without `state` counts as open, as a detail read does (#84: the row shape is unconfirmed).
+      if (row === null || typeof row !== 'object' || (row.state !== undefined && row.state !== 'open')) continue
+      const entry = listed.get(row.html_url) || { row, roles: [], mine: false }
+      if (role === null) entry.mine = true
+      else if (!entry.roles.includes(role)) entry.roles.push(role)
+      listed.set(row.html_url, entry)
+    }
+  }
+  // Every list the read pages through: `label` names it in a failure and a
+  // truncation, `collect` keeps its rows, `required` lists fail the read when
+  // all fail, and an `optional` list a 403 or 404 hides with a warning.
   const lists = [
     ...SCOPES.map((scope) => ({
       ...scope,
       path: '/user/pulls',
       query: { state: 'open', sort: 'updated', direction: 'desc', scope: scope.scope },
       label: `pull requests (${scope.scope})`,
-      limit: { code: 'prs-truncated', text: `${scope.scope}: only the {n} most recently updated pull requests were listed` },
+      collect: addPulls(scope.role),
+      required: true,
+      maxPages,
     })),
     {
       // `state=open` covers issues "in progress": that is the workflow field
@@ -202,75 +221,56 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       path: '/user/issues',
       query: { filter: 'assigned', state: 'open', sort: 'updated_at', direction: 'desc' },
       label: 'assigned issues',
-      limit: { code: 'items-truncated', text: 'assigned issues: only the {n} most recently updated were listed' },
+      collect: (rows) => items.assignedIssues.push(...rows),
+      // Unfiltered, the first page already holds the MAX_ITEMS newest; `total_count` says how many more.
+      maxPages: filtered ? maxPages : Math.ceil(MAX_ITEMS / PAGE_SIZE),
     },
     {
       // Unread only (GitCode's default, sent explicitly): unread is unanswered
       // in v1. Reading the list leaves notifications unread (documented);
       // that opening the item on the web marks its mention read is to be
-      // confirmed (#84).
+      // confirmed (#84). The endpoint is new (2026-11-24), hence optional.
       list: 'mentions',
       path: '/notifications',
-      query: { type: 'mention', state: 'unread', since: gitcodeTime(now - MENTION_WINDOW_DAYS * DAY) },
+      query: { type: 'mention', state: 'unread', since: gitcodeTime(since) },
       label: 'mentions',
-      limit: { code: 'items-truncated', text: 'mentions: only the {n} newest were listed' },
+      collect: (rows) => items.mentions.push(...rows),
+      optional: true,
+      maxPages,
     },
   ]
   const listPage = (list, page) => client.get(list.path, { ...list.query, per_page: PAGE_SIZE, page })
   // The viewer and each list's first page first: none needs another's answer.
   const firstReads = [() => client.get('/user'), ...lists.map((list) => () => listPage(list, 1))]
-  const settled = firstReads.map(() => null)
+  // A read the abort kept from starting fails with the abort's reason.
+  const settled = firstReads.map(() => ({ status: 'rejected', reason: signal && signal.reason }))
   await eachBounded(firstReads, CONCURRENCY, aborted, async (send, index) => {
-    try {
-      settled[index] = { status: 'fulfilled', value: await send() }
-    } catch (error) {
-      settled[index] = { status: 'rejected', reason: error }
-    }
+    settled[index] = await send().then((value) => ({ status: 'fulfilled', value }), (reason) => ({ status: 'rejected', reason }))
   })
-  // A read the abort kept from starting failed with the abort's reason.
-  const [userRead, ...firstPages] = settled.map((each) => each || { status: 'rejected', reason: signal.reason })
+  const [userRead, ...firstPages] = settled
   if (userRead.status === 'rejected') throw userRead.reason
   const user = userRead.value.body
   if (typeof user.login !== 'string' || user.login === '') {
     throw new ForgeError('server', 'GitCode answered /user without a login', { reason: 'bad-response' })
   }
-  const pullFirsts = firstPages.filter((page, index) => lists[index].path === '/user/pulls')
-  if (pullFirsts.every((page) => page.status === 'rejected')) throw pullFirsts[0].reason
+  const requiredFirsts = firstPages.filter((page, index) => lists[index].required)
+  if (requiredFirsts.every((page) => page.status === 'rejected')) throw requiredFirsts[0].reason
   const viewer = { login: user.login, name: typeof user.name === 'string' && user.name !== '' ? user.name : null, avatarUrl: null }
   const me = Array.from(new Set([user.login, ...settings.meLogins]))
 
-  // Every listed pull request, merged across scopes by its link; issue and notification rows by list.
-  const listed = new Map()
-  const items = { assignedIssues: [], mentions: [] }
   let stopped = false
   const listFailed = (error, list) => {
-    // A notifications endpoint this GitCode lacks (it was added on 2026-11-24), or
-    // one the token may not read, hides mentions; the rest of the read goes on.
-    const unavailable = list.list === 'mentions' && error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')
-    if (unavailable) warnings.push({ code: 'mentions-unavailable', message: `GitCode mentions are hidden: ${error.message}`, source: null })
-    else warnings.push(failureWarning(error, `GitCode ${list.label}`))
+    if (list.optional && error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
+      warnings.push({ code: `${list.list}-unavailable`, message: `GitCode ${list.label} are hidden: ${error.message}`, source: null })
+    } else warnings.push(failureWarning(error, `GitCode ${list.label}`))
     if (stopsRequests(error)) stopped = true
-  }
-  const addRows = (answer, list) => {
-    const rows = rowsOf(answer.body) || []
-    if (list.path !== '/user/pulls') {
-      items[list.list].push(...rows)
-      return
-    }
-    for (const row of rows) {
-      // A row without `state` counts as open, as a detail read does (#84: the row shape is unconfirmed).
-      if (row === null || typeof row !== 'object' || (row.state !== undefined && row.state !== 'open')) continue
-      const entry = listed.get(row.html_url) || { row, roles: [], mine: false }
-      if (list.role === null) entry.mine = true
-      else if (!entry.roles.includes(list.role)) entry.roles.push(list.role)
-      listed.set(row.html_url, entry)
-    }
   }
   const full = (answer) => (rowsOf(answer.body) || []).length >= PAGE_SIZE
   const truncated = (list, headers) => {
     const total = Number(headers.total_count)
-    warnings.push(limitWarning(list.limit.code, { list: list.list, read: maxPages * PAGE_SIZE, total: Number.isFinite(total) && total > 0 ? total : null },
-      `GitCode ${list.limit.text.replace('{n}', maxPages * PAGE_SIZE)}`))
+    const read = list.maxPages * PAGE_SIZE
+    warnings.push(limitWarning('prs-truncated', { list: list.list, read, total: Number.isFinite(total) && total > 0 ? total : null },
+      `GitCode ${list.label}: only the ${read} most recently updated were listed`))
   }
   // The further pages `total_page` announces; without it, up to the bound,
   // and a full last page then means rows were left unread.
@@ -279,13 +279,13 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   lists.forEach((list, index) => {
     const first = firstPages[index]
     if (first.status === 'rejected') return listFailed(first.reason, list)
-    addRows(first.value, list)
+    list.collect(rowsOf(first.value.body) || [])
     const pages = Number(first.value.headers.total_page)
     const known = Number.isFinite(pages) && pages > 0
-    const last = known ? Math.min(pages, maxPages) : full(first.value) ? maxPages : 1
+    const last = known ? Math.min(pages, list.maxPages) : full(first.value) ? list.maxPages : 1
     for (let page = 2; page <= last; page += 1) morePages.push({ list, page })
-    if (known && pages > maxPages) truncated(list, first.value.headers)
-    if (!known && last === maxPages) unannounced.add(list)
+    if (known && pages > list.maxPages) truncated(list, first.value.headers)
+    if (!known && last === list.maxPages && full(first.value)) unannounced.add(list)
   })
   // CONCURRENCY at a time, added in page order.
   const pageReads = new Array(morePages.length).fill(null)
@@ -299,31 +299,31 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   pageReads.forEach((answer, index) => {
     if (answer === null) return
     const { list, page } = morePages[index]
-    addRows(answer, list)
-    if (page === maxPages && unannounced.has(list) && full(answer)) truncated(list, answer.headers)
+    list.collect(rowsOf(answer.body) || [])
+    if (page === list.maxPages && unannounced.has(list) && full(answer)) truncated(list, answer.headers)
   })
+  // A single-page list without `total_page` that came back full was cut at its first page.
+  for (const list of unannounced) if (list.maxPages === 1) truncated(list, {})
 
   // The filter first, then each list's cap, so a cap counts only rows that are shown.
   const requests = []
   const mine = []
   for (const entry of listed.values()) {
     const fact = pullFact(entry.row, null, entry.roles, me)
-    if (fact === null) continue
-    const source = sourceOf(fact.repo, me)
-    if (!included(fact.repo, source, settings)) continue
+    if (fact === null || !included(fact.repo, sourceOf(fact.repo, me), settings)) continue
     const candidate = { ...entry, id: fact.id, repo: pullRepo(entry.row), number: fact.number, updatedAt: fact.updatedAt }
     if (entry.mine) mine.push(candidate)
     else if (entry.roles.length > 0) requests.push(candidate)
   }
   // By `updatedAt`, newest first; UTC ISO strings order as text, and an unknown time last.
   const newestFirst = (a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')
-  const capped = (list, name, what) => {
-    list.sort(newestFirst)
-    if (list.length > MAX_PULLS) {
-      warnings.push(limitWarning('prs-truncated', { list: name, read: MAX_PULLS, total: list.length },
-        `GitCode: showing the ${MAX_PULLS} most recently updated of ${list.length} ${what}`))
+  const capped = (rows, list, what, max = MAX_PULLS) => {
+    rows.sort(newestFirst)
+    if (rows.length > max) {
+      warnings.push(limitWarning('prs-truncated', { list, read: max, total: rows.length },
+        `GitCode: showing the ${max} most recently updated of ${rows.length} ${what}`))
     }
-    return list.slice(0, MAX_PULLS)
+    return rows.slice(0, max)
   }
   const shownRequests = capped(requests, 'reviewRequested', 'review requests')
   const shownMine = capped(mine, 'authored', 'of your pull requests')
@@ -471,32 +471,23 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
 
   // Assigned issues and mentions: no further request. A mention's
   // notification has no item number (#70): the link names the item, and a
-  // link that is no issue or pull request is skipped.
-  const since = utcIso(gitcodeTime(now - MENTION_WINDOW_DAYS * DAY))
-  const issueFacts = items.assignedIssues
-    .filter((row) => row !== null && typeof row === 'object' && (row.state === undefined || row.state === 'open'))
-    .map((row) => issueFact(row, parseUrl))
-  // GitCode filters by `state` and `since` itself; a notification it marks read,
-  // or older than the window, is still left out. One without a time is kept.
-  const mentionFacts = items.mentions
-    .filter((entry) => entry !== null && typeof entry === 'object' && entry.unread !== false)
-    .map((entry) => mentionFact(entry, parseUrl))
-    .filter((fact) => fact !== null && (fact.createdAt === null || fact.createdAt >= since))
-  const shownItems = (found, list, what) => {
+  // link that is no issue or pull request is skipped. GitCode filters
+  // notifications by `state` and `since` itself; one it marks read, or older
+  // than the window, is still left out, and one without a time is kept.
+  const windowStart = new Date(since).toISOString()
+  const shownItems = (facts, list, what) => {
     // One row per item, at its newest: a page boundary or several mentions of one item list it twice.
     const byId = new Map()
-    for (const fact of found) {
+    for (const fact of facts) {
       if (fact === null || !included(fact.repo, sourceOf(fact.repo, me), settings)) continue
       const kept = byId.get(fact.id)
-      if (kept === undefined || (fact.updatedAt || '') > (kept.updatedAt || '')) byId.set(fact.id, fact)
+      if (kept === undefined || newestFirst(fact, kept) < 0) byId.set(fact.id, fact)
     }
-    const shown = [...byId.values()].sort(newestFirst)
-    if (shown.length > MAX_ITEMS) {
-      warnings.push(limitWarning('items-truncated', { list, read: MAX_ITEMS, total: shown.length },
-        `GitCode: showing the ${MAX_ITEMS} most recent of ${shown.length} ${what}`))
-    }
-    return shown.slice(0, MAX_ITEMS)
+    return capped([...byId.values()], list, what, MAX_ITEMS)
   }
+  const issues = shownItems(items.assignedIssues.map((row) => issueFact(row, parseUrl)), 'assignedIssues', 'assigned issues')
+  const mentions = shownItems(items.mentions.map((entry) => mentionFact(entry, parseUrl))
+    .filter((fact) => fact === null || fact.createdAt === null || fact.createdAt >= windowStart), 'mentions', 'mentions')
 
   const bySource = new Map()
   const groupOf = (repo) => {
@@ -508,8 +499,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     return group
   }
   for (const { fact } of facts) groupOf(fact.repo).pulls.push(fact)
-  for (const fact of shownItems(issueFacts, 'assignedIssues', 'assigned issues')) groupOf(fact.repo).assignedIssues.push(fact)
-  for (const fact of shownItems(mentionFacts, 'mentions', 'mentions')) groupOf(fact.repo).mentions.push(fact)
+  for (const fact of issues) groupOf(fact.repo).assignedIssues.push(fact)
+  for (const fact of mentions) groupOf(fact.repo).mentions.push(fact)
   // The personal source first, then organizations in the order their first row came.
   const groups = [...bySource.values()].sort((a, b) => (a.source.kind === 'user' ? -1 : 0) - (b.source.kind === 'user' ? -1 : 0))
   return {

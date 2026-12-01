@@ -11,6 +11,7 @@ import { parseSlug } from './slug.js'
  * zone carries `+08:00` (#70, `test/gitcode-fixtures.test.js`).
  */
 const GITCODE_ZONE = '+08:00'
+const GITCODE_OFFSET_MS = 8 * 3_600_000
 
 /**
  * A GitCode time as UTC ISO, or null. GitCode sends `2026-11-30T23:05:59+08:00`
@@ -35,8 +36,15 @@ export function utcIso(value) {
  * `since`.
  */
 export function gitcodeTime(ms) {
-  return `${new Date(ms + 8 * 3_600_000).toISOString().slice(0, 19)}${GITCODE_ZONE}`
+  return `${new Date(ms + GITCODE_OFFSET_MS).toISOString().slice(0, 19)}${GITCODE_ZONE}`
 }
+
+/**
+ * The opaque ID of a GitCode item: the kind is part of it, since GitCode
+ * numbers pull requests and issues separately, so a mention matches the row
+ * of its item (`forges/contract.js`).
+ */
+const itemId = (kind, slug, number) => `gitcode:${kind === 'pull' ? 'pr' : 'issue'}:${slug}#${number}`
 
 /** The login of a GitCode user object, or null. */
 const loginOf = (user) => (user !== null && typeof user === 'object' && typeof user.login === 'string' && user.login !== '' ? user.login : null)
@@ -285,7 +293,7 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   const state = isObject(detail) ? detail.mergeable_state : null
   const conflict = isObject(state) && typeof state.conflict_passed === 'boolean' ? state.conflict_passed : null
   return {
-    id: `gitcode:pr:${repo.slug}#${number}`,
+    id: itemId('pull', repo.slug, number),
     repo: repo.slug,
     number,
     title: typeof source.title === 'string' ? source.title : '',
@@ -358,20 +366,20 @@ function issueLink(row, parseUrl) {
 }
 
 /**
- * A `/user/issues` row as an `IssueFact`, or null without a repository,
- * number or link. `parseUrl` is the adapter's link parser. The ID carries
+ * A `/user/issues` row as an `IssueFact`, or null when it is closed (a row
+ * without `state` counts as open) or has no repository, number or link. `parseUrl` is the adapter's link parser. The ID carries
  * the kind (`gitcode:issue:…`), so an issue never collides with the pull
  * request of the same number. Whether the viewer maintains the repository is
  * not read.
  * @returns {import('../../classify.js').IssueFact | null}
  */
 export function issueFact(row, parseUrl) {
-  if (!isObject(row) || typeof row.html_url !== 'string') return null
+  if (!isObject(row) || typeof row.html_url !== 'string' || (row.state !== undefined && row.state !== 'open')) return null
   const link = issueLink(row, parseUrl)
   const number = numberOf(row) ?? (link && link.number !== '' ? Number(link.number) : null)
   if (link === null || number === null) return null
   return {
-    id: `gitcode:issue:${link.slug}#${number}`,
+    id: itemId('issue', link.slug, number),
     repo: link.slug,
     number,
     title: typeof row.title === 'string' ? row.title : '',
@@ -386,8 +394,9 @@ export function issueFact(row, parseUrl) {
 }
 
 /**
- * A `type=mention` notification as a `MentionFact`, or null when its link is
- * not one of an issue or pull request on GitCode. A notification has no item
+ * A `type=mention` notification as a `MentionFact`, or null when it is read
+ * (`unread: false`; one without the flag counts as unread) or its link is not
+ * one of an issue or pull request on GitCode. A notification has no item
  * number or kind (#70): both come from `html_url` through the adapter's own
  * link parser `parseUrl`, which never reads IDs. The row's title is the
  * notification's text (`plainText`), or the item when it has none; its
@@ -397,12 +406,12 @@ export function issueFact(row, parseUrl) {
  * @returns {import('../../classify.js').MentionFact | null}
  */
 export function mentionFact(entry, parseUrl) {
-  if (!isObject(entry) || typeof entry.html_url !== 'string') return null
+  if (!isObject(entry) || typeof entry.html_url !== 'string' || entry.unread === false) return null
   const link = parseUrl(entry.html_url)
   if (link === null || link.kind === '' || link.number === '') return null
   const at = utcIso(entry.created_at)
   return {
-    id: `gitcode:${link.kind === 'pull' ? 'pr' : 'issue'}:${link.slug}#${link.number}`,
+    id: itemId(link.kind, link.slug, link.number),
     kind: link.kind,
     repo: link.slug,
     number: Number(link.number),

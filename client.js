@@ -148,7 +148,6 @@ window.__ModuleLoader__.load({
       'limit.list.reviewRequested': 'Review requests',
       'limit.list.reviewedBy': 'Pull requests you reviewed',
       'limit.list.authored': 'Your pull requests',
-      'limit.itemsTruncated': '{list}: the {read} most recent of {total}',
       'limit.list.assignedIssues': 'Issues assigned to you',
       'limit.list.mentions': 'Mentions',
       'limit.branchNarrowed': 'Branch CI: only branches with “{login}” in the name, in the {n} repositories you work in',
@@ -574,7 +573,6 @@ window.__ModuleLoader__.load({
       'limit.list.reviewRequested': '审核请求',
       'limit.list.reviewedBy': '你审核过的拉取请求',
       'limit.list.authored': '你的拉取请求',
-      'limit.itemsTruncated': '{list}：显示 {total} 个中最近的 {read} 个',
       'limit.list.assignedIssues': '分配给你的议题',
       'limit.list.mentions': '提及',
       'limit.branchNarrowed': '分支 CI：仅检查名称包含“{login}”的分支，范围为你参与的 {n} 个仓库',
@@ -4393,8 +4391,6 @@ window.__ModuleLoader__.load({
           return t('limit.sourceDegraded', { max: formatCount(p.max) })
         case 'prs-truncated':
           return t('limit.prsTruncated', { list: t('limit.list.' + p.list), read: formatCount(p.read), total: formatCount(p.total) })
-        case 'items-truncated':
-          return t('limit.itemsTruncated', { list: t('limit.list.' + p.list), read: formatCount(p.read), total: formatCount(p.total) })
         case 'branch-scan-narrowed':
           // No repository to check, not repositories that failed to load.
           if (p.scanned === 0 && p.total === 0) return t('limit.branchNarrowedNone', { login: p.login })
@@ -4454,7 +4450,7 @@ window.__ModuleLoader__.load({
       const title = sources.length > 0 ? t('limits.title', { sources: names([...nameOf.values()]) }) : t('limits.titleGeneral')
       // The lead gives the reason: a large source, or lists cut to their most
       // recent part. Other limits (the organization cap) explain themselves.
-      const recent = limits.some((entry) => ['prs-truncated', 'items-truncated', 'repos-truncated'].includes(entry.code))
+      const recent = limits.some((entry) => entry.code === 'prs-truncated' || entry.code === 'repos-truncated')
       const lead = large.length > 0
         ? t(large.length === 1 ? 'limits.leadLarge' : 'limits.leadLargeMany', { sources: names(large) })
         : recent ? t('limits.lead') : null
