@@ -191,7 +191,7 @@ login"), never the token.
 | Pull requests: Read-only | `read_pr` | Pull request lists and details |
 | Issues: Read-only | `read_issue` | Issues assigned to you |
 | Notes: Read-only | `read_note` | Pull request comments and logs (feedback, re-review) |
-| GitCode Actions: read | — | Pipeline runs (GitCode's 403 names no scope) |
+| GitCode Actions: read | unconfirmed | Pipeline runs. GitCode's 403 is a bare `FORBIDDEN` that names no scope, and a token with every permission lists Actions as `all_action`, so the read-only item is not confirmed: allow Actions on the token page if the inbox warns |
 
 These were measured with a token that had only **Users** set to Read-only:
 GitCode's 403 names the scope it lacks ("requested scope:read_pr is not

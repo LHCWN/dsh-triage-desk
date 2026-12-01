@@ -280,7 +280,10 @@ than 30 days old.
    On the token page, set **Users** and **Organizations** to Read-only, and give
    it read-only access to pull requests (`read_pr`), issues (`read_issue`) and
    notes, that is comments and logs (`read_note`), plus read access to GitCode
-   Actions. Notifications need nothing more.
+   Actions. A token with every permission lists Actions as `all_action`, but
+   GitCode's refusal names no scope, so which read-only item covers pipeline
+   runs isn't confirmed: if the inbox warns that it can't read them, allow
+   Actions on the token page. Notifications need nothing more.
 2. Make it available where DSH starts, in one of these ways:
    - export `GITCODE_TOKEN` (or `GC_TOKEN`, or `ATOMGIT_TOKEN`) in your shell
      profile, such as `~/.zshrc`; DSH finds it even when started from the dock
