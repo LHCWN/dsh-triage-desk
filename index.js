@@ -478,8 +478,14 @@ export function apply(ctx, config = {}) {
     try {
       commands = await readFindCommands(req)
     } catch (error) {
-      if (!(error instanceof BadRequest)) throw error
-      sendJson(res, 400, { ok: false, error: { code: 'bad-request', message: error.message } })
+      // Any other failure (a body that breaks off: a socket error) is answered
+      // too, never left to reject the handler; its cause is logged, not sent.
+      let message = error.message
+      if (!(error instanceof BadRequest)) {
+        safeLog('warn', 'agent discovery request could not be read: %s', errorMessage(error))
+        message = 'the request body could not be read'
+      }
+      sendJson(res, 400, { ok: false, error: { code: 'bad-request', message } })
       return
     }
     try {

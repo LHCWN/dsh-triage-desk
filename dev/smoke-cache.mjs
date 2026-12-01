@@ -116,6 +116,41 @@ await check('a forced read during an in-flight build is queued', async () => {
   await cache.read(false)
 })
 
+await check('a queued forced rebuild that fails rejects nothing unhandled', async () => {
+  let builds = 0
+  let release
+  const unhandled = []
+  const onUnhandled = (reason) => unhandled.push(reason)
+  process.on('unhandledRejection', onUnhandled)
+  try {
+    const cache = createSnapshotCache(
+      () => {
+        builds += 1
+        if (builds === 1) {
+          return new Promise((resolve) => {
+            release = resolve
+          })
+        }
+        return Promise.reject(new Error('the rebuild failed'))
+      },
+      60_000,
+      () => true,
+    )
+    const first = cache.read(false)
+    void cache.read(true).catch(() => {})
+    await tick()
+    release(okSnapshot)
+    await first
+    await tick()
+    await tick()
+    assert.equal(builds, 2, 'the queued forced rebuild ran')
+    assert.deepEqual(unhandled, [], 'nobody waits for the queued rebuild, so its failure is not left unhandled')
+    assert.equal(cache.peek(), okSnapshot, 'the failed rebuild keeps the cached snapshot')
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+  }
+})
+
 await check('a retired cache drops the forced read queued during its last build', async () => {
   let builds = 0
   let release

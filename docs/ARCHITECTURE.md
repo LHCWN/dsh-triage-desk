@@ -102,7 +102,9 @@ files `npm pack` ships and fails on a missing one.
     `detectPasteSupport` allows it, else `clipboard` with
     `delivery.pasteBlocked` naming the reason; the clipboard always gets a
     copy), temp directories, `openLoginTerminal`;
-  - `gh.js` — `createGh`: `gh`/`git` resolution and auth status;
+  - `gh.js` — `createGh`: `gh`/`git` resolution (a `gh` not found is looked
+    up again on the next read, so one installed later is used without a
+    restart) and auth status;
   - `http.js`, `errors.js`, `tool-text.js` — JSON body/response helpers,
     `BadRequest`/`LaunchError`, and the tool's text rendering. A
     `LaunchError`'s `data` goes into the route's error next to `code` and
@@ -609,7 +611,10 @@ connected forge's read gives them instead (`primaryRead` in `snapshot.js`).
   read, `build({ force: true })`) reads all of them. The composed snapshot
   stays fresh until the soonest forge read expires, counted from that read
   (a read carried over by a save keeps its age), and not at all while a
-  forge needs reading again at once. A read already in flight for the same
+  forge needs reading again at once. Only forges the snapshot counts as
+  connected set that time: a skipped forge (no credential, or GitHub not set
+  up while another forge is, `meta.forges[id].outcome`) is tried again with
+  the next build, so GitCode alone keeps its own cache time. A read already in flight for the same
   credential is joined; one for another credential is waited for, then the
   forge is read again.
 - **Deadlines.** Due forges are read at the same time. At
@@ -1146,6 +1151,8 @@ binding persist.
   - `test/launch-prompts.test.js` — characterization of the prompts a GitHub
     row and group render in each shell, pinned in
     `test/pinned/github-*-prompts.json`.
+  - `test/host-gh.test.js` — `createGh` over a fake executable lookup: a
+    `gh` installed after the first read is found by the next one.
   - `test/host-messages.test.js` — the `code` and `params` the panel words
     host warnings and launch errors from, next to their English `message`.
   - `test/windows-quoting.test.js` with `test/fixtures/windows-quotes.js` —
@@ -1165,7 +1172,8 @@ binding persist.
     snapshot with the clock pinned (`mock.timers`, `Date` only) and fixed fixture dates, covering
     every section, the limit and degradation warnings, item and branch IDs,
     and the source keys of `profiles`. Each case but the ID-rule and
-    bot-comment, bot-review and machine-user checks (on pull requests and on mentions) compares
+    bot-comment, bot-review and machine-user checks (on pull requests and on mentions), and the
+    null-label and `pull`-named repository checks, compares
     the whole snapshot (minus `meta.durationMs`) and the source keys with a
     file in `test/pinned/` by `assert.deepStrictEqual`; those assert
     directly. A query the fake `gh` rejects, or an answer

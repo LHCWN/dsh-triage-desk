@@ -17,11 +17,17 @@ export function createGh({ settings, platform, findExecutable, runProcess }) {
   /** The local git binary for the folder picker; never a hard-coded POSIX path. */
   const resolveGit = async () => (await findExecutable(['git', '/usr/bin/git', '/opt/homebrew/bin/git'])) || 'git'
 
+  /**
+   * Points `settings.ghCommand` at the found `gh` once; while none is found
+   * every read looks again, so a `gh` installed while the plugin runs is used
+   * without a restart (the connection card's `readGhAuth` looks each time).
+   */
   const resolveGh = async () => {
     if (ghResolved) return
-    ghResolved = true
     const resolved = await findGh()
-    if (resolved !== null) settings.ghCommand = resolved
+    if (resolved === null) return
+    settings.ghCommand = resolved
+    ghResolved = true
   }
 
   const readGhAuth = async () => {

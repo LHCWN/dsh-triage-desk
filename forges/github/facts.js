@@ -3,6 +3,7 @@
  * (shapes in `../../classify.js`).
  */
 import { namedBot } from '../bots.js'
+import { parseGithubUrl } from './launch.js'
 
 function iso(value) {
   return typeof value === 'string' && value.length > 0 ? value : null
@@ -44,15 +45,11 @@ export function checksFromRollup(rollup) {
 }
 
 function labelsOf(node) {
-  const labels = node.labels && node.labels.nodes
-  if (!Array.isArray(labels)) return []
-  return labels.map((label) => ({ name: label.name, color: label.color })).filter((label) => Boolean(label.name))
+  return nodesOf(node.labels).map((label) => ({ name: label.name, color: label.color })).filter((label) => Boolean(label.name))
 }
 
 function assigneesOf(node) {
-  const assignees = node.assignees && node.assignees.nodes
-  if (!Array.isArray(assignees)) return []
-  return assignees.map((entry) => entry && entry.login).filter(Boolean)
+  return nodesOf(node.assignees).map((entry) => entry.login).filter(Boolean)
 }
 
 /**
@@ -81,7 +78,9 @@ const REVIEW_STATES = {
   PENDING: 'pending',
 }
 
-export const nodesOf = (connection) => ((connection && connection.nodes) || []).filter((node) => node !== null && node !== undefined)
+/** A connection's nodes without null ones; [] when it has no list of nodes. */
+export const nodesOf = (connection) =>
+  (connection && Array.isArray(connection.nodes) ? connection.nodes : []).filter((node) => node !== null && node !== undefined)
 /** True when a `last:` window left older items unread. */
 const hasOlder = (connection) => Boolean(connection && connection.pageInfo && connection.pageInfo.hasPreviousPage)
 
@@ -323,8 +322,13 @@ function mentionMergeability(node) {
   return { blockers, unknown: [...unknown, 'policy'] }
 }
 
-/** Whether an issue search node is a pull request: the mention search selects no `__typename`. */
-export const isPullNode = (node) => typeof node.url === 'string' && node.url.includes('/pull/')
+/**
+ * Whether an issue search node is a pull request: the mention search selects
+ * no `__typename`, so its link says (`parseGithubUrl`: `pull` as the route
+ * segment after owner and repository, so an issue in a repository or
+ * organization named `pull` is still an issue).
+ */
+export const isPullNode = (node) => parseGithubUrl(node.url)?.kind === 'pull'
 
 export function mentionFact(node) {
   const fields = issueFields(node)

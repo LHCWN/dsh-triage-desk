@@ -529,6 +529,24 @@ test('a GitHub that is not set up is not connected while another forge is: its r
   assert.deepEqual(idsIn(snapshot, 'review'), ['fake:pr:team/app#1'])
 })
 
+test('a GitHub that is not set up sets no cache time: plain reads within the connected forge\'s cache time ask neither forge again', async () => {
+  const { store, forge, github, clock } = harness({ answers: unsetGithub().answers, fake: { sources: [teamPull(1)] } })
+  const current = store()
+  const first = await current.cache.read(false)
+  assert.equal(first.meta.forges.github.outcome, 'skipped')
+  const githubCalls = github.calls.length
+  clock.advance(60_000)
+  const again = await current.cache.read(false)
+  assert.equal(again, first, 'the cached snapshot is served')
+  assert.equal(github.calls.length, githubCalls, 'gh is not asked again on every read')
+  assert.equal(forge.reads, 1)
+  // Once the connected forge's cache time passes, GitHub is tried again with it.
+  clock.advance(forge.state.ttlMs)
+  await current.cache.read(false)
+  assert.equal(forge.reads, 2)
+  assert.ok(github.calls.length > githubCalls, 'gh is asked again, so a sign-in shows up')
+})
+
 /** A `gh` whose spawn fails as a missing binary does: the handle's `done` rejects with ENOENT. */
 const ghNotFound = () => ({ ...handle(0, ''), done: Promise.reject(Object.assign(new Error('spawn gh ENOENT'), { code: 'ENOENT' })) })
 
