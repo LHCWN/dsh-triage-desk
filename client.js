@@ -1537,6 +1537,7 @@ window.__ModuleLoader__.load({
       .adx-conn-status[data-tone='ok'] .adx-conn-dot { background: var(--adx-ok); }
       .adx-conn-status[data-tone='warning'] .adx-conn-dot { background: var(--adx-warn); }
       .adx-conn-status[data-tone='error'] .adx-conn-dot { background: var(--adx-err); }
+      /* The badge floats rather than making the summary a flex row, which would drop its disclosure marker. */
       .adx-advanced-summary:has(> .adx-conn-status)::after { content: ''; display: block; clear: both; }
       .adx-steps { display: grid; gap: 12px; margin: 0; padding-inline-start: 20px; font-size: 13px; }
       .adx-steps > li::marker { font-weight: 600; color: var(--adx-ink-2); }
@@ -2773,8 +2774,8 @@ window.__ModuleLoader__.load({
         loginError: null,
         // GitCode's connection card (`GET|POST /triage-desk/connections/gitcode`).
         gitcode: null,
-        // The sections GitCode fills (the adapter's `capabilities.sections`); null from an older host.
-        gitcodeSections: null,
+        // The sections GitCode fills (the adapter's `capabilities.sections`); none from an older host.
+        gitcodeSections: [],
         gitcodeStatus: 'idle',
         gitcodeError: null,
         pollSeconds: 1200,
@@ -3144,7 +3145,7 @@ window.__ModuleLoader__.load({
             if (payload.connection === undefined) throw new Error('the GitCode connection state is missing')
             const before = state.gitcode
             set({
-              gitcode: payload.connection, gitcodeSections: Array.isArray(payload.sections) ? payload.sections : null,
+              gitcode: payload.connection, gitcodeSections: Array.isArray(payload.sections) ? payload.sections : [],
               gitcodeStatus: 'ready', gitcodeError: null,
             })
             const changed = before === null || before.state !== payload.connection.state || before.login !== payload.connection.login
@@ -3826,15 +3827,18 @@ window.__ModuleLoader__.load({
           h('textarea', { ref: area, readOnly: true, value: actions.manualPrompt, className: 'adx-input' })))
     }
 
+    /** The header tone of each GitCode connection state; any other state is an `error`. */
+    const GITCODE_STATE_TONES = { connected: 'ok', 'no-token': 'neutral', 'rate-limited': 'warning' }
+
     /**
      * A Connections card's status in its header: a dot in the `tone` (`ok`,
-     * `neutral`, `warning`, `error`) and the text; `live` announces changes.
-     * `status` is `[text, tone]`, or null for none yet.
+     * `neutral`, `warning`, `error`) and the text. A warning or an error is
+     * announced. `status` is `[text, tone]`, or null for none yet.
      */
-    function connectionStatus(status, live) {
+    function connectionStatus(status) {
       if (status === null) return null
       const [text, tone] = status
-      return h('span', { className: 'adx-conn-status', 'data-tone': tone, role: live ? 'status' : undefined },
+      return h('span', { className: 'adx-conn-status', 'data-tone': tone, role: tone === 'warning' || tone === 'error' ? 'status' : undefined },
         h('span', { className: 'adx-conn-dot', 'aria-hidden': 'true' }), text)
     }
 
@@ -5858,10 +5862,9 @@ window.__ModuleLoader__.load({
         if (state.gitcodeStatus === 'error') return [t('settings.gitcodeCheckFailed', { message: state.gitcodeError }), 'error']
         if (gitcode === null) return state.gitcodeStatus === 'loading' ? [t('settings.connectionChecking'), 'neutral'] : null
         const text = gitcode.state === 'connected' ? t('settings.gitcodeConnected', { login: gitcode.login || '' }) : t('settings.gitcodeStatus.' + gitcode.state)
-        const tone = { connected: 'ok', 'no-token': 'neutral', 'rate-limited': 'warning' }[gitcode.state] || 'error'
+        const tone = GITCODE_STATE_TONES[gitcode.state] || 'error'
         return [gitcode.selfHosted === true && gitcode.host ? t('settings.gitcodeStatusHost', { status: text, host: gitcode.host }) : text, tone]
       }
-      const gitcodeStatusNow = gitcodeStatus()
       const renderGitcode = () => {
         const rows = []
         const checkButton = h('button', {
@@ -5870,7 +5873,7 @@ window.__ModuleLoader__.load({
         }, t(state.gitcodeStatus === 'loading' ? 'settings.connectionChecking' : 'settings.gitcodeCheck'))
         const windows = configValue(config, 'platform') === 'win32'
         // Creating the token: GitCode's token page and every permission the inbox reads with.
-        const tokenStep = [
+        const tokenStep = () => [
           h('div', { className: 'adx-step-head', key: 'head' },
             h('span', null, t('settings.gitcodeStepToken')),
             h('a', { className: 'adx-btn adx-btn--outline', href: GITCODE_TOKEN_PAGE_URL, target: '_blank', rel: 'noreferrer noopener' },
@@ -5880,24 +5883,23 @@ window.__ModuleLoader__.load({
           })),
         ]
         // What connecting doesn't need: the gc CLI, the lookup order, and what each section gets.
-        const sections = state.gitcodeSections || []
         const details = h('details', { className: 'adx-gitcode-details', key: 'details' },
           h('summary', { className: 'adx-advanced-summary' }, t('settings.gitcodeDetails')),
           // On Windows the CLI is `gitcode`: `gc` is PowerShell's Get-Content alias, and the CLI installs both names.
           h('p', { className: 'adx-form-note' }, t('settings.gitcodeSetupGc', { command: (windows ? 'gitcode' : 'gc') + ' auth login' })),
           h('p', { className: 'adx-form-note' }, t('settings.gitcodeSetupOrder'), ' ',
             h('a', { className: 'adx-link', href: GITCODE_TOKEN_DOC_URL, target: '_blank', rel: 'noreferrer noopener' }, t('settings.gitcodeTokenHelp'))),
-          sections.length > 0 ? h('p', { className: 'adx-form-note' }, t('settings.gitcodeSectionsTitle')) : null,
-          sections.length > 0
-            ? h('ul', { className: 'adx-gitcode-sections' }, sections.map((id) =>
-                h('li', { key: id }, t('settings.gitcodeSectionLine', { section: t('section.' + id), what: t('settings.gitcodeSection.' + id) }))))
-            : null,
+          state.gitcodeSections.length > 0 && [
+            h('p', { className: 'adx-form-note', key: 'title' }, t('settings.gitcodeSectionsTitle')),
+            h('ul', { className: 'adx-gitcode-sections', key: 'list' }, state.gitcodeSections.map((id) =>
+              h('li', { key: id }, t('settings.gitcodeSectionLine', { section: t('section.' + id), what: t('settings.gitcodeSection.' + id) })))),
+          ],
           h('p', { className: 'adx-form-note' }, t('settings.gitcodeAgents')))
         if (gitcode === null || gitcode.state === 'no-token') {
           const command = windows ? 'setx GITCODE_TOKEN "<token>"' : 'export GITCODE_TOKEN=<token>'
           rows.push(h('p', { className: 'adx-form-note', key: 'intro' }, t('settings.gitcodeIntro')))
           rows.push(h('ol', { className: 'adx-steps', key: 'steps' },
-            h('li', { key: 'token' }, tokenStep),
+            h('li', { key: 'token' }, tokenStep()),
             h('li', { key: 'env' },
               h('div', { className: 'adx-step-head' }, t(windows ? 'settings.gitcodeStepEnvWindows' : 'settings.gitcodeStepEnv')),
               h('div', { className: 'adx-gitcode-setup' },
@@ -5921,7 +5923,7 @@ window.__ModuleLoader__.load({
           // The transport's own words (a timeout, a DNS failure) stay one hover away.
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'state', title: gitcode.message || undefined }, text))
           // A token GitCode refuses is replaced by a new one: where to make it, with every permission.
-          if (gitcode.state === 'rejected' || gitcode.state === 'forbidden') rows.push(h('div', { className: 'adx-gitcode-token', key: 'token' }, tokenStep))
+          if (gitcode.state === 'rejected' || gitcode.state === 'forbidden') rows.push(h('div', { className: 'adx-gitcode-token', key: 'token' }, tokenStep()))
         }
         // The one-line summary: where the token comes from, and Check again.
         rows.push(h('div', { className: 'adx-auth', key: 'source' },
@@ -6555,7 +6557,7 @@ window.__ModuleLoader__.load({
           h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
             event.preventDefault()
             setGithubExpanded(!showGithub)
-          } }, t('settings.githubTitle'), connectionStatus(githubStatus(), Boolean(githubError))),
+          } }, t('settings.githubTitle'), connectionStatus(githubStatus())),
           renderAuth(),
           h(
             Field,
@@ -6658,7 +6660,7 @@ window.__ModuleLoader__.load({
               h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
                 event.preventDefault()
                 setGitcodeExpanded(!showGitcode)
-              } }, t('settings.gitcodeTitle'), connectionStatus(gitcodeStatusNow, gitcodeBroken || state.gitcodeStatus === 'error')),
+              } }, t('settings.gitcodeTitle'), connectionStatus(gitcodeStatus())),
               showGitcode ? renderGitcode() : null)
           : null,
         h('details', { className: 'adx-advanced', open: true },

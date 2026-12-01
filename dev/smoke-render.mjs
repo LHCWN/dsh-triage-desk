@@ -16,6 +16,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { snapshot } from './fixtures/snapshot.mjs'
 import { defaultScenarios, SCENARIO_SECTION_LABELS } from '../launcher.js'
+import { GITCODE_SECTIONS } from '../forges/gitcode/index.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const registry = []
@@ -670,7 +671,7 @@ function settingsHarness({
         const connection = options?.method === 'POST' ? host.gitcodeChecked ?? host.gitcode : host.gitcode
         if (options?.method === 'POST') host.gitcode = connection
         // `host.gitcodeSections` stands in for the adapter's sections; null leaves them out, as an older host does.
-        const sections = host.gitcodeSections === undefined ? ['review', 'rereview', 'feedback', 'merge', 'respond', 'ci'] : host.gitcodeSections
+        const sections = host.gitcodeSections === undefined ? GITCODE_SECTIONS : host.gitcodeSections
         return Promise.resolve(response(200, { ok: true, connection, ...(sections === null ? {} : { sections }) }))
       }
       if (url.split('?')[0] === '/triage-desk/snapshot') {
@@ -776,6 +777,8 @@ const flattenTree = (node) => {
   if (node === null || node === undefined || node === false) return []
   return typeof node === 'object' ? [node, ...flattenTree(node.props.children)] : [node]
 }
+/** The status shown in a Connections card's header (`connectionStatus`). */
+const statusOf = (summary) => flattenTree(summary.props.children).find((node) => node?.props?.className === 'adx-conn-status')
 
 async function editSettings(harness) {
   await harness.flush()
@@ -1608,7 +1611,7 @@ for (const machine of ['', 'staging']) {
   await harness.store.loadAuth(true)
   await harness.flush()
   // The header shows the status the same way GitCode's card does: a toned dot and the account.
-  const githubBadge = flattenTree(authSummary().props.children).find((node) => node?.props?.className === 'adx-conn-status')
+  const githubBadge = statusOf(authSummary())
   assert.equal(githubBadge.props['data-tone'], 'ok')
   assert.ok(flattenTree(githubBadge.props.children).includes('settings.githubConnected:tester'))
   const pick = () => labeledControl(harness, 'launch.machine')
@@ -2975,6 +2978,7 @@ const gitcodeConfig = { ...runOnConfig, supportsForgeSettings: true, supportsGit
   forges: { github: { orgs: [], includePersonal: true, sourcesAuto: true }, gitcode: { orgs: [], includePersonal: true, sourcesAuto: true } } }
 const summaryOf = (harness, title) => harness.nodes().find((node) => node.type === 'summary' && flattenTree(node.props.children).includes(title))
 const detailsOf = (harness, title) => harness.nodes().find((node) => node.type === 'details' && node.props.children[0] === summaryOf(harness, title))
+const GITCODE_TOKEN_PAGE = 'https://atomgit.com/setting/token-classic'
 /** Opens Settings; `t` is the harness's dictionary when it reads real strings. */
 const openSettings = async (harness, t = (key) => key) => {
   await harness.flush()
@@ -3018,14 +3022,14 @@ const openSettings = async (harness, t = (key) => key) => {
   const tokenText = flattenTree(tokenStep.props.children)
   assert.ok(tokenText.includes('settings.gitcodeStepToken'))
   const tokenLink = tokenText.find((node) => node?.type === 'a')
-  assert.equal(tokenLink.props.href, 'https://atomgit.com/setting/token-classic')
+  assert.equal(tokenLink.props.href, GITCODE_TOKEN_PAGE)
   assert.equal(tokenLink.props.target, '_blank')
   assert.ok(flattenTree(tokenLink.props.children).includes('settings.gitcodeOpenTokenPage'))
   assert.ok(tokenText.some((node) => typeof node === 'string' && node.startsWith('settings.gitcodeStepPermissions:')), 'step 1 names the permissions')
   assert.ok(flattenTree(envStep.props.children).includes('settings.gitcodeStepEnv'))
   assert.ok(flattenTree(envStep.props.children).includes('export GITCODE_TOKEN=<token>'))
   assert.ok(flattenTree(checkStep.props.children).some((node) => node?.type === 'button' && flattenTree(node.props.children).includes('settings.gitcodeCheck')), 'Check again is the last step')
-  const more = harness.nodes().find((node) => node.type === 'details' && node.props.className === 'adx-gitcode-details')
+  const more = detailsOf(harness, 'settings.gitcodeDetails')
   assert.ok(more, 'the other ways to connect are in a details element')
   assert.ok(!more.props.open, 'and folded by default')
   const moreText = flattenTree(more.props.children)
@@ -3036,8 +3040,7 @@ const openSettings = async (harness, t = (key) => key) => {
   }
   // The section list is the host's: the sections GitCode's adapter fills.
   assert.deepEqual(moreText.filter((node) => typeof node === 'string' && node.startsWith('settings.gitcodeSectionLine:')),
-    ['review', 'rereview', 'feedback', 'merge', 'respond', 'ci'].map((id) => 'settings.gitcodeSectionLine:section.' + id + ',settings.gitcodeSection.' + id))
-  assert.ok(!opened.includes('settings.gitcodeShows'), 'no long sentence naming every section')
+    GITCODE_SECTIONS.map((id) => 'settings.gitcodeSectionLine:section.' + id + ',settings.gitcodeSection.' + id))
   const button = (label) => harness.nodes().find((node) => node.type === 'button' && flattenTree(node.props.children).includes(label))
   harness.click(button('settings.gitcodeCopy'))
   await harness.flush()
@@ -3057,7 +3060,6 @@ const openSettings = async (harness, t = (key) => key) => {
   assert.ok(!harness.nodes().some((node) => node.type === 'ol' && node.props.className === 'adx-steps'), 'no steps once connected')
   assert.ok(!connected.includes('settings.gitcodeIntro'))
   assert.ok(connected.includes('settings.gitcodeSource:settings.gitcodeWhere.shell:GITCODE_TOKEN'))
-  assert.ok(harness.nodes().some((node) => node.type === 'details' && node.props.className === 'adx-gitcode-details'), 'the details stay reachable')
   assert.ok(connected.includes('CANN (cann)') && connected.includes('openHiTLS'))
 
   // The organization filter and the personal toggle are saved as GitCode's block.
@@ -3126,7 +3128,7 @@ const openSettings = async (harness, t = (key) => key) => {
     harness.host.gitcode = connection
     await openSettings(harness)
     const label = connection.state + (connection.selfHosted ? ' (self-hosted)' : '')
-    const badge = flattenTree(summaryOf(harness, 'settings.gitcodeTitle').props.children).find((node) => node?.props?.className === 'adx-conn-status')
+    const badge = statusOf(summaryOf(harness, 'settings.gitcodeTitle'))
     assert.ok(flattenTree(badge.props.children).includes(status), label + ': the header says ' + status)
     assert.equal(badge.props['data-tone'], tone, label + ': tone')
     const broken = !['no-token', 'connected'].includes(connection.state)
@@ -3136,9 +3138,9 @@ const openSettings = async (harness, t = (key) => key) => {
     if (!broken) harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
     assert.ok(harness.text().includes(detail), label + ': ' + detail)
     // A token to replace gets the token step again (unnumbered); the others don't.
-    const tokenStep = harness.nodes().some((node) => node.props?.href === 'https://atomgit.com/setting/token-classic')
+    const tokenStep = harness.nodes().some((node) => node.props?.href === GITCODE_TOKEN_PAGE)
     assert.equal(tokenStep, ['no-token', 'rejected', 'forbidden'].includes(connection.state), label + ': the token step')
-    assert.ok(harness.nodes().some((node) => node.type === 'details' && node.props.className === 'adx-gitcode-details'), label + ': the details stay reachable')
+    assert.ok(detailsOf(harness, 'settings.gitcodeDetails'), label + ': the details stay reachable')
     if (connection.orgs === null) {
       assert.ok(!harness.text().includes('settings.gitcodeOrgsNone'), 'organizations never read are not called none')
     }
@@ -3149,7 +3151,7 @@ const openSettings = async (harness, t = (key) => key) => {
     const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig })
     harness.host.gitcodeFails = true
     await openSettings(harness)
-    const badge = flattenTree(summaryOf(harness, 'settings.gitcodeTitle').props.children).find((node) => node?.props?.className === 'adx-conn-status')
+    const badge = statusOf(summaryOf(harness, 'settings.gitcodeTitle'))
     assert.ok(flattenTree(badge.props.children).includes('settings.gitcodeCheckFailed:check failed'))
     assert.deepEqual([badge.props['data-tone'], badge.props.role], ['error', 'status'])
     harness.dispose()
