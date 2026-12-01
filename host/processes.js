@@ -173,11 +173,13 @@ export function createProcesses({ ctx, settings, platform }) {
    * and `[WildcardPattern]::Escape` names found nothing either (the search
    * then keeps the backticks: CommandSearcher.cs CanDoPathLookup and
    * ConstructSearchPatternsFromName). So a name holding any of them is
-   * looked up literally instead, in Get-Command's order: each
-   * PATH folder, or the current folder for a relative path, trying the name
-   * itself when its extension is .ps1 or in PATHEXT, then the name plus .ps1,
-   * then plus each PATHEXT extension (CommandPathSearch.cs). `*` and `?`
-   * cannot be in a Windows file name, so such a name is never found.
+   * looked up literally instead, in the order Get-Command showed on 5.1 for
+   * the same files under a plain name (dev/smoke-windows.mjs): each PATH
+   * folder in turn, or the current folder for a relative path, trying the
+   * name itself when it has any extension (`run.py` counts), then the name
+   * plus .ps1, then plus each PATHEXT extension. The answer is the file name
+   * as it is on disk, as Get-Command reports it. `*` and `?` cannot be in a
+   * Windows file name, so such a name is never found.
    * `found` maps a name to `{ path }` or `{ path: null, reason }`
    * (classifyProbeAnswer); an alias target must still be executable here.
    * `seen` counts every answered name; `ok` is false when the probe failed.
@@ -200,8 +202,10 @@ export function createProcesses({ ctx, settings, platform }) {
         + " foreach($name in $literal){if($name.IndexOfAny([char[]]'\\/') -ge 0){$dirs=@($PWD.ProviderPath)}"
         + " else{$dirs=@($env:Path -split ';' | Where-Object {$_})};"
         + ' $hit=@(foreach($dir in $dirs){try{$base=[IO.Path]::Combine($dir.Trim([char]34),$name);'
-        + ' if($exts -contains [IO.Path]::GetExtension($name)){$base}; foreach($ext in $exts){$base+$ext}}catch{}})'
-        + " | Where-Object {[IO.File]::Exists($_)} | Select-Object -First 1; $p=''; if($hit){$p=[IO.Path]::GetFullPath($hit)};"
+        + ' if([IO.Path]::GetExtension($name)){$base}; foreach($ext in $exts){$base+$ext}}catch{}})'
+        + " | Where-Object {[IO.File]::Exists($_)} | Select-Object -First 1; $p='';"
+        + ' if($hit){try{$full=[IO.Path]::GetFullPath($hit);'
+        + ' $p=@([IO.Directory]::GetFiles([IO.Path]::GetDirectoryName($full),[IO.Path]::GetFileName($full)))[0]}catch{}};'
         + answer + '}'
       argv = ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script]
     } else {

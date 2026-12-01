@@ -512,22 +512,24 @@ await check('the literal lookup of a name with [ ] picks the file Get-Command pi
   const first = path.join(root, 'twin a')
   const second = path.join(root, 'twin b')
   for (const dir of [first, second]) await fs.mkdir(dir, { recursive: true })
-  const twins = { [first]: ['order.cmd', 'both.cmd', 'both.ps1', 'case.cmd', 'run.py', 'bare.cmd'], [second]: ['order.ps1', 'run.cmd'] }
+  const twins = { [first]: ['order.cmd', 'both.cmd', 'both.ps1', 'Case.Cmd', 'run.py', 'noext', 'bare.cmd'], [second]: ['order.ps1', 'run.cmd'] }
   for (const [dir, names] of Object.entries(twins)) {
     for (const name of names) {
       for (const stem of [name, name.replace(/^[^.]+/, '$&[1]')]) await fs.writeFile(path.join(dir, stem), '@exit /b 0\r\n')
     }
   }
   const wild = (name) => name.replace(/^[^.\\]+/, '$&[1]')
+  // The folder as its long real path (one side may report the 8.3 form), the file name exactly.
+  const where = (file) => file && path.join(realpathSync.native(path.dirname(file)), path.basename(file))
   const compare = async (names, options) => {
     const { located, output } = await runProbe(names.flatMap((name) => [name, wild(name)]), { cwd: root, dirs: [first, second], ...options })
-    const plain = Object.fromEntries(names.map((name) => [name, located[name] && path.join(path.dirname(located[name]), wild(path.basename(located[name])))]))
-    const literal = Object.fromEntries(names.map((name) => [name, located[wild(name)]]))
+    const plain = Object.fromEntries(names.map((name) => [name, where(located[name] && path.join(path.dirname(located[name]), wild(path.basename(located[name]))))]))
+    const literal = Object.fromEntries(names.map((name) => [name, where(located[wild(name)])]))
     assert.deepEqual(literal, plain, output)
     return located
   }
-  const located = await compare(['order', 'both', 'case', 'run.py', 'run'])
-  assert.ok(located.order && located.case, 'Get-Command found the plain names')
+  const located = await compare(['order', 'both', 'case', 'run.py', 'run', 'noext'])
+  assert.ok(located.order && located.case && located['run.py'], 'Get-Command found the plain names')
   await compare(['bare', 'bare.cmd'], { pathext: null })
 })
 
