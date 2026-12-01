@@ -3130,7 +3130,7 @@ const openSettings = async (harness, t = (key) => key) => {
     ...inbox({
       feedback: [mine('feedback', 31, { reason: 'review-feedback', approved: false, mergeBlockers: ['approvals'] })],
       merge: [pull('merge', 5, { source: acme, reason: 'ready-to-merge' }), mine('merge', 32, { reason: 'ready-to-merge', approved: true, mergeBlockers: [] })],
-      respond: [pull('respond', 4, { reason: 'conflict', mergeBlockers: ['conflict'] }), mine('respond', 33, { reason: 'conflict', approved: null, mergeBlockers: ['conflict', 'approvals'] })],
+      respond: [pull('respond', 4, { reason: 'conflict', mergeBlockers: ['conflict'] }), mine('respond', 33, { reason: 'conflict', approved: false, mergeBlockers: ['conflict', 'approvals'] })],
       ci: [pull('ci', 4, { reason: 'checks-failing', checks: red }), mine('ci', 34, { reason: 'checks-failing', checks: red, approved: null, mergeBlockers: [] })],
     }),
     sources: [tester, acme, gitcodeMe, cann],

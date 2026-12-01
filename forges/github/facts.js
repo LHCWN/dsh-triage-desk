@@ -285,6 +285,12 @@ export function issueFact(node) {
   return fields && { ...fields, viewerMaintains: maintainsOf(node.repository) }
 }
 
+/** A mentioned pull request's gates: the mention search reads no `mergeStateStatus`, so `policy` is unknown. */
+function mentionMergeability(node) {
+  const { blockers, unknown } = mergeabilityOf(node)
+  return { blockers, unknown: [...unknown, 'policy'] }
+}
+
 export function mentionFact(node) {
   const fields = issueFields(node)
   const pull = typeof node.url === 'string' && node.url.includes('/pull/')
@@ -293,7 +299,7 @@ export function mentionFact(node) {
     kind: pull ? 'pull' : 'issue',
     comments: nodesOf(node.comments).map(commentOf),
     approved: pull ? approvedOf(node) : null,
-    mergeability: pull ? mergeabilityOf(node) : null,
+    mergeability: pull ? mentionMergeability(node) : null,
     display: { reviewDecision: node.reviewDecision || null, mergeable: node.mergeable || null },
   }
 }

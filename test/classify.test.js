@@ -276,18 +276,23 @@ test('a team the adapter marks as mine counts even without a slug or name; displ
 })
 
 test('pull request rows, mentions included, carry the review verdict and merge blockers for the pills; issue rows do not', () => {
+  const bare = mentionFact(10, 'pull')
+  delete bare.approved
+  delete bare.mergeability
   const sections = classify(facts({
     pulls: [pullFact({ author: person('me'), approved: true, mergeability: { blockers: ['conflict', 'policy'], unknown: ['checks'] } })],
     mentions: [
       mentionFact(7, 'pull', { approved: false, mergeability: { blockers: ['approvals'], unknown: [] } }),
       mentionFact(8, 'pull', {}),
       mentionFact(9, 'issue', {}),
+      bare,
     ],
   }), SETTINGS, NOW)
   const rows = Object.fromEntries(Object.values(sections).flat().map((item) => [item.number, item]))
   assert.deepEqual([rows[1].approved, rows[1].mergeBlockers], [true, ['conflict', 'policy']])
   assert.deepEqual([rows[7].approved, rows[7].mergeBlockers], [false, ['approvals']])
   assert.deepEqual([rows[8].approved, rows[8].mergeBlockers], [null, null], 'a mention without the pull request\'s state says unknown')
+  assert.deepEqual([rows[10].approved, rows[10].mergeBlockers], [null, null], 'a fact that leaves them out says unknown, not a crash')
   assert.ok(!('approved' in rows[9]) && !('mergeBlockers' in rows[9]), 'an issue has no review pill fields')
 })
 

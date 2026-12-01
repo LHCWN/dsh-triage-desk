@@ -593,10 +593,11 @@ function itemRow(fact, source, { kind = 'issue', section = 'issues', display = {
 
 /**
  * The row fields of a pull request's review and conflict pills: its review
- * verdict and the merge gates known to fail (`null` when unread).
+ * verdict and the merge gates known to fail, each `null` when unread (also
+ * when a fact leaves them out, so one fact never fails the whole snapshot).
  */
 function pillFields(fact) {
-  return { approved: fact.approved, mergeBlockers: fact.mergeability === null ? null : fact.mergeability.blockers }
+  return { approved: fact.approved ?? null, mergeBlockers: fact.mergeability ? fact.mergeability.blockers : null }
 }
 
 /** A fact's `display` fields without the ones the classifier sets on the row itself. */

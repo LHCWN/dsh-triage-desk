@@ -275,7 +275,8 @@ files `npm pack` ships and fails on a missing one.
     an unknown `conflict`, `BLOCKED` to `policy`, and the review decision to
     `approvals` / `changes-requested`. Those two blockers also decide whether
     a review is optional and whether my pull request has requested changes;
-    `approved` only orders review rows and names the decision.
+    `approved` orders review rows and, on the row, draws the *Approved*
+    pill and the approvers line.
   - `reviews` include the viewer's latest review: GitHub reads it outside the
     reviews window. A team request's `member` is set by the adapter: GitHub
     trusts its `review-requested:` search for a team its membership read
@@ -287,13 +288,13 @@ files `npm pack` ships and fails on a missing one.
     setting. GitHub maps only the gates that decide readiness today: `BEHIND`
     and `UNSTABLE` are no blockers.
   - A mention carries `approved` and `mergeability` too: a pull request's,
-    when the forge read them (GitHub's mention search does), else `null`
-    (an issue, a GitCode notification).
+    when the forge read them (GitHub's mention search does, without the
+    `policy` gate), else `null` (an issue, a GitCode notification).
   - Rows keep the snapshot's row contract, including GitHub's spelling of
     review states. A pull request row, a mention's included, carries
     `approved` and `mergeBlockers` (the `blockers` list, `null` when
-    unread), from which the client draws its draft, conflict and review
-    pills. A fact's `display` holds forge-specific row fields the rules and
+    unread), from which the client draws its conflict and review pills
+    (a `draft` row shows the draft pill instead). A fact's `display` holds forge-specific row fields the rules and
     the pills don't read (GitHub: `reviewDecision`, `mergeable`,
     `mergeStateStatus`) and is copied onto the row unchanged; it cannot
     replace a field the classifier sets. GitCode's is empty.
