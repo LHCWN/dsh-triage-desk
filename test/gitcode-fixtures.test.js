@@ -80,8 +80,9 @@ test('mergeable_state has every documented gate, and status_without_user_auth le
   for (const pull of DETAILS) {
     const state = pull.mergeable_state
     for (const gate of GATES) assert.equal(typeof state[gate], 'boolean', `#${pull.number} ${gate}`)
-    // merge_by_self_passed is true in every recorded PR, so whether this verdict also leaves it out is
-    // not shown yet (#84); the adapter must not treat the verdict as proof that the viewer may self-merge.
+    // merge_by_self_passed is true in these public PRs; the sandbox one where it is false (below) shows
+    // that this verdict leaves it out too, so the adapter must not treat the verdict as proof that the
+    // viewer may self-merge.
     assert.equal(state.merge_by_self_passed, true, `#${pull.number}`)
     const prGates = Object.entries(state).filter(([key]) => key.endsWith('_passed') && key !== 'merged_by_user_passed')
     assert.equal(state.status_without_user_auth, prGates.every(([, passed]) => passed), `#${pull.number}`)

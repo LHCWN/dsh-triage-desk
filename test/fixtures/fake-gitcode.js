@@ -298,8 +298,9 @@ function notificationFrom(fixture, url, { actor = 'user-a', createdAt = '2026-11
 /**
  * A `type=mention` notification (the `notifications-all` entry's shape),
  * unread unless `extra` says otherwise. `content` is HTML, as GitCode
- * documents it ("may contain HTML"); a real mention's text is to be
- * confirmed (#84).
+ * documents it ("may contain HTML"), so the adapter's HTML removal is
+ * exercised; a real mention's is a sentence naming the actor and the item's
+ * title (issue 84).
  */
 export const mentionOf = (url, options = {}) => notificationFrom('notifications-all', url, options, (actor) => ({
   type: 'mention',

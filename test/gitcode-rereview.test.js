@@ -287,7 +287,7 @@ test('only a review, approval or test gate passing is an acceptance; another gat
   assert.deepEqual(reasons(classified), { rereview: [`${ID} changes-after-my-review`] })
 })
 
-test('an approval I rejected is my review as requested changes (to be confirmed, #84)', async () => {
+test('an approval I rejected is my review as requested changes (no rejection recorded yet)', async () => {
   const recordedDetail = acceptedRequest().details[ACCEPTED]
   const rejected = recordedDetail.approval_reviewers.map((person) => (person.login === 'me' ? { ...person, accept_status: 'rejected' } : person))
   const { classified } = await setup({

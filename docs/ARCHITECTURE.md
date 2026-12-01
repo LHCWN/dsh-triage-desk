@@ -725,6 +725,10 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   error code the forge can produce, and valid and invalid slugs.
 - [ ] **Error-code mapping**: every API and transport failure mapped onto
   `ERROR_CODES`, with the forge's own `reason`.
+- [ ] **Bots and warnings**: authors' `isBot` set as the `classify.js`
+  entry under [Host half](#host-half) says, and warnings shaped as in
+  [Forge adapters](#forge-adapters), with their EN/ZH texts in the client
+  dictionaries.
 - [ ] **Launch module** (until it is registered the forge's rows' launch
   buttons are disabled, since `launchForges` does not list it): `forges/<kind>/launch.js` exporting the forge's
   `ForgeLaunch`, added to `FORGE_LAUNCH` in `launcher/forges.js`
@@ -991,6 +995,11 @@ binding persist.
     two re-review files use them.
   - `test/helpers/ticks.js` — `tick()` and `ticks(count)`, turns of the event
     loop for tests that order concurrent reads.
+  - `test/helpers/pinned.js` — `assertPinned(name, value)`, the comparison
+    with `test/pinned/<name>.json` that `npm run test:update` turns into a
+    rewrite.
+  - `test/helpers/launch.js` — `launchFor`, the host's launch glue over
+    snapshot rows, for prompt and launch-error tests.
   - `test/helpers/forge-contract.js`, `test/forge-contract.test.js` and
     `test/github-contract.test.js` — the forge adapter contract suite, its
     own guard check, and its run for GitHub ([Forge adapters](#forge-adapters)).
@@ -1058,7 +1067,10 @@ binding persist.
     whose acceptance a push reset (re-review with the push as reason, a
     reset without a push back under review, one log page for a request never
     accepted, the log kept until `updated_at` moves, log paging, failed
-    reads);
+    reads); `test/gitcode-notified.test.js` requests to test, found through
+    pull request notifications (read once when they ask nothing, again on
+    every refresh when they name you, the cap and its order, the window, a
+    forbidden notifications endpoint);
     `test/gitcode-connection.test.js` the card's state as checks and reads
     keep it; `test/gitcode-credential.test.js` the token lookup order and the
     transport against local HTTP servers (Bearer only, a redirect refused
@@ -1080,6 +1092,8 @@ binding persist.
   - `test/launch-prompts.test.js` — characterization of the prompts a GitHub
     row and group render in each shell, pinned in
     `test/pinned/github-*-prompts.json`.
+  - `test/host-messages.test.js` — the `code` and `params` the panel words
+    host warnings and launch errors from, next to their English `message`.
   - `test/bots.test.js` — the name rule (`namedBot`): the logins and
     display names that name a bot, and `bot` inside a word, which doesn't.
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written
