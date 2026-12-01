@@ -970,7 +970,8 @@ binding persist.
   assertions there when changing `Page`/`Section`/`Row`/`SettingsView` props or
   visibility rules.
 - `dev/screenshots.mjs` (`npm run screenshots`, opt-in) renders the README
-  screenshots of the inbox, the Reviews tab and the Connections cards: the
+  screenshots of the inbox, the Reviews tab, the Connections cards, a group's
+  draft editor, an SSH host's agents and the launch environments: the
   real client with React's CommonJS builds in headless Chrome over the
   DevTools Protocol, every route answered from its invented fixtures inside
   the page.

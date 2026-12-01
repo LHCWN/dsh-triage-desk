@@ -2,8 +2,8 @@
  * Renders the README screenshots in `docs/screenshots/` from the fixtures in
  * this file: the real client bundle runs with React in headless Chrome, and
  * every route it calls is answered from these fixtures in the page itself, so
- * no host, network or account is involved. People, organizations and
- * repositories are invented.
+ * no host, network or account is involved. People, organizations,
+ * repositories, the SSH host and folders are invented.
  *
  * Run explicitly with `npm run screenshots` (not part of `npm run check`).
  * `CHROME` names the Chrome or Chromium binary when none is found on PATH;
@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { buildScenarioPrompt, defaultScenarios, scenarioTitle, SSH_AGENTS } from '../launcher.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(here, '..')
@@ -103,6 +104,12 @@ const agents = [
   { id: 'claude', label: 'Claude Code', command: '', draftFlag: '--prefill' },
   { id: 'codex', label: 'Codex', command: '' },
 ]
+const scenarios = defaultScenarios()
+// The feedback group's draft, rendered by the host's own prompt builder.
+const replyScenario = scenarios.find(({ id }) => id === 'reply-mentions')
+if (!replyScenario) throw new Error('no reply-mentions scenario in defaultScenarios()')
+const feedbackItems = sections.feedback.map((item) => ({ ...item, section: 'feedback' }))
+const feedbackDraft = buildScenarioPrompt(replyScenario, { items: feedbackItems, section: 'feedback' })
 const config = {
   orgs: ['acme'], includePersonal: false, refreshSeconds: 1200, requireGreenChecks: true, includeBotReviews: false,
   forges: {
@@ -110,12 +117,24 @@ const config = {
     gitcode: { orgs: ['lumen'], includePersonal: false, sourcesAuto: false },
   },
   agents, defaultAgent: 'claude', detectedAgents: { claude: { available: true }, codex: { available: true } },
-  scenarios: [], defaultScenario: '', scenarioDefaults: [],
+  scenarios, defaultScenario: '', scenarioDefaults: scenarios,
   limits: { scenarios: 30, scenarioTemplate: 4000, prompt: 16000 },
-  editable: true, cloneDirsDefault: ['~/Projects'], cloneDirs: [],
-  supportsPrompt: true, supportsAgentDiscovery: true, supportsRunOn: true, supportsForgeSettings: true,
-  supportsForgeRepoKeys: true, supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'],
-  platform: 'darwin', sshServers: [], sshHosts: [], sshAgents: [],
+  editable: true, cloneDirsDefault: ['~/Projects'], cloneDirs: ['~/code/acme'],
+  supportsPrompt: true, supportsEditablePrompt: true, supportsTerminalTarget: true, supportsAgentDiscovery: true,
+  supportsRunOn: true, supportsForgeSettings: true, supportsForgeRepoKeys: true, supportsGitcodeConnection: true,
+  launchForges: ['github', 'gitcode'],
+  platform: 'darwin',
+  terminal: 'ghostty', promptDelivery: 'paste', promptPaste: { available: true },
+  terminals: {
+    platform: 'darwin', auto: 'terminal', autoLabel: 'Terminal',
+    options: [
+      { id: 'terminal', label: 'Terminal', tabs: false, available: true },
+      { id: 'iterm', label: 'iTerm2', tabs: true, available: false },
+      { id: 'ghostty', label: 'Ghostty', tabs: true, available: true },
+    ],
+  },
+  sshServers: [{ alias: 'devbox', agent: 'claude', folders: ['~/code'], alternatives: [] }],
+  sshHosts: ['devbox'], sshAgents: SSH_AGENTS,
 }
 const routes = {
   '/triage-desk/snapshot': snapshot,
@@ -131,17 +150,54 @@ const routes = {
     },
   },
   '/triage-desk/clones': { ok: true, clones: [] },
+  '/triage-desk/prompt': {
+    ok: true, prompt: feedbackDraft.prompt, trimmed: feedbackDraft.trimmed, count: feedbackItems.length,
+    scenario: { id: replyScenario.id, label: scenarioTitle(replyScenario) },
+  },
+  // The SSH host check of `devbox`: five agents, and a GitCode token there.
+  '/triage-desk/ssh/check': {
+    ok: true, agents: SSH_AGENTS.slice(0, 5), credentials: { gitcode: { label: 'GitCode', state: 'present' } },
+  },
 }
 
 /*
- * Each shot: the clicks the page makes once the inbox has loaded, as
- * [selector, text the element starts with], and what is captured: the page
- * column, or Settings' Connections heading down to the GitCode card.
+ * Each shot: the steps the page takes once the inbox has loaded, and what is
+ * captured. Elements are named as [selector, text the element starts with].
+ * A step clicks an element (`['click', selector, text]`) or picks `value` in
+ * the select inside one (`['choose', selector, text, value]`). The capture
+ * spans the `box` element's width and `margin` on each side, from `above`
+ * over `top` to `below` under `bottom`; `top` and `bottom` default to `box`,
+ * and `above` and `below` to `margin`.
  */
+const settings = ['click', '[aria-label="Settings"]']
 const shots = {
-  inbox: { clicks: [], clip: 'column' },
-  reviews: { clicks: [['.adx-chip', 'Reviews']], clip: 'column' },
-  connections: { clicks: [['[aria-label="Settings"]'], ['summary', 'GitCode (AtomGit)']], clip: 'connections' },
+  inbox: { steps: [], clip: { box: ['.adx-col'], margin: 0 } },
+  reviews: { steps: [['click', '.adx-chip', 'Reviews']], clip: { box: ['.adx-col'], margin: 0 } },
+  connections: {
+    steps: [settings, ['click', 'summary', 'GitCode (AtomGit)']],
+    clip: { top: ['.adx-settings-heading'], box: ['details.adx-advanced', 'GitCode (AtomGit)'], margin: 24, below: 2 },
+  },
+  'group-prompt': {
+    steps: [
+      ['click', '[data-section="feedback"] [aria-label="Open a draft for this group"]'],
+      ['choose', '.adx-draft label', 'Agent', 'codex'],
+    ],
+    clip: { box: ['.adx-launch-menu'], margin: 0 },
+  },
+  'ssh-agents': {
+    steps: [settings, ['choose', '.adx-run-on', 'Run on', 'devbox']],
+    clip: {
+      top: ['summary', 'Agents'], box: ['details.adx-advanced', 'Agents'], bottom: ['.adx-form-note', 'A GitCode token'],
+      margin: 24, above: 16, below: 12,
+    },
+  },
+  'launch-environments': {
+    steps: [settings, ['click', 'summary', 'Launch environments']],
+    clip: {
+      top: ['summary', 'Launch environments'], box: ['details.adx-advanced', 'Launch environments'], bottom: ['#adx-clone-dirs'],
+      margin: 24, above: 16, below: 12,
+    },
+  },
 }
 
 /* ------------------------------------------------------------------ page */
@@ -228,25 +284,35 @@ require('react-dom/client').createRoot(document.getElementById('root')).render(R
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 300))
 const find = (selector, text) => [...document.querySelectorAll(selector)].find((node) => text === undefined || node.textContent.trim().startsWith(text))
+const need = (selector, text) => {
+  const node = find(selector, text)
+  if (!node) throw new Error('not found: ' + selector + ' ' + (text || ''))
+  return node
+}
 window.shoot = async () => {
   for (let i = 0; i < 50 && !document.querySelector('.adx-row'); i += 1) await settle()
   if (!document.querySelector('.adx-row')) throw new Error('the inbox rendered no rows: ' + document.body.innerText.slice(0, 300))
-  for (const [selector, text] of SHOT.clicks) {
-    const node = find(selector, text)
-    if (!node) throw new Error('not found: ' + selector + ' ' + (text || ''))
-    node.click()
+  for (const [action, selector, text, value] of SHOT.steps) {
+    const node = need(selector, text)
+    if (action === 'click') node.click()
+    else {
+      // React reads a select's new value from its change event.
+      const select = node.querySelector('select')
+      if (!select) throw new Error('no select in: ' + selector + ' ' + (text || ''))
+      select.value = value
+      if (select.value !== value) throw new Error('no option ' + value + ' in: ' + selector + ' ' + (text || ''))
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    }
     await settle()
   }
   await settle()
   if (window.unexpected.length > 0) throw new Error('unexpected requests: ' + window.unexpected.join(', '))
-  if (SHOT.clip === 'column') {
-    const rect = document.querySelector('.adx-col').getBoundingClientRect()
-    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
+  const { box, top = box, bottom = box, margin, above = margin, below = margin } = SHOT.clip
+  const area = need(...box).getBoundingClientRect()
+  return {
+    left: area.left - margin, right: area.right + margin,
+    top: need(...top).getBoundingClientRect().top - above, bottom: need(...bottom).getBoundingClientRect().bottom + below,
   }
-  const top = document.querySelector('.adx-settings-heading').getBoundingClientRect()
-  const card = find('details.adx-advanced', 'GitCode (AtomGit)').getBoundingClientRect()
-  const margin = 24
-  return { x: card.left - margin, y: top.top - margin, width: card.width + 2 * margin, height: card.bottom - top.top + margin + 2 }
 }
 </script>
 </body></html>`
@@ -350,7 +416,10 @@ try {
     await loaded
     const result = await chrome.send('Runtime.evaluate', { expression: 'window.shoot()', awaitPromise: true, returnByValue: true }, sessionId)
     if (result.exceptionDetails) throw new Error(name + ': ' + (result.exceptionDetails.exception?.description || result.exceptionDetails.text))
-    const clip = { ...result.result.value, scale: 1 }
+    // Whole device pixels inside the area, so no edge blends in what lies beyond it.
+    const edges = Object.fromEntries(Object.entries(result.result.value).map(([edge, at]) =>
+      [edge, Math[edge === 'left' || edge === 'top' ? 'ceil' : 'floor'](at * SCALE) / SCALE]))
+    const clip = { x: edges.left, y: edges.top, width: edges.right - edges.left, height: edges.bottom - edges.top, scale: 1 }
     const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true }, sessionId)
     fs.writeFileSync(path.join(outDir, name + '.png'), Buffer.from(data, 'base64'))
     console.log('%s.png: %dx%d CSS px at %dx', name, Math.round(clip.width), Math.round(clip.height), SCALE)
