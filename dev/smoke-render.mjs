@@ -2132,7 +2132,7 @@ const gitcodeRow = (section, number, { kind = 'pull', ...extra } = {}) => {
     url: 'https://gitcode.com/cann/ops-nn/' + path + number, checks, ...extra,
   }
 }
-const forgesMeta = (gitcode = 'complete') => ({ forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: gitcode } } })
+const forgesMeta = (gitcode = 'complete', github = 'complete') => ({ forges: { github: { label: 'GitHub', outcome: github }, gitcode: { label: 'GitCode', outcome: gitcode } } })
 /** `inbox(overrides)` with GitCode's sources after GitHub's and both forges' outcomes; `extra` replaces any field. */
 const mixedInbox = (overrides, extra = {}) => ({ ...inbox(overrides), sources: [tester, acme, gitcodeMe, cann], meta: forgesMeta(), ...extra })
 const memoryStorage = (initial = {}) => {
@@ -3041,6 +3041,12 @@ const gitcodeConfig = { ...runOnConfig, supportsForgeSettings: true, supportsGit
   forges: { github: { orgs: [], includePersonal: true, sourcesAuto: true }, gitcode: { orgs: [], includePersonal: true, sourcesAuto: true } } }
 const summaryOf = (harness, title) => harness.nodes().find((node) => node.type === 'summary' && flattenTree(node.props.children).includes(title))
 const detailsOf = (harness, title) => harness.nodes().find((node) => node.type === 'details' && node.props.children[0] === summaryOf(harness, title))
+/** The hint text under the Settings field whose control has `id`. */
+const fieldHint = (harness, id) => {
+  const field = harness.nodes().find((node) => node.props?.className === 'adx-field'
+    && flattenTree(node.props.children).some((child) => child?.props?.htmlFor === id))
+  return flattenTree(flattenTree(field.props.children).find((child) => child?.props?.className === 'adx-field-hint').props.children).join('')
+}
 const GITCODE_TOKEN_PAGE = 'https://atomgit.com/setting/token-classic'
 /** Opens Settings; `t` is the harness's dictionary when it reads real strings. */
 const openSettings = async (harness, t = (key) => key) => {
@@ -3395,6 +3401,69 @@ const openSettings = async (harness, t = (key) => key) => {
   const limitText = flattenTree(limits.props.children)
   assert.ok(limitText.includes('GitCode') && limitText.includes('limit.prsTruncated:limit.list.authored,50,64'), 'GitCode\'s limit names its forge')
   harness.dispose()
+}
+
+{
+  // Unknown checks (the forge could not say) draw no CI pill on either forge,
+  // like `none`: GitCode's review and re-review rows never read CI, and the
+  // viewer's own GitCode pull request can have runs left unread. Nothing is
+  // known to be running. GitHub never sends unknown; its pills are unchanged.
+  // Read with the real EN and ZH dictionaries, beside GitHub and on GitCode alone.
+  const unknown = { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false }
+  const running = { state: 'pending', failing: [], pending: 1, total: 1, truncated: false }
+  const gitcodeRows = {
+    review: [gitcodeRow('review', 61, { title: 'GitCode review 61', checks: unknown })],
+    rereview: [gitcodeRow('rereview', 62, { title: 'GitCode rereview 62', reason: 'author-replied', checks: unknown })],
+    feedback: [gitcodeRow('feedback', 63, { title: 'GitCode feedback 63', author: { login: 'gc-user' }, reason: 'review-feedback', checks: unknown, approved: false, mergeBlockers: ['approvals'] })],
+  }
+  const githubRespond = [pull('respond', 4, { checks: running })]
+  const mixed = mixedInbox({ ...gitcodeRows, review: [pull('review', 1), ...gitcodeRows.review], respond: githubRespond })
+  const onlyGitcode = (payload) => ({ ...payload, sections: payload.sections.map((section) => ({ ...section, items: section.items.filter((item) => item.forge === 'gitcode') })) })
+  const gitcodeOnly = onlyGitcode(mixedInbox(gitcodeRows, {
+    sources: [gitcodeMe, cann], meta: forgesMeta('complete', 'skipped'),
+  }))
+  const githubOnly = inbox({ respond: githubRespond })
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    for (const [label, snapshotPayload] of [['mixed', mixed], ['GitCode only', gitcodeOnly], ['GitHub only', githubOnly]]) {
+      const harness = settingsHarness({ snapshotPayload, t: tr, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+      await harness.flush()
+      const title = lang + ', ' + label + ': '
+      if (snapshotPayload !== githubOnly) {
+        assert.deepEqual(rowPills(harness, 'GitCode review 61'), [], title + 'a GitCode review row shows no CI pill')
+        assert.deepEqual(rowPills(harness, 'GitCode rereview 62'), [], title + 'a GitCode re-review row shows no CI pill')
+        assert.deepEqual(rowPills(harness, 'GitCode feedback 63'), [['outline', tr('review.required')]], title + 'my GitCode pull request with unknown CI shows only its review pill')
+      }
+      if (snapshotPayload !== gitcodeOnly) {
+        assert.deepEqual(rowPills(harness, 'PR 1'), [['success', tr('checks.success')]], title + 'GitHub\'s green CI')
+        assert.deepEqual(rowPills(harness, 'PR 4')[0], ['warning', tr('checks.pending')], title + 'GitHub\'s running CI')
+      }
+      harness.dispose()
+    }
+  }
+}
+
+{
+  // GitHub's Organizations hint lists GitHub's sources only: a GitCode
+  // organization or the GitCode account is not GitHub's, and on GitCode alone
+  // the hint names none. A source without `forge` (an older host) is GitHub's.
+  const github = { ...tester, forge: 'github' }
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    const listed = tr('settings.sourcesEffective', { list: tr('source.personal') + ', acme' }) + ' — ' + tr('settings.orgsHint')
+    for (const [label, sources, expected] of [
+      ['mixed', [github, acme, gitcodeMe, cann], listed],
+      ['GitCode only', [gitcodeMe, cann], tr('settings.orgsHint')],
+      ['GitHub only', [tester, acme], listed],
+    ]) {
+      const harness = settingsHarness({ snapshotPayload: inbox(), t: tr, configExtra: { ...gitcodeConfig, sources } })
+      harness.host.gitcode = gitcodeState('connected', { login: 'gc-user', orgs: [] })
+      await openSettings(harness, tr)
+      const hint = fieldHint(harness, 'adx-orgs')
+      assert.equal(hint, expected, lang + ', ' + label + ': ' + hint)
+      harness.dispose()
+    }
+  }
 }
 
 {
@@ -3873,9 +3942,7 @@ const openSettings = async (harness, t = (key) => key) => {
         assert.deepEqual(alone, [], title + ': nothing names only GitHub')
       }
       await openSettings(harness, tr)
-      const field = harness.nodes().find((node) => node.props?.className === 'adx-field'
-        && flattenTree(node.props.children).some((child) => child?.props?.htmlFor === 'adx-refresh'))
-      const hint = flattenTree(flattenTree(field.props.children).find((child) => child?.props?.className === 'adx-field-hint').props.children).join('')
+      const hint = fieldHint(harness, 'adx-refresh')
       assert.equal(named(hint), expected, title + ': ' + hint)
       harness.dispose()
     }

@@ -144,8 +144,9 @@ review, starting with a summary that names the commit they reviewed. The fix and
 OK before pushing or posting; triage only reports back. None of them add AI
 attribution.
 
-**GitHub settings.** Expand **GitHub** for the connection, organizations, personal
-repositories, polling interval and PR rules. A connected account starts collapsed
+**GitHub settings.** Expand **GitHub** for the connection, organizations and personal
+repositories; its organizations hint names only GitHub's sources. The refresh
+interval and PR rules are under **Inbox**. A connected account starts collapsed
 and shows its login in the heading. If a connection check fails, the heading shows
 the error. Expand GitHub to retry. When sign-in is needed, GitHub starts expanded.
 

@@ -3337,15 +3337,18 @@ window.__ModuleLoader__.load({
       return h('span', { className: 'adx-pill', 'data-tone': tone, title }, children)
     }
 
+    /** The CI states that draw a pill, as `[tone, label key]`. `none` and `unknown` (the forge could not say) draw none. */
+    const CHECK_PILLS = new Map([
+      ['success', ['success', 'checks.success']],
+      ['failure', ['danger', 'checks.failure']],
+      ['pending', ['warning', 'checks.pending']],
+    ])
+
     function ChecksPill({ checks, t }) {
-      if (!checks || checks.state === 'none') return null
-      const tone = checks.state === 'success' ? 'success' : checks.state === 'failure' ? 'danger' : 'warning'
-      const label =
-        checks.state === 'success'
-          ? t('checks.success')
-          : checks.state === 'failure'
-            ? t('checks.failure')
-            : t('checks.pending')
+      const pill = checks && CHECK_PILLS.get(checks.state)
+      if (!pill) return null
+      const [tone, key] = pill
+      const label = t(key)
       const title =
         checks.state === 'failure' && Array.isArray(checks.failing) && checks.failing.length > 0
           ? checks.failing.map((entry) => entry.name).join(', ')
@@ -5834,7 +5837,8 @@ window.__ModuleLoader__.load({
       const unusableAgents = form.agents.filter(agentRowUnusable)
       const durationLabel = (seconds) =>
         seconds >= 3600 ? t('settings.hours', { n: seconds / 3600 }) : t('settings.minutes', { n: seconds / 60 })
-      const sourceLabels = configList(config, 'sources').map((source) =>
+      // GitHub's card lists GitHub's sources only.
+      const sourceLabels = configList(config, 'sources').filter((source) => forgeOf(source) === 'github').map((source) =>
         source.kind === 'user' ? t('source.personal') : source.login,
       )
       const sourcesLine = sourceLabels.length > 0 ? t('settings.sourcesEffective', { list: sourceLabels.join(', ') }) : ''

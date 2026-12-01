@@ -34,6 +34,8 @@
 
 ### Fixed
 
+- GitCode review and re-review rows no longer show a yellow *CI running* pill. Their CI is never read, so it is unknown, and unknown CI now draws no pill on either forge, the same as no CI; that also covers your own GitCode pull request while its runs weren't all read or the token may not read GitCode Actions. GitHub rows are unchanged: GitHub always reports a CI state.
+- The organizations hint in Settings → **GitHub** (*Connected: …*) lists only GitHub's sources. With GitCode connected it used to add GitCode's organizations and a second *personal*, and on GitCode alone it listed GitCode's sources under GitHub.
 - A successful launch on an SSH host closes the launch menu, as a local launch does, from a row's or a group's menu and from the draft's **Open**. The menu used to stay open after the toast, as if nothing had happened. A failed SSH launch still keeps the menu open with its error.
 - Review prompts check the head commit again right before posting, review newer commits first, and post against the head they reviewed. A force-push during a review no longer leaves the review on an outdated commit, which made the PR come back as *new commits since your review*.
 - Review rows name who approved the PR and mark bots, so an approval from a review bot is no longer shown only as *already approved by others*.
