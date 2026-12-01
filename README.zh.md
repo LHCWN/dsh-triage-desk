@@ -27,7 +27,7 @@
 - **智能体工具**：`triage_desk` 把同一份快照提供给 DSH 智能体，并可按要求打开终端。
 - **来源与语言**：个人仓库加最多 10 个组织；面板跟随 DSH 的界面语言（英文或中文）。
 - **大型组织**：像 `llvm` 这样大的组织会以精简模式加载，而不是直接失败（[详情](docs/REFERENCE.md#large-sources)）。
-- **GitCode（AtomGit）**（可选）：GitCode 的审核请求与 GitHub 的一起显示在**等待我审核**中（[设置方法](#gitcodeatomgit)）。
+- **GitCode（AtomGit）**（可选）：GitCode 的审核请求显示在**等待我审核**中，你自己的 GitCode 拉取请求显示在**我的 PR 收到的反馈**、**可以合并**、**需要你处理**（合并冲突）和 **CI 失败**中，与 GitHub 的一起显示（[设置方法](#gitcodeatomgit)）。
 
 <img src="docs/screenshots/reviews.png" width="900" alt="审核标签页显示上次审核后有新提交的 PR，以及我的 PR 收到的反馈">
 
@@ -38,7 +38,7 @@
 ## 环境要求
 
 - DeepSeek Harness `0.2.2-rc.2` 或更高版本。
-- **GitHub**，以及可选的 **GitCode（AtomGit）** 审核请求。不支持 GitLab、Bitbucket、Gitea 及其他代码托管平台。
+- **GitHub**，以及可选的 **GitCode（AtomGit）** 审核请求和拉取请求。不支持 GitLab、Bitbucket、Gitea 及其他代码托管平台。
 - 已安装并登录 GitHub CLI（`gh auth login`）。私有仓库需要 `gh auth login` 通常会授予的 `repo` 权限范围。设置中会显示连接状态，并提供**登录 GitHub**按钮。
 - 可选，用于把提示填入 Claude Code 以外的智能体：macOS 和 Linux 上需要 Python 3，Windows 上需要 Windows 10 1809 或更高版本（参见[提示传递方式](docs/REFERENCE.md#prompt-delivery)）。
 
@@ -129,7 +129,7 @@ Toast 提示会写明智能体和终端，例如*已在 Ghostty 中打开 Codex�
 
 ## GitCode（AtomGit）
 
-gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会加入**等待我审核**；GitHub 照常工作。只使用 GitHub 时，除了设置中一行折叠的 GitCode 条目外，不会看到任何变化。
+gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会加入**等待我审核**，你自己未关闭的 GitCode 拉取请求会加入**我的 PR 收到的反馈**（你最后一条评论之后的评论）、**可以合并**（GitCode 报告的所有合并门禁均通过）、**需要你处理**（合并冲突）和 **CI 失败**（头提交的 GitCode Actions 运行）；GitHub 照常工作。只使用 GitHub 时，除了设置中一行折叠的 GitCode 条目外，不会看到任何变化。重新审核、提及、分配的议题和新议题目前只来自 GitHub；外部机器人只通过标签或评论报告的 CI 不会读取。
 
 1. 在 GitCode（AtomGit）上创建个人访问令牌，需要读取用户、组织和拉取请求的权限（[方法](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)）。
 2. 用以下任一方式让 DSH 启动时能读取到它：
@@ -140,11 +140,11 @@ gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会�
 
 环境变量按 `GC_TOKEN`、`GITCODE_TOKEN`、`ATOMGIT_TOKEN` 的顺序查找，与 `gc` CLI 相同，因此收件箱和 `gc` 使用同一账号；卡片会显示使用的是哪一个。令牌只保留在你的电脑上：DSH 从不保存它，也只会把它发送给 GitCode API。
 
-连接后，卡片显示账号、令牌来源、组织筛选（不勾选表示所有组织）和个人仓库开关，并能区分未找到令牌、令牌被拒绝或已过期、缺少权限、请求受限以及无法连接 GitCode 这几种情况。同时有两个平台的来源时，来源标签显示为“GitCode · cann”，每行带有小的平台标记；目前还不能从 GitCode 的行启动智能体。详情与限制见[参考文档](docs/REFERENCE.md#gitcode-atomgit)。
+连接后，卡片显示账号、令牌来源、组织筛选（不勾选表示所有组织）和个人仓库开关，并能区分未找到令牌、令牌被拒绝或已过期、缺少权限、请求受限以及无法连接 GitCode 这几种情况。被识别为机器人的账号发表的评论不算反馈：开启“将机器人的审核算作我的审核”时算作你的回复，否则忽略。同时有两个平台的来源时，来源标签显示为“GitCode · cann”，每行带有小的平台标记；目前还不能从 GitCode 的行启动智能体。详情与限制见[参考文档](docs/REFERENCE.md#gitcode-atomgit)。
 
 ## 设置
 
-面板标题栏中的齿轮按钮会打开设置。保存的设置通常直接作用于正在运行的插件，无需重启，因此保存期间 `triage_desk` 工具保持可用。保存 PR 规则（`requireGreenChecks`、`includeBotReviews`）时，会用上一次的 GitHub 读取结果重新分类，不发出新请求；保存来源、`gh` 设置，或改变了缓存时间的刷新间隔（缓存时间即刷新间隔，至少 10 分钟）时，会重新读取 GitHub。如果更改来源后的读取失败，面板会显示错误，而不是按旧来源读取的条目。最常用的字段：
+面板标题栏中的齿轮按钮会打开设置。保存的设置通常直接作用于正在运行的插件，无需重启，因此保存期间 `triage_desk` 工具保持可用。保存 PR 规则（`requireGreenChecks`、`includeBotReviews`）时，会用上一次的 GitHub 和 GitCode 读取结果重新分类，不发出新请求；保存来源、`gh` 设置，或改变了缓存时间的刷新间隔（缓存时间即刷新间隔，至少 10 分钟）时，会重新读取 GitHub。如果更改来源后的读取失败，面板会显示错误，而不是按旧来源读取的条目。最常用的字段：
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
@@ -152,7 +152,7 @@ gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会�
 | `includePersonal` | `true` | 包含你的个人仓库 |
 | `forges` | `{}` | 其他代码托管平台的设置，每个平台一个块（`forges.<id>`）；GitHub 的字段仍在顶层。`forges.gitcode`：`orgs`（要包含的 GitCode 组织；留空表示全部）和 `includePersonal`（默认 `true`）。从不包含令牌 |
 | `refreshSeconds` | `1200` | 自动刷新间隔，15–3600 秒 |
-| `requireGreenChecks` | `true` | 关闭后，检查尚未完成或已失败但满足其他条件的 PR 也会列入“可以合并”。无论此设置是否开启，GitHub 标记为 `BLOCKED` 的 PR 都不会列入。 |
+| `requireGreenChecks` | `true` | 关闭后，检查尚未完成或已失败但满足其他条件的 PR 也会列入“可以合并”。无论此设置是否开启，GitHub 标记为 `BLOCKED` 的 PR 以及必需流水线尚未通过的 GitCode PR 都不会列入。 |
 | `defaultAgent` | `dsh` | 「本机」的默认目标。选 `dsh` 可打开新的 DSH 对话，也可指定本机智能体 ID。每台 SSH 主机单独设置。 |
 | `defaultScenario` | 空 | 按任务选择，或保存适用于该行的场景 ID |
 | `sshServers` | `[]` | SSH 别名、首选智能体 `agent`、可选的备选智能体 `alternatives` 及有序的远程路径（绝对路径或 `~/…`） `folders`。已有的 `cwd` 会作为单个文件夹读取。 |

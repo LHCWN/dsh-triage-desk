@@ -155,20 +155,36 @@ files `npm pack` ships and fails on a missing one.
   `scanGithub` throws. Searches use the viewer login only; `meLogins` classify ownership, requests and activity on
   the PRs found and do not expand discovery. Cost estimates per query are in
   the comments next to the query texts.
-- `forges/gitcode/` — the GitCode adapter, review requests only (capability
-  `review`): `index.js` (`createGitcodeAdapter`, `createGitcodeAccount`,
-  `gitcodeForge`), `credential.js` (`lookupGitcodeCredential`: `GC_TOKEN`,
+- `forges/gitcode/` — the GitCode adapter, with the capabilities `review`,
+  `feedback`, `merge`, `respond` and `ci` (re-review needs review history,
+  #74; mentions and assigned issues, #73): `index.js` (`createGitcodeAdapter`,
+  whose `cacheTtlMs()` stretches the shared cache time when the last read's
+  request count would take timed refreshes past half the hourly budget
+  (`REFRESH_SHARE`), and whose `meta.rateLimit` is `{ cost, limit,
+  remaining, resetAt: null, ttlStretchedMs }` from the plugin's own count;
+  `createGitcodeAccount`, `gitcodeForge`), `credential.js` (`lookupGitcodeCredential`: `GC_TOKEN`,
   `GITCODE_TOKEN`, `ATOMGIT_TOKEN` in the plugin's environment, then the
   login shell (`shellProbe`) or the Windows user and machine environment
   (`windowsProbe`), then the `gc` login file; `GC_HOST`; a `fingerprint`,
   never the token), `http.js` (`createFetchTransport`: Bearer header,
   `User-Agent`, `redirect: 'error'`, request timeout), `api.js`
-  (`createGitcodeClient`, `createRequestLimiter` under half of the documented
-  per-user limits, `gitcodeError` over GitCode's error shapes, `Retry-After`),
-  `scan.js` (`scanGitcode`: `/user`, the two review scopes of `/user/pulls`,
-  the organization filter before the `MAX_PULLS` cap, detail reads
-  `DETAIL_CONCURRENCY` at a time), `facts.js` (`pullFact`, `utcIso`;
-  identity fields only, never an email), `connection.js` (the Settings
+  (`createGitcodeClient`, whose `get(path, query, { api })` reads `v5` or
+  GitCode Actions' `v8`; `createRequestLimiter` under half of the documented
+  per-user limits, with `used()`; `gitcodeError` over GitCode's error shapes,
+  `Retry-After`), `scan.js` (`scanGitcode`: `/user`, the two review scopes
+  and `created_by_me` of `/user/pulls`, the organization filter before each
+  list's `MAX_PULLS` cap, then one queue `CONCURRENCY` at a time: review
+  requests' details, and for each of the viewer's pull requests, those
+  checked longest ago first, its detail, its head commit's pipeline runs and
+  its comments newest first until the viewer's last; `createScanCache`, the
+  adapter's comments by `updated_at` and `notes` and its last gate check, so
+  a pull request not re-checked keeps its last state with an unknown gate),
+  `facts.js` (`pullFact`; `mergeabilityOf`, every `*_passed` gate but the
+  viewer's `merged_by_user_passed` plus `status_without_user_auth`, failing
+  closed; `checksOf`, each workflow's latest run on the head; `commentFact`;
+  `botFlag`, from the login or a `（机器人）` display name; `utcIso`, which
+  reads an ISO time without a zone in GitCode's `+08:00`; identity fields
+  only, never an email), `connection.js` (the Settings
   card's state: `checkGitcodeConnection`, `noteGitcodeRead`), `settings.js`
   (`gitcodeSettings`), `links.js` (`parseGitcodeUrl`, both web hosts) and
   `slug.js` (nested owners). It has no launch module yet, so it is not in
@@ -186,7 +202,10 @@ files `npm pack` ships and fails on a missing one.
   - Every yes/no fact (`draft`, `approved`, team `member`, `viewerMaintains`,
     an author's `isBot`) is `true`, `false` or `null`
     (unknown). Timestamps are UTC ISO strings; each adapter converts what its
-    API returns. The adapter sets the bot flag.
+    API returns. The adapter sets the bot flag. A comment from a bot is never
+    another person's feedback: with `includeBotReviews` it counts as the
+    viewer's, like a bot's review, else it is ignored (GitHub's comments
+    carry no bot flag, so all of them count as people's).
   - A pull request's `requests` each have a `role` (`reviewer`, `approver`,
     `tester`, `assignee`; GitHub's are all `reviewer`) and a `state`
     (`pending`, `accepted`, `null`). Only an accepted request is closed. A
@@ -781,13 +800,22 @@ binding persist.
     `README.md` lists them and how they were sanitized.
     `test/gitcode-fixtures.test.js` asserts the API facts the GitCode
     adapter builds on. `test/fixtures/fake-gitcode.js` answers the adapter's
-    requests from them (rejecting a wrong token, an unknown scope or route),
-    with recorded repository list rows standing in for `/user/pulls` rows
-    and the viewer put into recorded detail roles.
+    requests from them (rejecting a wrong token, an unknown scope or route,
+    comments read oldest first, runs read without `pull_request_id`), with
+    recorded repository list rows standing in for `/user/pulls` rows, the
+    viewer put into recorded detail roles or made the author for
+    `created_by_me` (`myPulls`, `minePulls`), and comments and v8 pipeline
+    runs served per pull request.
   - `test/gitcode-contract.test.js` runs `adapterContract` for GitCode;
     `test/gitcode-adapter.test.js` covers the review requests (accepted
     roles, the filter before the cap, detail concurrency, the 429 wait, the
     request budget, no token or email in any output);
+    `test/gitcode-my-pulls.test.js` the viewer's pull requests (the gates
+    failing closed, CI from runs and the green-checks setting, feedback and
+    bots, zone-less times, comment caching, re-checks and their order, the
+    cap, a refresh at the cap under simulated latency and the read deadline,
+    an hour at the shortest interval, and one snapshot store over GitHub and
+    GitCode);
     `test/gitcode-connection.test.js` the card's state as checks and reads
     keep it; `test/gitcode-credential.test.js` the token lookup order and the
     transport against local HTTP servers (Bearer only, a redirect refused

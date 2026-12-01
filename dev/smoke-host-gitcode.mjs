@@ -2,9 +2,11 @@
  * Opt-in live check of the GitCode adapter: looks the token up the way the
  * host does (this process's environment, the login shell or the Windows user
  * and machine environment, then the `gc` login file), checks the connection
- * as Settings does, reads the review requests once and prints a summary.
+ * as Settings does, reads the review requests and the account's own pull
+ * requests once and prints a summary.
  *
- * GET requests only, about 3 + 3 + one per review request. It prints where
+ * GET requests only, about 3 + 4, plus one per review request and two or
+ * three per pull request of the account's. It prints where
  * the token came from but never the token, the account's login or any email.
  * Requires a GitCode token and network access. Run with
  * `npm run smoke:host:gitcode`; never part of `npm run check` or CI.
@@ -56,14 +58,16 @@ if (connection.state !== 'connected') {
   const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport, clock: systemClock, account })
   const result = await adapter.fetch({ signal: AbortSignal.timeout(45_000) })
   const pulls = result.facts.sources.flatMap((facts) => facts.pulls)
-  const review = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, Date.now()).review
+  const sections = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, Date.now())
   const text = JSON.stringify(result)
-  console.log('read in %d ms: %d requests, %d review requests listed, %d awaiting review, %d sources',
-    Date.now() - started, result.meta.calls[0].count, pulls.length, review.length, result.sources.length)
+  console.log('read in %d ms: %d requests, %d pull requests listed, %d sources',
+    Date.now() - started, result.meta.calls[0].count, pulls.length, result.sources.length)
+  console.log('rows: %s', ['review', 'feedback', 'merge', 'respond', 'ci'].map((id) => `${id} ${sections[id].length}`).join(', '))
+  console.log('cache time: %d s%s', adapter.cacheTtlMs() / 1000, result.meta.rateLimit.ttlStretchedMs === null ? '' : ' (stretched)')
   console.log('warnings: %s', result.warnings.map((warning) => warning.code).join(', ') || 'none')
   // The privacy rules the tests enforce, checked on live data.
   if (credential !== null && text.includes(credential.token)) throw new Error('the token reached the result')
-  const people = JSON.stringify(pulls.map((pull) => [pull.author, pull.requests, pull.assignees]))
+  const people = JSON.stringify(pulls.map((pull) => [pull.author, pull.requests, pull.assignees, pull.comments]))
   if (/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.test(people) || people.includes('"email"')) throw new Error('an email reached the facts')
   console.log('privacy: no token and no email in the result')
 }

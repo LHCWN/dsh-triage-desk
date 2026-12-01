@@ -119,11 +119,21 @@ Other panel features:
 
 gitcode.com and atomgit.com are one platform, which now also presents itself
 as AtomGit. Triage Desk reads its REST API (`api.gitcode.com`) with your
-personal access token and adds the pull requests that ask for your review to
-**Awaiting my review**, next to GitHub's and counted the same way. The other
-sections come from GitHub only for now, and agents can't be launched from
-GitCode rows: their launch button is disabled with the reason, and section
-groups leave them out.
+personal access token and adds GitCode rows next to GitHub's, counted the
+same way:
+
+| Section | From GitCode |
+|---|---|
+| Awaiting my review | Pull requests that ask for your review, approval or testing |
+| Awaiting my re-review | Not yet: GitCode has no reviews list ([#74](https://github.com/LHCWN/dsh-triage-desk/issues/74)) |
+| Feedback on my PRs | Your pull requests with a comment from someone else after your last comment |
+| Ready to merge | Your pull requests that aren't drafts and pass every merge gate GitCode reports, with (by default) green CI |
+| Needs your action | Your pull requests with a merge conflict; mentions and assigned issues not yet ([#73](https://github.com/LHCWN/dsh-triage-desk/issues/73)) |
+| CI is failing | Your pull requests whose head commit has a failed GitCode Actions run |
+| New in your repositories | Not read |
+
+Agents can't be launched from GitCode rows: their launch button is disabled
+with the reason, and section groups leave them out.
 
 **Token lookup.** The same lookup runs at start and on **Check again**, so a
 token added later is found without restarting DSH. The variables `GC_TOKEN`,
@@ -162,16 +172,26 @@ you or the machine.
 
 1. `GET /user`, the account;
 2. `GET /user/pulls` with `state=open&sort=updated&direction=desc` for the
-   scopes `need_my_review` and `need_my_approve`, up to 4 pages of 50 each (10
-   pages while organizations are selected or personal repositories are off),
-   merged by pull request; requests past that are not read (`prs-truncated`);
-3. the organization filter and the personal toggle, then a cap of 50 pull
-   requests (`prs-truncated`). `/user/pulls` has no organization parameter, so
-   the filter is applied first: a few requests in a selected organization are
-   shown even behind hundreds of newer ones elsewhere (up to 500 per scope).
-   No repository list is read;
-4. one `GET /repos/{owner}/{repo}/pulls/{number}` per pull request left, four
-   at a time, because list rows leave the request roles empty.
+   scopes `need_my_review` and `need_my_approve` (review requests, merged by
+   pull request) and `created_by_me` (your pull requests), up to 4 pages of
+   50 each (10 pages while organizations are selected or personal
+   repositories are off); pull requests past that are not read
+   (`prs-truncated`);
+3. the organization filter and the personal toggle, then a cap of 50 review
+   requests and 50 of your pull requests (`prs-truncated`, shown as a limit
+   tagged GitCode). `/user/pulls` has no organization parameter, so the
+   filter is applied first: a few pull requests in a selected organization
+   are shown even behind hundreds of newer ones elsewhere (up to 500 per
+   scope). No repository list is read;
+4. four requests at a time: `GET /repos/{owner}/{repo}/pulls/{number}` for
+   each review request, because list rows leave the request roles empty;
+   then for each of your pull requests its detail (the merge gates: list rows
+   don't carry them, and their `mergeable` can be out of date), its pipeline
+   runs (`GET /api/v8/repos/{owner}/{repo}/actions/runs?pull_request_id=N`)
+   and its comments, newest first, until your last comment. Comments are
+   read again only when the pull request's `updated_at` or comment count
+   changed; gates and CI are read on every refresh, because a pipeline can
+   finish and a conflict appear without either changing.
 
 GitCode asks people to act in three roles: reviewer (`assignees` in the API),
 approver (`approval_reviewers`) and tester (`testers`), each with an `accept`
@@ -185,18 +205,66 @@ from, and the refresh is marked incomplete.
 which roles each `/user/pulls` scope returns (read as reviewer for
 `need_my_review` and approver for `need_my_approve`), whether a request you
 accepted stays listed, and whether `/user/pulls` rows look like repository
-list rows. Where the detail read doesn't name you in any role, the row is
-shown rather than dropped.
+list rows (without their comment count, comments are read on every refresh).
+Where the detail read doesn't name you in any role, the row is shown rather
+than dropped. For your pull requests: whether `status_without_user_auth`
+also leaves out `merge_by_self_passed`, what `ci_state_passed` says for a
+failing pipeline the repository doesn't require, and which events change
+`updated_at` and the comment count.
+
+**Your pull requests.**
+
+- *Ready to merge* needs a pull request that isn't a draft and whose every
+  `mergeable_state` gate ending in `_passed` is true, including gates GitCode
+  adds later, plus GitCode's own verdict (`status_without_user_auth`). A
+  missing or unreadable gate keeps it out. `merged_by_user_passed` is left
+  out: it says whether *you* may push to the repository, not whether the
+  pull request can be merged, so a pull request to a repository you can't
+  push to can still be ready (for a maintainer to merge). `can_merge_check`
+  also follows your permission, so it counts only where you may merge.
+  `merge_by_self_passed` ("disable merge by self") blocks: whether GitCode's
+  verdict already leaves it out is to be confirmed. A required pipeline that
+  hasn't passed (`ci_state_passed`) blocks with either green-checks setting.
+- *Needs your action* lists a conflict from the detail read
+  (`conflict_passed`), never from a list row's `mergeable`, which can say
+  mergeable while the detail reports a conflict.
+- *CI is failing* and the green-checks rule read the GitCode Actions runs of
+  the head commit: each workflow's latest run on that commit counts, so a
+  passed re-run replaces a failed run. `COMPLETED` is green; `FAILED` and
+  `CANCELED` are red; `RUNNING` and `PAUSED` are running; `IGNORED` runs are
+  skipped. No run on the head commit means no CI (as on GitHub), and a status
+  GitCode doesn't document is unknown, which is never ready to merge. CI that
+  an external bot reports only through labels (`CI:successful`) or comments
+  isn't read.
+- *Feedback on my PRs* lists a pull request with a comment from someone else
+  after your last comment. Comments that only give bots slash commands
+  (`/lgtm`, `/approve`, `/compile`) aren't feedback. GitCode has no bot flag,
+  so an account counts as a bot when its login contains `bot` or `robot` as a
+  word or at the end (`ci-bot`, `robot-c`, `cannbot`) or its display name
+  ends in `（机器人）`. A bot's comment is never feedback: with *Count bot
+  reviews as mine* on it counts as your reply, otherwise it is ignored, so CI
+  notices posted on every push ask nothing of you.
+- Times GitCode sends without a zone are read in its `+08:00`, the zone of
+  every time it sends with one.
 
 **Request budget and rate limits.** GitCode documents 400 requests a minute
 and 4,000 an hour per user, shared by everything that uses the token. Its
 answers carry no rate-limit headers, so Triage Desk counts its own requests
 and stays under half of each limit (200 a minute, 2,000 an hour), refreshes
-and **Check again** together. A refresh is about 3 requests plus one per
-review request (at most about 70). When the budget is used up, or GitCode
-answers 429, no request is sent before the time it gives (`Retry-After`, or a
-minute without one), the rows read so far are kept, and GitCode is marked
-incomplete. There is no retry loop.
+and **Check again** together. A refresh is 4 requests, plus one per review
+request and two or three per pull request of yours: 35 to 45 for 10 of
+each, about 15 seconds. With 50 of each the first refresh is about 210
+requests, more than the 45-second read deadline allows. Timed refreshes plan for at most 1,000
+requests an hour: when a refresh costs more than the shared cache time
+allows, GitCode's own cache time is stretched (`meta.forges.gitcode.ttlMs`,
+with `rateLimit.ttlStretchedMs`; `rateLimit.cost` is the last refresh's
+request count). When the budget is used up, or GitCode answers 429, no
+request is sent before the time it gives (`Retry-After`, or a minute without
+one), the rows read so far are kept, and GitCode is marked incomplete. There
+is no retry loop. A refresh that runs into the budget or the 45-second read
+deadline checks the pull requests it skipped first next time; until then
+each keeps its last state (a conflict or red CI stays listed) but is never
+listed as ready to merge.
 
 **The Settings card.** Collapsed while no token is found, with how to set
 one, a copy action for the command and **Check again**. Once connected it
@@ -696,8 +764,8 @@ Fields:
 | `includePersonal` | `true` | Include the account's personal repositories as a source |
 | `refreshSeconds` | `1200` | Panel auto-refresh interval, 15–3600 s (the form's **Custom…** option takes minutes, 1–60) |
 | `ttlMs` | `max(refreshSeconds, 600)` s, capped at 1 h | Host snapshot cache lifetime |
-| `requireGreenChecks` | `true` | List under "Ready to merge" only with green checks or no checks (pending/red are excluded) |
-| `includeBotReviews` | `false` | Count reviews from bot accounts as yours on the PRs your searches return |
+| `requireGreenChecks` | `true` | List under "Ready to merge" only with green checks or no checks (pending/red are excluded). A GitCode pull request whose required pipeline hasn't passed (`ci_state_passed`) is excluded with either setting |
+| `includeBotReviews` | `false` | Count reviews from bot accounts as yours on the PRs your searches return. On GitCode, comments from accounts recognised as bots count as yours when on and are ignored when off; they are never feedback |
 | `agents` | installed agents | Agent list (up to 12): `{ id, label, command }`; an empty `command` on a known agent id means its current default; otherwise `command` contains exactly one unquoted `{prompt}` after the executable, as its own word or after `--flag=` (see [Agents](#agents)). Unset, the menu shows the known CLIs that are installed; editing the list in Settings saves it |
 | `defaultAgent` | `dsh` | What a launch opens unless another target is picked: `dsh` (a new DSH chat) or an agent id. An agent that cannot start opens a DSH chat instead, and Settings says so. Launches the host runs (the agent tool) cannot open DSH and use the first installed agent |
 | `terminal` | `auto` | Terminal for launches: `auto` or one of `terminal`, `iterm`, `ghostty`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `alacritty`, `xterm`, `windows-terminal`, `console` (see [Choosing a terminal](#choosing-a-terminal)) |
@@ -866,8 +934,9 @@ separate `Limits:` line. Warning codes: `source-degraded`,
 - **Forges**: GitHub is read by a forge adapter in `forges/github/` and
   GitCode by one in `forges/gitcode/`; each turns its answers into
   forge-neutral facts, and the section rules in `classify.js` read only those
-  facts. GitCode supplies review requests only, and its rows can't launch an
-  agent yet.
+  facts. GitCode supplies review requests and your pull requests' feedback,
+  ready to merge, conflict and CI rows, and its rows can't launch an agent
+  yet.
 - **GitCode network**: requests use Node's `fetch`, which does not use
   `HTTPS_PROXY`; behind a proxy that GitCode needs, the card shows "Can't
   reach GitCode". Whether DSH's bundled Node and a corporate certificate
@@ -1007,7 +1076,7 @@ Checks:
   GitHub quota, so it is not part of `npm run check` or CI.
 - `npm run smoke:host:gitcode`: **live, opt-in only**. Looks the GitCode token
   up as the host does, checks the connection as Settings does and reads the
-  review requests once (GET only). It prints the connection state, where the
+  review requests and your pull requests once (GET only). It prints the connection state, where the
   token came from and counts, never the token, the login or an email, and
   fails when the token or an email reaches the result. Not part of
   `npm run check` or CI.
