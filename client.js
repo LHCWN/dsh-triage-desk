@@ -3429,7 +3429,7 @@ window.__ModuleLoader__.load({
       delete memory[key]
       memory[key] = { machine, agent }
       const keys = Object.keys(memory)
-      for (const old of keys.slice(0, keys.length - LAUNCH_MEMORY_LIMIT)) delete memory[old]
+      for (const old of keys.slice(0, Math.max(0, keys.length - LAUNCH_MEMORY_LIMIT))) delete memory[old]
       writeStoredObject(LAUNCH_MEMORY_KEY, memory)
     }
 

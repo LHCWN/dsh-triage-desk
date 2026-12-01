@@ -4285,19 +4285,21 @@ const openSettings = async (harness, t = (key) => key) => {
   assert.deepEqual(picks(broken), defaults, 'unreadable storage keeps the defaults')
   broken.dispose()
 
-  // The store is capped: the oldest entries go first.
-  const filler = Object.fromEntries(Array.from({ length: 250 }, (_, index) => ['github https://github.com/acme/old/pull/' + index, { machine: '', agent: 'codex' }]))
-  const full = memoryStorage({ [memoryKey]: JSON.stringify(filler) })
-  const capped = settingsHarness({ snapshotPayload: payload, storage: full, configExtra })
-  await capped.flush()
-  await openRow(capped, 'PR 2')
-  capped.change(labeledControl(capped, 'launch.agent'), 'codex')
-  await launch(capped)
-  const kept = Object.keys(JSON.parse(full.data[memoryKey]))
-  assert.equal(kept.length, 200, 'at most 200 rows are remembered')
-  assert.equal(kept.at(-1), 'github ' + payload.sections.find((section) => section.id === 'review').items[1].url, 'the latest launch is kept')
-  assert.ok(!kept.includes('github https://github.com/acme/old/pull/0'), 'the oldest entry is dropped')
-  capped.dispose()
+  // The store is capped: the oldest entries go first, and only past the cap.
+  for (const [stored, expected] of [[150, 151], [250, 200]]) {
+    const filler = Object.fromEntries(Array.from({ length: stored }, (_, index) => ['github https://github.com/acme/old/pull/' + index, { machine: '', agent: 'codex' }]))
+    const full = memoryStorage({ [memoryKey]: JSON.stringify(filler) })
+    const capped = settingsHarness({ snapshotPayload: payload, storage: full, configExtra })
+    await capped.flush()
+    await openRow(capped, 'PR 2')
+    capped.change(labeledControl(capped, 'launch.agent'), 'codex')
+    await launch(capped)
+    const kept = Object.keys(JSON.parse(full.data[memoryKey]))
+    assert.equal(kept.length, expected, stored + ' stored rows and a launch keep ' + expected + ' (at most 200)')
+    assert.equal(kept.at(-1), 'github ' + payload.sections.find((section) => section.id === 'review').items[1].url, 'the latest launch is kept')
+    assert.equal(kept.includes('github https://github.com/acme/old/pull/0'), stored < 200, 'the oldest entry goes only past the cap')
+    capped.dispose()
+  }
 }
 
 console.log('render smoke OK (%d bytes of markup; settings success/202/failure/discard guard/discovery/pickers/validation, minute tick and menu interactions exercised)', html.length)
