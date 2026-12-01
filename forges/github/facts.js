@@ -44,9 +44,7 @@ export function checksFromRollup(rollup) {
 }
 
 function labelsOf(node) {
-  const labels = node.labels && node.labels.nodes
-  if (!Array.isArray(labels)) return []
-  return labels.map((label) => ({ name: label.name, color: label.color })).filter((label) => Boolean(label.name))
+  return nodesOf(node.labels).map((label) => ({ name: label.name, color: label.color })).filter((label) => Boolean(label.name))
 }
 
 function assigneesOf(node) {
@@ -323,8 +321,14 @@ function mentionMergeability(node) {
   return { blockers, unknown: [...unknown, 'policy'] }
 }
 
-/** Whether an issue search node is a pull request: the mention search selects no `__typename`. */
-export const isPullNode = (node) => typeof node.url === 'string' && node.url.includes('/pull/')
+/**
+ * Whether an issue search node is a pull request: the mention search selects
+ * no `__typename`, so its link says, `https://<host>/<owner>/<repo>/pull/<n>`
+ * with `pull` as the third path segment (an issue in a repository or
+ * organization named `pull` is still an issue).
+ */
+const PULL_LINK = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+(?:[/?#]|$)/
+export const isPullNode = (node) => typeof node.url === 'string' && PULL_LINK.test(node.url)
 
 export function mentionFact(node) {
   const fields = issueFields(node)

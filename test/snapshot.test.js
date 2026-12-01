@@ -241,6 +241,24 @@ test('a mention whose comment window holds only bots, with older comments unread
   assert.equal(warning.message, 'Not read: older comments on 1 mention, where every comment read was from a bot, so your reply or a person\'s comment may be among them.')
 })
 
+test('a label list with a null node keeps the other labels', async () => {
+  // GraphQL list items are nullable: a label the viewer cannot read comes back as null.
+  const labelled = issue('me/app', 70, { assignees: { nodes: [{ login: ME }] }, labels: { nodes: [null, { name: 'bug', color: 'd73a4a' }] } })
+  const { snapshot } = await build({ issues: (login) => ok(issueData(login === ME ? { assignedIssues: issuePage([labelled]) } : {})) })
+  const row = snapshot.sections.find((section) => section.id === 'respond').items.find((item) => item.number === 70)
+  assert.deepEqual(row.labels, [{ name: 'bug', color: 'd73a4a' }])
+})
+
+test('a mentioned issue in a repository or organization named pull is an issue, not a pull request', async () => {
+  const mentions = [
+    issue('acme/pull', 71, { comments: { nodes: [comment('teammate', '2026-01-07T11:00:00Z')] } }),
+    issue('pull/app', 72, { comments: { nodes: [comment('teammate', '2026-01-07T11:00:00Z')] } }),
+  ]
+  const { snapshot } = await build({ issues: (login) => ok(issueData(login === ME ? { mentions: issuePage(mentions) } : {})) })
+  const rows = snapshot.sections.find((section) => section.id === 'respond').items.filter((item) => item.reason === 'mentioned')
+  assert.deepEqual(rows.map((item) => [item.number, item.kind]).sort(), [[71, 'issue'], [72, 'issue']])
+})
+
 test('item IDs, branch IDs and source keys follow their rules', async () => {
   const { snapshot, sourceKeys } = await build(everySection(), { orgs: ['Acme'] })
   for (const item of snapshot.sections.flatMap((section) => section.items)) {
