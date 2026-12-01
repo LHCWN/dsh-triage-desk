@@ -26,6 +26,7 @@ export function normalizeGithubSettings(input) {
     cwd: typeof input.cwd === 'string' && input.cwd.length > 0 ? input.cwd : homedir(),
     timeoutMs: Number.isFinite(input.timeoutMs) && input.timeoutMs > 0 ? input.timeoutMs : GH_TIMEOUT_MS,
     meLogins: strings(input.meLogins),
+    humanLogins: strings(input.humanLogins),
     teams: strings(input.teams),
   }
 }
@@ -95,11 +96,11 @@ export function githubInputs(settings) {
 }
 
 /**
- * The saved values GitHub's rows depend on: the sources and the logins that
- * count as the viewer. A save that changes only the cache time or how `gh`
+ * The saved values GitHub's rows depend on: the sources, the logins that
+ * count as the viewer and those that are always people. A save that changes only the cache time or how `gh`
  * runs keeps the last good rows for a full outage.
  */
 export function githubRowInputs(settings) {
-  const { orgs, includePersonal, meLogins, teams } = settings.forges.github
-  return structuredClone({ orgs, includePersonal, meLogins, teams })
+  const { orgs, includePersonal, meLogins, humanLogins, teams } = settings.forges.github
+  return structuredClone({ orgs, includePersonal, meLogins, humanLogins, teams })
 }

@@ -194,6 +194,7 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  *
  * @typedef {object} TriageSettings
  * @property {Iterable<string>} me  The viewer's logins.
+ * @property {Iterable<string>} [people]  Logins that are always people (`peopleOf`).
  * @property {boolean} includeBotReviews  A bot's review counts as the viewer's.
  * @property {boolean} requireGreenChecks  Ready to merge needs passing or no checks.
  */
@@ -230,16 +231,18 @@ const ROLE_REQUEST = {
  * @returns {Record<string, object[]>}
  */
 export function classify(facts, settings, now) {
-  return classifyForges([{ facts, me: settings.me }], settings, now)
+  return classifyForges([{ facts, me: settings.me, people: settings.people }], settings, now)
 }
 
 /**
  * The inbox sections for the facts of several forges, sorted together. Each
  * entry is `{ forge, facts, me }`: the forge's ID, its facts and its viewer's
- * logins, so the same login on two forges is two people. With `forge` set,
+ * logins, so the same login on two forges is two people; `people`, its
+ * logins that are always people though they read as bots (`peopleOf`), which
+ * the viewer's logins come before. With `forge` set,
  * its rows and their `source` carry `forge`. Item IDs come from the adapters
  * and are unique across forges (`forges/contract.js`).
- * @param {{ forge?: string, facts: Facts, me: Iterable<string> }[]} forges
+ * @param {{ forge?: string, facts: Facts, me: Iterable<string>, people?: Iterable<string> }[]} forges
  * @param {{ includeBotReviews: boolean, requireGreenChecks: boolean }} settings
  * @param {number} now  Milliseconds since the epoch.
  * @returns {Record<string, object[]>}
@@ -263,9 +266,10 @@ export function classifyForges(forges, settings, now) {
     sections.issues.push(item)
   }
 
-  for (const { forge, facts, me } of forges) {
+  for (const { forge, facts, me, people } of forges) {
     const logins = new Set([...me].filter(Boolean))
-    for (const sourceFacts of facts.sources) classifySource(sourceFacts, forge, logins)
+    const known = peopleOf(people || [])
+    for (const sourceFacts of facts.sources) classifySource(known.size === 0 ? sourceFacts : withPeople(sourceFacts, known), forge, logins)
   }
 
   sortSections(sections, approvedRows)
@@ -578,20 +582,60 @@ const VERDICTS = new Set(['approved', 'changes-requested', 'dismissed'])
 /** True for an author the adapter knows is a bot. */
 const isBot = (person) => Boolean(person && person.isBot === true)
 
+/** A login as the people list compares it: without case, and without the `[bot]` GitHub's pages add to an App's. */
+const personKey = (login) => login.trim().toLowerCase().replace(/\[bot\]$/, '')
+
+/**
+ * A forge's `people` (its `humanLogins` setting) as a lookup: logins that
+ * are always people, whatever their name or account type says. No rule can
+ * tell a person called `bot-smith` from a machine user, so the user says so;
+ * it also lets a GitHub App's comments count as a person's. `has(login)`
+ * compares as `personKey` does.
+ * @param {Iterable<string>} logins
+ */
+export function peopleOf(logins) {
+  const known = new Set([...logins].map(personKey))
+  return { size: known.size, has: (login) => typeof login === 'string' && known.has(personKey(login)) }
+}
+
+/** An authored entry (a fact, a review, a comment), its author a person when `people` lists the login. */
+const byPerson = (entry, people) => (isBot(entry.author) && people.has(entry.author.login) ? { ...entry, author: { ...entry.author, isBot: false } } : entry)
+
+/** One source's facts with every author, reviewer and commenter `people` lists as a person, so rows and rules agree. */
+function withPeople(source, people) {
+  const item = (fact) => ({
+    ...byPerson(fact, people),
+    ...(Array.isArray(fact.reviews) ? { reviews: fact.reviews.map((review) => byPerson(review, people)) } : {}),
+    ...(Array.isArray(fact.comments) ? { comments: fact.comments.map((comment) => byPerson(comment, people)) } : {}),
+  })
+  return {
+    ...source,
+    pulls: source.pulls.map(item),
+    mentions: source.mentions.map(item),
+    assignedIssues: source.assignedIssues.map(item),
+    newIssues: source.newIssues.map(item),
+  }
+}
+
+/** A people list that lists no one. */
+const NOBODY = peopleOf([])
+
 /**
  * A pull request's or mention's comments, split into mine (by one of the
  * viewer's logins, a bot among them), other people's, and known bots'. A
  * bot's comment is neither feedback nor a reply: CI notices on every push
- * ask nothing of me and answer nobody.
+ * ask nothing of me and answer nobody. `people` (`peopleOf`) are logins that
+ * are people though they read as bots, for a caller whose comments did not
+ * pass `classifyForges` yet.
  * @param {Comment[]} comments
  * @param {Set<string>} me
  */
-export function commentsBy(comments, me) {
+export function commentsBy(comments, me, people = NOBODY) {
   const split = { mine: [], others: [], bots: [] }
   for (const comment of comments) {
     if (!comment.author) continue
     if (me.has(comment.author.login)) split.mine.push(comment)
-    else if (isBot(comment.author)) split.bots.push(comment)
+    else if (isBot(comment.author) && !people.has(comment.author.login)) split.bots.push(comment)
     else split.others.push(comment)
   }
   return split

@@ -4,6 +4,9 @@
  * hand so cache times and deadlines are deterministic.
  */
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import { githubForge } from '../forges/github/index.js'
 import { githubSettings } from '../forges/github/settings.js'
@@ -220,11 +223,11 @@ test('a save reads only the forge whose settings changed', async () => {
   assert.equal(forge.reads, 2, 'a GitHub save makes no request to the fake forge')
 })
 
-/** GitHub answers until `github.failing` is set, then its viewer query fails. */
-function failingGithub() {
-  const state = { failing: false }
+/** GitHub answers until `state.failing` is set, then its viewer query fails with `stderr` (a signed-out `gh`: `SIGNED_OUT`). */
+function failingGithub({ stderr = 'gh: HTTP 500', failing = false } = {}) {
+  const state = { failing }
   const answers = {
-    viewer: () => (state.failing ? handle(1, '', 'gh: HTTP 500') : ok(viewer())),
+    viewer: () => (state.failing ? handle(1, '', stderr) : ok(viewer())),
     search: () => ok(searchData({ prs: [pr({ number: 7, headOid: 'h7', requested: true })] })),
   }
   return { state, answers }
@@ -508,4 +511,120 @@ test('a switched credential while a cut-off read still runs fails that forge, no
   assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'])
   assert.equal(snapshot.meta.forges.fake.outcome, 'failed')
   assert.equal(forge.reads, 1, 'not read again while the old read runs')
+})
+
+const SIGNED_OUT = 'To get started with GitHub CLI, please run:  gh auth login'
+/** GitHub whose `gh` is not signed in. */
+const unsetGithub = () => failingGithub({ stderr: SIGNED_OUT, failing: true })
+const failedRefreshes = (snapshot) => snapshot.warnings.filter((warning) => warning.kind === 'refresh-failed').map((warning) => warning.forge)
+
+test('a GitHub that is not set up is not connected while another forge is: its rows alone, with no warning', async () => {
+  const { store } = harness({ answers: unsetGithub().answers, fake: { sources: [teamPull(1)] } })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.status, 'ok')
+  assert.deepEqual(failedRefreshes(snapshot), [])
+  assert.equal(snapshot.meta.forges.github.outcome, 'skipped')
+  assert.equal(snapshot.meta.forges.github.error.code, 'unauthenticated', 'why it is not connected stays told')
+  assert.equal(snapshot.meta.forges.fake.outcome, 'complete')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['fake:pr:team/app#1'])
+})
+
+/** A `gh` whose spawn fails as a missing binary does: the handle's `done` rejects with ENOENT. */
+const ghNotFound = () => ({ ...handle(0, ''), done: Promise.reject(Object.assign(new Error('spawn gh ENOENT'), { code: 'ENOENT' })) })
+
+test('a gh that is not installed is not set up either', async () => {
+  const { store } = harness({ answers: { viewer: ghNotFound }, config: { cwd: tmpdir() }, fake: { sources: [teamPull(1)] } })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.status, 'ok')
+  assert.equal(snapshot.meta.forges.github.outcome, 'skipped')
+  assert.equal(snapshot.meta.forges.github.error.code, 'unavailable')
+})
+
+test('a GitHub that fails without gh saying it is missing or signed out stays a failed refresh', async () => {
+  const failures = {
+    'gh could not start (a plugin reload)': { viewer: () => { throw new Error('cannot get required service: inactive context') } },
+    'a working directory that is gone': { viewer: ghNotFound },
+    'a proxy asking for authentication': failingGithub({ stderr: 'Post "https://api.github.com/graphql": Proxy Authentication Required', failing: true }).answers,
+    'gh answering without a viewer': { viewer: () => ok({ viewer: null }) },
+  }
+  // A working directory that is certain not to exist: made, then removed.
+  const gone = mkdtempSync(path.join(tmpdir(), 'triage-desk-gone-'))
+  rmSync(gone, { recursive: true })
+  for (const [name, answers] of Object.entries(failures)) {
+    const { store } = harness({ answers, config: { cwd: gone }, fake: { sources: [teamPull(1)] } })
+    const snapshot = await store().cache.read(false)
+    assert.equal(snapshot.status, 'partial', name)
+    assert.deepEqual(failedRefreshes(snapshot), ['github'], name)
+    assert.equal(snapshot.meta.forges.github.outcome, 'failed', name)
+  }
+})
+
+test('saving GitHub\'s sources while it is signed out keeps the failed refresh: it was read before', async () => {
+  const { state, answers } = failingGithub({ stderr: SIGNED_OUT })
+  const { store, clock } = harness({ answers, fake: { sources: [teamPull(1)] } })
+  const first = store()
+  assert.equal((await first.cache.read(false)).status, 'ok')
+  state.failing = true
+  clock.advance(60_000)
+  const saved = store({ orgs: ['acme'] }, first)
+  const snapshot = await saved.cache.read(false)
+  assert.equal(snapshot.status, 'partial')
+  assert.deepEqual(failedRefreshes(snapshot), ['github'])
+  assert.deepEqual(idsIn(snapshot, 'review'), ['fake:pr:team/app#1'], 'rows read for the old sources are not shown')
+})
+
+test('with the first forge not connected, the snapshot\'s account, organizations and settings are the first connected forge\'s', async () => {
+  const { store, forge } = harness({ answers: unsetGithub().answers, fake: { sources: [teamPull(1)] } })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.user.login, forge.state.viewer)
+  assert.deepEqual(snapshot.orgs, ['team'])
+  assert.deepEqual(snapshot.settings.orgs, forge.adapter.settingsSummary().orgs)
+  assert.equal(snapshot.meta.rateLimit.remaining, 99, 'the quota shown is the connected forge\'s')
+})
+
+test('with no other forge connected, a GitHub that is not set up is the snapshot\'s error, as today', async () => {
+  const { store } = harness({ answers: unsetGithub().answers, fake: { credential: null } })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.status, 'error')
+  assert.equal(snapshot.error.code, 'gh-unauthenticated')
+  assert.equal(snapshot.meta.forges.github.outcome, 'failed')
+})
+
+test('when the only connected forge fails next to a GitHub that is not set up, the error is that forge\'s', async () => {
+  const { store } = harness({ answers: unsetGithub().answers, fake: { mode: 'fail', sources: [teamPull(1)] } })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.status, 'error')
+  assert.equal(snapshot.error.code, 'fake-http-500')
+  assert.equal(snapshot.meta.forges.github.outcome, 'skipped')
+})
+
+test('a GitHub that was read and then signs out stays a failed refresh with its previous rows', async () => {
+  const { state, answers } = failingGithub({ stderr: SIGNED_OUT })
+  const { store, clock } = harness({ answers, fake: { sources: [teamPull(1)] } })
+  const current = store()
+  assert.equal((await current.cache.read(false)).status, 'ok')
+  state.failing = true
+  clock.advance(60_000)
+  const snapshot = await current.cache.read(true)
+  assert.equal(snapshot.status, 'partial')
+  assert.deepEqual(failedRefreshes(snapshot), ['github'])
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
+})
+
+test('a token GitHub rejects is a failed refresh, never "not connected"', async () => {
+  const { store } = harness({ answers: failingGithub({ stderr: 'gh: Bad credentials (HTTP 401)', failing: true }).answers, fake: { sources: [teamPull(1)] } })
+  const snapshot = await store().cache.read(false)
+  assert.equal(snapshot.status, 'partial')
+  assert.deepEqual(failedRefreshes(snapshot), ['github'])
+  assert.equal(snapshot.meta.forges.github.outcome, 'failed')
+})
+
+test('a row whose link is no http(s) link is no row, whatever forge it comes from: the panel opens a row\'s link', async () => {
+  const links = ['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'file:///etc/passwd', 'not a link', '']
+  const pulls = [...links.map((url, index) => fakePull('fake', 'team/app', index + 1, { url })),
+    fakePull('fake', 'team/app', 8), fakePull('fake', 'team/app', 9, { url: 'http://code.example.com/team/app/pulls/9' })]
+  const { store } = harness({ fake: { sources: [fakeSource('org', 'team', { pulls })] } })
+  const snapshot = await store().cache.read(false)
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7', 'fake:pr:team/app#8', 'fake:pr:team/app#9'], 'a self-hosted forge may serve plain http')
+  assert.equal(snapshot.counts.review, 3, 'a dropped row is not counted')
 })

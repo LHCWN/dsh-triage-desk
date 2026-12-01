@@ -1590,13 +1590,22 @@ for (const machine of ['', 'staging']) {
   const text = harness.text()
   const groups = harness.nodes().filter((node) => node.type === 'details')
   const github = groups.find((group) => group.props.children[0]?.props.children.includes('settings.githubTitle'))
-  assert.ok(github, 'GitHub connection and inbox settings share a single section')
+  assert.ok(github, 'GitHub has its own connection card')
   assert.equal(github.props.open, false, 'connected accounts start collapsed')
+  // What every forge shares sits outside the cards, open, so it is found with the
+  // GitHub card collapsed and by someone who uses only GitCode.
+  const inboxGroup = groups.find((group) => group.props.children[0]?.props.children.includes('settings.inboxSection'))
+  assert.ok(inboxGroup && inboxGroup.props.open, 'the shared inbox settings are their own open section')
+  for (const key of ['settings.refresh', 'settings.green', 'settings.bots']) {
+    assert.ok(flattenTree(inboxGroup.props.children).includes(key), key + ' is an inbox setting')
+    assert.ok(!flattenTree(github.props.children).includes(key), key + ' is not GitHub\'s')
+  }
+  assert.ok(text.indexOf('settings.gitcodeTitle') < text.indexOf('settings.inboxSection'), 'the inbox settings follow the connection cards')
   harness.click(github.props.children[0])
   assert.ok(harness.nodes().some((node) => node.type === 'details' && node.props.open &&
     node.props.children[0]?.props.children.includes('settings.githubTitle')))
   const fields = flattenTree(github.props.children)
-  for (const key of ['settings.orgs', 'settings.personal', 'settings.refresh', 'settings.green', 'settings.bots']) {
+  for (const key of ['settings.orgs', 'settings.personal']) {
     assert.ok(fields.includes(key), key + ' stays in GitHub')
   }
   assert.ok(text.indexOf('settings.bots') < text.indexOf('settings.agentsSection'))
@@ -3001,6 +3010,33 @@ const openSettings = async (harness, t = (key) => key) => {
 }
 
 {
+  // Someone who uses only GitCode: a missing gh is "not set up", in the neutral
+  // tone GitCode has without a token, and the GitHub card stays collapsed once
+  // GitCode is connected. With neither connected it is open, with how to sign in.
+  const saved = state.auth
+  state.auth = { available: false, authenticated: false, login: null, scopes: [], install: null }
+  // The inbox says GitCode is read before the card has loaded its own state, so the GitHub card never opens and shuts.
+  const gitcodeOnly = mixedInbox({}, { meta: { forges: { github: { label: 'GitHub', outcome: 'skipped' }, gitcode: { label: 'GitCode', outcome: 'complete' } } } })
+  for (const [gitcode, payload, open] of [
+    [gitcodeState('connected', { login: 'gc-user', orgs: [] }), inbox(), false],
+    [gitcodeState('no-token'), gitcodeOnly, false],
+    [gitcodeState('no-token'), inbox(), true],
+  ]) {
+    const harness = settingsHarness({ snapshotPayload: payload, configExtra: gitcodeConfig })
+    harness.host.gitcode = gitcode
+    await openSettings(harness)
+    await harness.flush()
+    assert.equal(detailsOf(harness, 'settings.githubTitle').props.open, open, 'GitHub not set up, GitCode ' + gitcode.state + (payload === gitcodeOnly ? ', read by the inbox' : ''))
+    const badge = statusOf(summaryOf(harness, 'settings.githubTitle'))
+    assert.equal(badge.props['data-tone'], 'neutral', 'not set up is no error')
+    assert.ok(flattenTree(badge.props.children).includes('settings.githubGhMissing'))
+    assert.ok(detailsOf(harness, 'settings.inboxSection').props.open, 'the inbox settings need no GitHub')
+    harness.dispose()
+  }
+  state.auth = saved
+}
+
+{
   // A GitHub-only user: the inbox is unchanged, and Settings shows only a
   // collapsed GitCode line under a Connections heading.
   const copied = []
@@ -3020,7 +3056,8 @@ const openSettings = async (harness, t = (key) => key) => {
   for (const key of ['settings.gitcodeIntro', 'settings.gitcodeStepToken', 'settings.gitcodeDetails']) {
     assert.ok(!text.includes(key), key + ' stays folded away')
   }
-  assert.ok(text.indexOf('settings.bots') < text.indexOf('settings.gitcodeTitle') && text.indexOf('settings.gitcodeTitle') < text.indexOf('settings.agentsSection'))
+  assert.ok(text.indexOf('settings.githubTitle') < text.indexOf('settings.gitcodeTitle') && text.indexOf('settings.gitcodeTitle') < text.indexOf('settings.inboxSection') &&
+    text.indexOf('settings.bots') < text.indexOf('settings.agentsSection'), 'the connection cards, then the shared inbox settings, then agents')
   assert.deepEqual(harness.host.gitcodeCalls, ['GET'], 'the card reads the known state once')
 
   // Expanded: one line on what GitCode adds, three numbered steps (the token
@@ -3811,6 +3848,27 @@ const openSettings = async (harness, t = (key) => key) => {
       await harness.flush()
       const notice = harness.nodes().find((node) => node.props?.className?.startsWith?.('adx-notice') && flattenTree(node.props.children).includes(tr(key, { forges: tr('page.forgeList', { first: 'GitHub', last: 'GitCode' }) })))
       assert.ok(notice, lang + ': the error reads ' + key + ': ' + harness.text())
+      harness.dispose()
+    }
+
+    // A failed inbox's hint and action follow the forge that failed: GitHub's
+    // sign-in for a gh that is signed out or missing, naming GitCode as the
+    // other way in; for GitCode's failure its connection, never `gh auth login`.
+    const gitcodeAlone = { forges: { github: { label: 'GitHub', outcome: 'skipped' }, gitcode: { label: 'GitCode', outcome: 'failed' } } }
+    for (const [code, message, meta, hint, action] of [
+      ['gh-unauthenticated', 'To get started with GitHub CLI, please run:  gh auth login', {}, 'page.unauthHint', 'settings.githubLogin'],
+      ['gh-unavailable', 'gh was not found on this machine, or its working directory is missing', {}, 'page.unavailableHint', 'settings.githubLogin'],
+      ['gitcode-token-rejected', 'GitCode rejected the token (HTTP 401)', gitcodeAlone, 'page.gitcodeHint', 'page.retry'],
+    ]) {
+      const failed = { ok: false, status: 'error', sources: [], sections: [], warnings: [], settings: { refreshSeconds: 1200 }, error: { code, message }, meta }
+      const harness = settingsHarness({ snapshotPayload: failed, t: tr })
+      await harness.flush()
+      const notice = harness.nodes().find((node) => node.props?.className?.startsWith?.('adx-notice') && flattenTree(node.props.children).some((child) => typeof child === 'string' && child.includes(tr(hint))))
+      assert.ok(notice, lang + ', ' + code + ': the hint is ' + hint + ': ' + harness.text())
+      const words = flattenTree(notice.props.children).filter((child) => typeof child === 'string').join(' ')
+      assert.ok(words.includes(tr(action)), lang + ', ' + code + ': the action is ' + action + ': ' + words)
+      assert.ok(words.includes('GitCode'), lang + ', ' + code + ': GitCode is named: ' + words)
+      if (code.startsWith('gitcode-')) assert.ok(!words.includes('gh auth login') && !words.includes(tr('settings.githubLogin')), lang + ': GitCode\'s failure offers no GitHub sign-in: ' + words)
       harness.dispose()
     }
 

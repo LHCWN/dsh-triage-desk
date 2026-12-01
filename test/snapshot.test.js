@@ -152,6 +152,32 @@ test('a machine user is a bot when its login has bot or robot as a word; bot ins
   assert.deepEqual(numbers('respond'), [42, 43])
 })
 
+test('a login in humanLogins is a person though it reads as a bot: its comments are feedback, and it is not marked', async () => {
+  // Each pull request: my comment at 10:00, then the login's at 11:00. `review-app` is a GitHub App.
+  const authors = [['bot-smith', 'User'], ['ci-bot', 'User'], ['review-app', 'Bot'], ['build-app', 'Bot']]
+  const own = authors.map(([login, type], index) => {
+    const node = pr({ number: 90 + index, headOid: 'head', repo: 'me/app', author: ME })
+    node.comments.nodes = [comment(ME, '2026-01-06T10:00:00Z'), comment(login, '2026-01-06T11:00:00Z', 'Please check this', type)]
+    return node
+  })
+  // A mention I answered at 10:00, then bot-smith's comment at 11:00; and bot-smith's own pull request asking for my review.
+  const mentions = [issue('me/app', 50, { comments: { nodes: [comment(ME, '2026-01-07T10:00:00Z', 'Done'), comment('bot-smith', '2026-01-07T11:00:00Z', 'Noted')] } })]
+  const theirs = pr({ number: 99, headOid: 'head', repo: 'acme/app', author: 'bot-smith', requested: true })
+  const answers = { prs: (login) => (login === ME ? [...own, theirs] : []), issues: (login) => ok(issueData(login === ME ? { mentions: issuePage(mentions) } : {})) }
+  const rows = (snapshot, id) => snapshot.sections.find((section) => section.id === id).items
+  const numbers = (snapshot, id) => rows(snapshot, id).map((item) => item.number).sort()
+
+  const before = (await build(answers)).snapshot
+  assert.deepEqual(numbers(before, 'feedback'), [], 'by name and by type, all four read as bots')
+  assert.equal(rows(before, 'review')[0].author.isBot, true)
+
+  // Any case, and a GitHub App with the [bot] its pages show.
+  const { snapshot } = await build(answers, { humanLogins: ['Bot-Smith', 'review-app[bot]'] })
+  assert.deepEqual(numbers(snapshot, 'feedback'), [90, 92], 'ci-bot and build-app are still bots')
+  assert.deepEqual(numbers(snapshot, 'respond'), [50], 'a person\'s comment after my reply brings the mention back')
+  assert.equal(rows(snapshot, 'review')[0].author.isBot, false, 'the row is not marked as a bot\'s')
+})
+
 test('a machine user\'s pull request, issue and approval are marked as a bot\'s', async () => {
   const fromBot = pr({ number: 95, headOid: 'h95', requested: true, author: 'renovate-bot' })
   fromBot.reviewDecision = 'APPROVED'

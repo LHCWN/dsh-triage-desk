@@ -36,7 +36,7 @@ async function setup({ fake = {}, config = {}, clock = fixedClock(NOW), shared =
 
 /** `{ section: [id reason, …] }` for the non-empty sections. */
 function sections(result, rules = {}) {
-  const classified = classify(result.facts, { me: result.me, ...RULES, ...rules }, NOW)
+  const classified = classify(result.facts, { me: result.me, people: result.people, ...RULES, ...rules }, NOW)
   return Object.fromEntries(Object.entries(classified).filter(([, items]) => items.length > 0)
     .map(([id, items]) => [id, items.map((item) => `${item.id.replace('gitcode:pr:', '')} ${item.reason}`)]))
 }
@@ -153,7 +153,7 @@ function withComments(...comments) {
   requests.comments['atomgit-cli/cli#646'] = comments
   return requests
 }
-const feedback = async (requests, rules) => sections(await (await setup({ fake: { requests } })).adapter.fetch(), rules).feedback || []
+const feedback = async (requests, rules, config) => sections(await (await setup({ fake: { requests }, config })).adapter.fetch(), rules).feedback || []
 
 test('a person\'s comment after my last one is feedback; my reply answers it; slash commands to bots are not feedback', async () => {
   const asked = comment(1, 'user-a', '2026-11-30T10:00:00+08:00')
@@ -172,6 +172,13 @@ test('a bot\'s comment is never feedback and never answers a person, with either
   const noticeAfter = withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), comment(2, 'robot-c', '2026-11-30T11:00:00+08:00'))
   assert.deepEqual(await feedback(noticeAfter), ['atomgit-cli/cli#646 review-feedback'])
   assert.deepEqual(await feedback(noticeAfter, { includeBotReviews: true }), ['atomgit-cli/cli#646 review-feedback'])
+})
+
+test('a login in forges.gitcode.humanLogins is a person though it reads as a bot, in any case', async () => {
+  const requests = withComments(comment(1, 'me', '2026-11-30T10:00:00+08:00'), comment(2, 'cann_robot', '2026-11-30T11:00:00+08:00'))
+  assert.deepEqual(await feedback(requests), [])
+  assert.deepEqual(await feedback(requests, {}, { humanLogins: ['Cann_Robot'] }), ['atomgit-cli/cli#646 review-feedback'])
+  assert.deepEqual(await feedback(requests, {}, { humanLogins: ['someone-else'] }), [])
 })
 
 test('a login is a bot\'s when bot or robot is a word of it, between separators; inside a word it is a person\'s', async () => {

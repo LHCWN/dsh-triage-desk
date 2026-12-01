@@ -6,7 +6,7 @@
  * and reads the time only from the injected clock.
  */
 
-import { NEW_ISSUE_WINDOW_DAYS } from '../../classify.js'
+import { NEW_ISSUE_WINDOW_DAYS, peopleOf } from '../../classify.js'
 import { ForgeError } from '../contract.js'
 import { branchFacts, countMentionTruncated, countTruncated, issueFact, mentionFact, nodesOf, pullFact } from './facts.js'
 import { ghGraphql, isGraphqlRateLimit } from './gh.js'
@@ -138,6 +138,9 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
   // REST API add (`github-actions`, not `github-actions[bot]`), so an alias
   // copied from a page still matches its comments.
   const meLogins = new Set([viewerLogin, ...settings.meLogins.map((login) => login.replace(/\[bot\]$/i, ''))].filter(Boolean))
+  // The classifier applies `humanLogins`; here a bots-only comment window never counts theirs or mine.
+  const people = peopleOf(settings.humanLogins)
+  const notBots = { has: (login) => meLogins.has(login) || people.has(login) }
   const issueCutoff = new Date(clock.now() - NEW_ISSUE_WINDOW_DAYS * 86_400_000)
     .toISOString()
     .slice(0, 10)
@@ -617,9 +620,9 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
       }
       state.issueData = { ...state.issueData, newIssues: null }
     }
-    for (const { pr } of state.pulls.values()) countTruncated(pr, truncated, meLogins)
+    for (const { pr } of state.pulls.values()) countTruncated(pr, truncated, notBots)
     const search = state.issueData || {}
-    for (const node of nodesOf(search.mentions)) countMentionTruncated(node, truncated, meLogins)
+    for (const node of nodesOf(search.mentions)) countMentionTruncated(node, truncated, notBots)
     if (['assignedIssues', 'newIssues', 'mentions'].some((alias) => search[alias] && search[alias].pageInfo && search[alias].pageInfo.hasNextPage)) {
       truncated.search += 1
     }
@@ -654,6 +657,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
   return {
     viewer: { login: viewerLogin, name: viewerNode.name || null, avatarUrl: viewerNode.avatarUrl || null },
     me: [...meLogins],
+    people: [...settings.humanLogins],
     orgs,
     sources: sourceSummaries,
     facts: { sources: sourceFacts },

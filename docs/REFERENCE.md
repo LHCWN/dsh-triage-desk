@@ -27,10 +27,30 @@ overview; [ARCHITECTURE.md](ARCHITECTURE.md) maps files and contracts.
 
 Triage Desk reads pull requests, issues, reviews, and CI through the signed-in
 GitHub CLI, and, when a token is found, most of the same from
-[GitCode (AtomGit)](#gitcode-atomgit); other code hosts are not supported. If GitHub is not connected, the
-error notice has a **Sign in to GitHub** action; Settings also shows whether
-`gh` is installed and which account is connected, and its **Sign in to GitHub**
-button opens an interactive `gh auth login` in a terminal.
+[GitCode (AtomGit)](#gitcode-atomgit); other code hosts are not supported.
+Either forge works on its own, and both work together:
+
+- **GitHub only**: nothing of GitCode shows apart from its collapsed card in
+  Settings.
+- **GitCode only**: when `gh` isn't installed or nobody is signed in to it,
+  GitHub counts as not connected once GitCode is: the inbox, the footer and
+  **Refresh** name GitCode alone, and no warning says that GitHub can't be
+  read. GitHub is still tried on every refresh, so signing in to `gh` later
+  adds it without a restart. Only `gh`'s own sign-in prompt, or a `gh`
+  binary that isn't there, counts as not connected. A GitHub that was read
+  since DSH started and then lost its login (also after you changed its
+  sources), a token GitHub rejects, and any other failure are a failed
+  refresh with a warning, never silently left out. With GitCode alone the
+  header account and the sources line are GitCode's.
+- **Neither connected**: the error notice has a **Sign in to GitHub** action
+  and says GitCode can be connected in Settings instead. When GitCode is the
+  only forge connected and its read fails, the notice points at the GitCode
+  connection, not at `gh auth login`.
+
+Settings shows whether `gh` is installed and which account is connected, and
+its **Sign in to GitHub** button opens an interactive `gh auth login` in a
+terminal. A missing or signed-out `gh` is shown as not connected, not as an
+error, and its card stays collapsed once GitCode is connected.
 
 The page names the forges it reads: with GitHub alone, the footer says the
 data comes from GitHub through the `gh` CLI and **Refresh** asks GitHub; once
@@ -67,11 +87,16 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
   machine users, bots that run as ordinary accounts, on both forges; no
   login is named in advance. `bot` inside a word doesn't count: `abbott`,
   `bottle`, `robotics`, `talbot` and `cibot` are people, while a person
-  whose login has the word, such as `bot-smith`, is read as a bot, and no
-  setting marks such a login as a person. GitCode
+  whose login has the word, such as `bot-smith`, is read as a bot until you
+  list the login in `humanLogins` (`forges.gitcode.humanLogins` for a GitCode
+  account). A login listed there is always a person: its comments are
+  feedback, a person's comment on a mention and never a bot's, and its rows
+  and approvals aren't marked as a bot's. That goes for a GitHub App too
+  (with or without the `[bot]` suffix), when you want a review bot's
+  comments to count as feedback. Logins compare without case. GitCode
   has no bot flag, so there a display name ending in `（机器人）` also marks
   a bot. A login in `meLogins` is always yours, whether it looks like a bot
-  or not. *Count bot reviews as mine* applies to every bot, a machine user's
+  or not, also when `humanLogins` lists it too. *Count bot reviews as mine* applies to every bot, a machine user's
   reviews included.
 - **Approvers**: a review row for a PR GitHub reports as approved names who
   approved it, and marks bots, for example `review-app (bot)`. Each reviewer's
@@ -150,12 +175,13 @@ Other panel features:
   `Status: stale|partial — reason` line when the last refresh failed or some
   sources could not be read, and tells an empty inbox apart from requested
   sections that are empty while others are not.
-- **Settings in the panel** has three parts, in this order.
+- **Settings in the panel** has four parts, in this order.
   - **Connections** has one card per forge. **GitHub** contains the
-    connection, organizations, personal repositories, refresh interval, and PR
-    rules. **Custom…** accepts an interval of 1–60 minutes. **GitCode
+    connection, organizations and personal repositories. **GitCode
     (AtomGit)** is [described below](#gitcode-atomgit); it stays collapsed
     while no GitCode token is found.
+  - **Inbox** has what every forge shares, so it needs neither card open:
+    the refresh interval (**Custom…** accepts 1–60 minutes) and the PR rules.
   - **Agents** uses **Run on** to select the machine whose default agent you
     want to edit. **Configure local agents** edits commands on this computer.
     Selecting an SSH host checks its available agents. **Prompt templates**
@@ -170,8 +196,8 @@ Other panel features:
 
 gitcode.com and atomgit.com are one platform, which now also presents itself
 as AtomGit. Triage Desk reads its REST API (`api.gitcode.com`) with your
-personal access token and adds GitCode rows next to GitHub's, counted the
-same way:
+personal access token and shows GitCode rows, alone or next to GitHub's,
+counted the same way:
 
 | Section | From GitCode |
 |---|---|
@@ -201,7 +227,9 @@ same account. They are looked for in:
    while DSH runs is found;
 4. the `gc` login file, `auth.json` in `GC_CONFIG_DIR` or `~/.config/gc` (also
    under your user folder on Windows): the token of the active user of the
-   host.
+   host. gitcode.com and atomgit.com are one platform, so each reads the
+   other's login when it has none of its own (`GC_HOST=atomgit.com` with a
+   login saved for gitcode.com, or the reverse).
 
 `GC_HOST` names a self-hosted GitCode, read at `api.<host>`; as in `gc`, the
 token variables then don't count and the token comes from the `gc` login for
@@ -1197,8 +1225,9 @@ Fields:
 | `ghCommand` | `gh` | Path to the GitHub CLI |
 | `timeoutMs` | `30000` | Timeout of one `gh` invocation |
 | `meLogins` | `[]` | Extra self logins: decide ownership, direct review requests, your activity, and recent branch authors on the items the signed-in account's searches find. PRs that involve only an alias are not found; aliases add no sources or team memberships |
+| `humanLogins` | `[]` | GitHub logins that are always people, though their name or account type reads as a bot (see *Bots* under [Inbox](#inbox)): a teammate such as `bot-smith`, or a GitHub App whose comments should count as feedback. Edited in the profile only; compared without case, with or without `[bot]` |
 | `teams` | `[]` | Reviewer teams, if `gh` cannot read team membership |
-| `forges` | `{}` | Settings of forges other than GitHub, one block per forge ID (`forges.<id>`). GitHub's fields above stay top-level. `forges.gitcode` ([GitCode](#gitcode-atomgit)) has `orgs` (organization or nested group paths, at most 20; empty: every organization), `includePersonal` (default `true`) and, edited in the profile only, `meLogins` (other GitCode logins that count as you). A save rejects a block of an unregistered forge. A save replaces only the forge block it sends: a field the block leaves out returns to its default (unlike GitHub's top-level fields, which a save sets one by one), and other forges' blocks stay. Keys a forge does not define, such as a token, are rejected; tokens are never saved here |
+| `forges` | `{}` | Settings of forges other than GitHub, one block per forge ID (`forges.<id>`). GitHub's fields above stay top-level. `forges.gitcode` ([GitCode](#gitcode-atomgit)) has `orgs` (organization or nested group paths, at most 20; empty: every organization), `includePersonal` (default `true`) and, edited in the profile only, `meLogins` (other GitCode logins that count as you) and `humanLogins` (GitCode logins that are always people, though they read as bots). A save rejects a block of an unregistered forge. A save replaces only the forge block it sends: a field the block leaves out returns to its default (unlike GitHub's top-level fields, which a save sets one by one), and other forges' blocks stay. Keys a forge does not define, such as a token, are rejected; tokens are never saved here |
 
 There is intentionally no `export const Config`: the row config is validated by
 the settings endpoint and read with defaults in code, so the bundle needs no
