@@ -39,7 +39,9 @@ jobs:
   # The paste wrapper has one implementation per platform family (Python pty on
   # macOS/Linux, C# over ConPTY on Windows). `npm run check` already runs its
   # smoke on ubuntu and Windows; this job adds macOS. It needs only Node (the
-  # fake agent) and the runner's Python; no npm install.
+  # fake agent) and the runner's Python; no npm install. It also runs the
+  # GitCode launch smoke there: the credential lookup under zsh and macOS's
+  # awk, and the agent's curl command with macOS's curl.
   paste:
     name: paste (${{ matrix.os }})
     strategy:
@@ -54,3 +56,4 @@ jobs:
         with:
           node-version: 22
       - run: node dev/smoke-paste.mjs
+      - run: node dev/smoke-gitcode-launch.mjs

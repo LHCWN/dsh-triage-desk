@@ -1,6 +1,7 @@
 /**
  * Dev smoke for launching agents from GitCode rows, run for real on the
- * machine it runs on (`npm run check` on Linux and Windows CI):
+ * machine it runs on (`npm run check` on Linux and Windows CI; the macOS CI
+ * job runs it too):
  *   - the credential lines of a launcher script (POSIX sh/zsh on macOS and
  *     Linux, PowerShell 5.1 on Windows) find the token the host's lookup
  *     finds, in its order (environment, login shell or the Windows user
