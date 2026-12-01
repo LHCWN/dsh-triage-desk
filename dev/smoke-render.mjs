@@ -3025,8 +3025,8 @@ const openSettings = async (harness, t = (key) => key) => {
   assert.equal(tokenLink.props.href, GITCODE_TOKEN_PAGE)
   assert.equal(tokenLink.props.target, '_blank')
   assert.ok(flattenTree(tokenLink.props.children).includes('settings.gitcodeOpenTokenPage'))
-  assert.ok(tokenText.some((node) => typeof node === 'string' && node.startsWith('settings.gitcodeStepPermissions:')), 'step 1 names the permissions')
-  assert.ok(tokenText.includes('settings.gitcodeStepActions'), 'and the Actions read CI needs')
+  // Step 1 names the token page's sections and items as its English UI does, Action (CI runs) included.
+  assert.ok(tokenText.includes('settings.gitcodeStepPermissions:Users; Organizations; Repositories → PR, Issue, Notes, Action'), 'step 1 names the permissions')
   assert.ok(flattenTree(envStep.props.children).includes('settings.gitcodeStepEnv'))
   assert.ok(flattenTree(envStep.props.children).includes('export GITCODE_TOKEN=<token>'))
   assert.ok(flattenTree(checkStep.props.children).some((node) => node?.type === 'button' && flattenTree(node.props.children).includes('settings.gitcodeCheck')), 'Check again is the last step')
@@ -3105,12 +3105,14 @@ const openSettings = async (harness, t = (key) => key) => {
 {
   // Every connection state: the header's status (text and tone), whether
   // the card opens, and what the open card says in its own words.
-  const readOnly = (scope) => 'settings.gitcodePermissionReadOnly:settings.gitcodePermission.' + scope + ',' + scope
+  // A missing permission is named as the token page's section and item, as in step 1.
+  const readOnly = (name, scope) => 'settings.gitcodePermissionReadOnly:' + name + ',' + scope
+  const missing = (name) => 'settings.gitcodeStatus.forbiddenNamed:' + name
   const cases = [
     [gitcodeState('no-token'), 'settings.gitcodeStatus.no-token', 'neutral', 'settings.gitcodeIntro'],
     [gitcodeState('connected', { login: 'gc-user', orgs: [] }), 'settings.gitcodeConnected:gc-user', 'ok', 'settings.gitcodeOrgsNone'],
     [gitcodeState('rejected'), 'settings.gitcodeStatus.rejected', 'error', 'settings.gitcodeRejected:settings.gitcodeWhere.shell:GITCODE_TOKEN'],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_pr' }), 'settings.gitcodeStatus.forbidden', 'error', 'settings.gitcodeForbidden:' + readOnly('read_pr')],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_pr' }), missing('Repositories → PR'), 'error', 'settings.gitcodeForbidden:' + readOnly('Repositories → PR', 'read_pr')],
     [gitcodeState('rate-limited', { retryAt: '2026-01-01T10:30:00.000Z' }), 'settings.gitcodeStatus.rate-limited', 'warning', 'settings.gitcodeRateLimited:'],
     [gitcodeState('unreachable', { message: 'GitCode could not be reached (ENOTFOUND)' }), 'settings.gitcodeStatus.unreachable', 'error', 'settings.gitcodeUnreachable'],
     [gitcodeState('error', { message: 'GitCode answered HTTP 502' }), 'settings.gitcodeStatus.error', 'error', 'settings.gitcodeError:GitCode answered HTTP 502'],
@@ -3124,8 +3126,10 @@ const openSettings = async (harness, t = (key) => key) => {
     // A self-hosted GitCode names its host in the status.
     [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'git.example.com', selfHosted: true }),
       'settings.gitcodeStatusHost:settings.gitcodeConnected:gc-user,git.example.com', 'ok', 'settings.gitcodeHost:git.example.com'],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_groups' }), 'settings.gitcodeStatus.forbidden', 'error', 'settings.gitcodeForbidden:' + readOnly('read_groups')],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_note' }), 'settings.gitcodeStatus.forbidden', 'error', 'settings.gitcodeForbidden:' + readOnly('read_note')],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_groups' }), missing('Organizations'), 'error', 'settings.gitcodeForbidden:' + readOnly('Organizations', 'read_groups')],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_note' }), missing('Repositories → Notes'), 'error', 'settings.gitcodeForbidden:' + readOnly('Repositories → Notes', 'read_note')],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_user' }), missing('Users'), 'error', 'settings.gitcodeForbidden:' + readOnly('Users', 'read_user')],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_issue' }), missing('Repositories → Issue'), 'error', 'settings.gitcodeForbidden:' + readOnly('Repositories → Issue', 'read_issue')],
     // A scope GitCode names that the card has no words for is shown as GitCode spells it.
     [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_projects' }), 'settings.gitcodeStatus.forbidden', 'error', 'settings.gitcodeForbidden:settings.gitcodePermissionScope:read_projects'],
     [gitcodeState('forbidden', { login: 'gc-user', permission: null }), 'settings.gitcodeStatus.forbidden', 'error', 'settings.gitcodeForbidden:settings.gitcodePermissionUnknown'],
@@ -3204,9 +3208,9 @@ const openSettings = async (harness, t = (key) => key) => {
   // The card read in English and Chinese: the step 1 permissions are the
   // ones a missing permission is named with, in the token page's words.
   const expected = {
-    en: { permissions: 'Permissions: Users, Organizations, Pull requests, Issues, Notes →\u00a0Read-only.', missing: 'Pull requests →\u00a0Read-only (read_pr)',
+    en: { permissions: 'Permissions (Read-only): Users; Organizations; Repositories → PR, Issue, Notes, Action', missing: 'Repositories → PR: Read-only (read_pr)',
       section: 'Needs your action: your pull requests with merge conflicts, issues assigned to you and unread mentions' },
-    zh: { permissions: '权限：用户、组织、拉取请求、议题、Notes →\u00a0只读。', missing: '拉取请求 →\u00a0只读（read_pr）',
+    zh: { permissions: '权限（均设为 Read-only，即只读）：Users; Organizations; Repositories → PR, Issue, Notes, Action', missing: 'Repositories → PR 设为 Read-only（只读，read_pr）',
       section: '需要你处理：有合并冲突的你的拉取请求、分配给你的议题和未读的提及' },
   }
   for (const lang of ['en', 'zh']) {

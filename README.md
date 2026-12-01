@@ -282,14 +282,14 @@ Settings → **Connections** → **GitCode (AtomGit)** walks you through the
 same three steps:
 
 1. **Create a token on GitCode.** On the
-   [token page](https://atomgit.com/setting/token-classic), set **Users**,
-   **Organizations**, **Pull requests**, **Issues** and **Notes** to Read-only
-   (the scopes `read_user`, `read_groups`, `read_pr`, `read_issue` and
-   `read_note`; notes are comments and logs). CI runs also need read access
-   to GitCode Actions. A token with every permission lists Actions as
-   `all_action`, but GitCode's refusal names no scope, so which read-only item
-   covers pipeline runs isn't confirmed: if the inbox warns that it can't read
-   them, allow Actions on the token page. Notifications need nothing more.
+   [token page](https://atomgit.com/setting/token-classic), under **Select
+   scopes**, set these to **Read-only** and leave everything else Forbidden:
+   - **Users** (`read_user`);
+   - **Organizations** (`read_groups`);
+   - under **Repositories**: **PR** (`read_pr`), **Issue** (`read_issue`),
+     **Notes** (`read_note`, comments and logs) and **Action** (CI runs).
+
+   Mentions need nothing more.
 2. **Add it to your shell profile**, such as `~/.zshrc`:
    `export GITCODE_TOKEN=<token>`. DSH finds it even when started from the
    dock or start menu. On Windows, run `setx GITCODE_TOKEN "<token>"`.

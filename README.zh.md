@@ -133,7 +133,12 @@ gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会�
 
 设置 → **连接** → **GitCode（AtomGit）** 会带你完成同样的三个步骤：
 
-1. **在 GitCode 上创建令牌。** 在[令牌页面](https://atomgit.com/setting/token-classic)上把**用户**、**组织**、**拉取请求**、**议题**和 **Notes** 设为只读（对应权限 `read_user`、`read_groups`、`read_pr`、`read_issue` 和 `read_note`；notes 即评论和日志）。CI 运行还需要 GitCode Actions 的读取权限。拥有全部权限的令牌把 Actions 列为 `all_action`，但 GitCode 拒绝时不说明缺少哪个权限，因此尚未确认哪一个只读项涵盖流水线运行：如果收件箱提示无法读取它们，请在令牌页面上允许 Actions。通知不需要额外权限。
+1. **在 GitCode 上创建令牌。** 在[令牌页面](https://atomgit.com/setting/token-classic)的 **Select scopes**（选择权限范围）下，把以下各项设为 **Read-only**（只读），其余保持 Forbidden（禁止）。下面是令牌页面英文界面上的名称：
+   - **Users**（用户，`read_user`）；
+   - **Organizations**（组织，`read_groups`）；
+   - **Repositories**（仓库）下的 **PR**（拉取请求，`read_pr`）、**Issue**（议题，`read_issue`）、**Notes**（评论和日志，`read_note`）和 **Action**（CI 运行）。
+
+   提及不需要额外权限。
 2. **添加到 shell 配置文件**（如 `~/.zshrc`）：`export GITCODE_TOKEN=<token>`。即使从程序坞或开始菜单启动 DSH 也能找到。在 Windows 上执行 `setx GITCODE_TOKEN "<token>"`。
 3. 点击**重新检查**。无需重启。
 

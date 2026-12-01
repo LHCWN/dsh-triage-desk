@@ -825,8 +825,8 @@ whole file.
   personal toggle are the form's `gitcodeOrgs` / `gitcodeIncludePersonal`,
   sent as `forges.gitcode`). Both headers show `connectionStatus` (`[text,
   tone]` from `githubStatus` / `gitcodeStatus`). GitCode's setup step lists
-  `GITCODE_NAMED_PERMISSIONS` in the words a missing permission is named
-  with, and its details list the sections the connection route answers
+  `GITCODE_TOKEN_SCOPES` (the token page's sections and items, in its
+  English labels) as a missing permission is named, and its details list the sections the connection route answers
   (the adapter's `capabilities.sections`, `GITCODE_SECTIONS`), one
   `settings.gitcodeSection.<id>` entry each; native picker
   completions merge through functional form updates, and manual clone mapping

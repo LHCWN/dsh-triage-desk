@@ -182,22 +182,25 @@ finds no token at all, so a self-hosted token never reaches the public API.
 The Settings card shows which variable was used (or "the gc
 login"), never the token.
 
-**Token permissions.** The inbox only reads. On GitCode's token page it needs:
+**Token permissions.** The inbox only reads. Under **Select scopes** on
+GitCode's token page, each section and item is Read-write, Read-only or
+Forbidden; set these to **Read-only** (labels as the page's English UI shows
+them):
 
-| Permission | Scope | Read |
+| Section → item (page description) | Scope | Read |
 |---|---|---|
-| **Users**: Read-only | `read_user` | `/user`, and notifications (no further scope) |
-| **Organizations**: Read-only | `read_groups` | `/users/orgs`, for the organization filter |
-| Pull requests: Read-only | `read_pr` | Pull request lists and details |
-| Issues: Read-only | `read_issue` | Issues assigned to you |
-| Notes: Read-only | `read_note` | Pull request comments and logs (feedback, re-review) |
-| GitCode Actions: read | unconfirmed | Pipeline runs. GitCode's 403 is a bare `FORBIDDEN` that names no scope, and a token with every permission lists Actions as `all_action`, so the read-only item is not confirmed: allow Actions on the token page if the inbox warns |
+| **Users** ("Access your personal information, latest activities, etc.") | `read_user` | `/user`, and notifications (no further scope) |
+| **Organizations** ("View and manage your organization and members") | `read_groups` | `/users/orgs`, for the organization filter |
+| **Repositories → PR** ("View, create, and update your pull requests") | `read_pr` | Pull request lists and details |
+| **Repositories → Issue** ("View, create, and update your issues") | `read_issue` | Issues assigned to you |
+| **Repositories → Notes** ("View, post, and manage your comments in projects and code snippets") | `read_note` | Pull request comments and logs (feedback, re-review) |
+| **Repositories → Action** ("View, run, update, delete your Action") | not named | Pipeline runs (CI). GitCode's 403 here is a bare `FORBIDDEN` that names no scope |
 
-These were measured with a token that had only **Users** set to Read-only:
-GitCode's 403 names the scope it lacks ("requested scope:read_pr is not
-covered"). **Users** and **Organizations** are sections of the token page; for
-the other rows the scope is the one GitCode's 403 names, described by what it
-covers.
+Everything else (Key, Kanban, OrganizationDiscussions, Enterprise, projects,
+Hook, Repository, ProjectDiscussions) can stay Forbidden; mentions need no
+further item. The scopes were measured with a token that had only **Users**
+set to Read-only: GitCode's 403 names the scope it lacks ("requested
+scope:read_pr is not covered").
 
 **Where the token goes.** Only to the GitCode API, in an `Authorization:
 Bearer` header, never in a URL or a command argument. A redirect is refused
@@ -604,10 +607,11 @@ state below, the account once connected (`Connected as @login`) and, with a
 self-hosted `GC_HOST`, that host. Collapsed while no token is found; open, it
 says in one line what GitCode adds and numbers the setup: 1. create a token on
 GitCode's [token page](https://atomgit.com/setting/token-classic) with the
-permissions it lists (**Users**, **Organizations**, **Pull requests**,
-**Issues** and **Notes** set to Read-only, the same names a missing permission
-is given, plus read access to Actions for CI; a self-hosted GitCode's token is
-made on that host, so no link is offered there), 2. add `export GITCODE_TOKEN=<token>` to the shell profile (on
+permissions it lists ("Permissions (Read-only): Users; Organizations;
+Repositories → PR, Issue, Notes, Action", in the token page's English labels
+in both languages, the same names a missing permission is given; a
+self-hosted GitCode's token is made on that host, so no link is offered
+there), 2. add `export GITCODE_TOKEN=<token>` to the shell profile (on
 Windows `setx`), with a copy action, 3. **Check again**. A folded *Other ways
 to connect and details* holds the `gc` CLI sign-in, the lookup order, where
 the token goes, and what GitCode adds to each section, listed from the
@@ -627,7 +631,7 @@ It tells these states apart, and opens itself for all but the first:
 |---|---|
 | Not connected | No token was found |
 | Token rejected | GitCode answered 401: the token expired, was revoked or is wrong |
-| Permission missing | GitCode answered 403; the card names the missing permission as the token page and the setup step do, such as "Pull requests → Read-only (`read_pr`)": **Users** (`read_user`), **Organizations** (`read_groups`), **Pull requests** (`read_pr`), **Issues** (`read_issue`) or **Notes** (`read_note`). The scope is the one GitCode's answer names ("requested scope:… is not covered"), else the one the endpoint needs; a scope the card has no words for is shown as GitCode spells it. A token that may not read GitCode Actions still connects; each refresh then warns once and shows no CI for your pull requests, so none is ready to merge (GitCode's answer names no scope there). Likewise a token without read-only access to issues (`read_issue`) or to notes, that is comments and logs (`read_note`), still connects: each refresh warns and shows no assigned issues, or warns once, reads no more comments that refresh and shows no feedback, while requests you accepted stay under review instead of re-review. Notifications need no scope beyond **Users** (see **Token permissions** above) |
+| Permission missing | GitCode answered 403; the header says "Missing Repositories → PR" and the card names the permission as the token page and the setup step do, such as "Repositories → PR: Read-only (`read_pr`)": **Users** (`read_user`), **Organizations** (`read_groups`), or under **Repositories** **PR** (`read_pr`), **Issue** (`read_issue`) or **Notes** (`read_note`). The scope is the one GitCode's answer names ("requested scope:… is not covered"), else the one the endpoint needs; a scope the card has no words for is shown as GitCode spells it. A token that may not read GitCode Actions still connects; each refresh then warns once and shows no CI for your pull requests, so none is ready to merge (GitCode's answer names no scope there). Likewise a token without read-only access to issues (`read_issue`) or to notes, that is comments and logs (`read_note`), still connects: each refresh warns and shows no assigned issues, or warns once, reads no more comments that refresh and shows no feedback, while requests you accepted stay under review instead of re-review. Notifications need no scope beyond **Users** (see **Token permissions** above) |
 | Rate limited | GitCode answered 429, or the budget is used up; the card says until when |
 | Can't reach GitCode | No answer, a timeout or a DNS failure |
 | Error | Any other answer, such as a server error or a refused redirect |

@@ -30,11 +30,29 @@ window.__ModuleLoader__.load({
     /** GitCode's page for creating a personal access token, as its guide links it. */
     const GITCODE_TOKEN_PAGE_URL = 'https://atomgit.com/setting/token-classic'
     /**
-     * The scopes the inbox reads with (`forges/gitcode/api.js`), each named as
-     * GitCode's token page names it: the card's setup step lists them all, and
-     * a missing one is named the same way; any other is shown as GitCode spells it.
+     * What the inbox needs set to Read-only under "Select scopes" on GitCode's
+     * token page, in its order: each section and item in the page's English
+     * labels (its Chinese ones aren't known, so both languages show these),
+     * with the scope a 403 names (`forges/gitcode/api.js`). Action, which CI
+     * runs need, is named by no 403. The card's setup step lists them all, and
+     * a missing scope is named the same way; any other scope is shown as
+     * GitCode spells it.
      */
-    const GITCODE_NAMED_PERMISSIONS = ['read_user', 'read_groups', 'read_pr', 'read_issue', 'read_note']
+    const GITCODE_TOKEN_SCOPES = [
+      { section: 'Users', scope: 'read_user' },
+      { section: 'Organizations', scope: 'read_groups' },
+      { section: 'Repositories', item: 'PR', scope: 'read_pr' },
+      { section: 'Repositories', item: 'Issue', scope: 'read_issue' },
+      { section: 'Repositories', item: 'Notes', scope: 'read_note' },
+      { section: 'Repositories', item: 'Action', scope: null },
+    ]
+    /** A token page entry as the card names it: `Users`, `Repositories → PR`. */
+    const tokenScopeName = ({ section, item }) => (item ? section + ' → ' + item : section)
+    /** Step 1's list: `Users; Organizations; Repositories → PR, Issue, Notes, Action`. */
+    const GITCODE_TOKEN_SCOPE_LIST = [...new Set(GITCODE_TOKEN_SCOPES.map(({ section }) => section))].map((section) => {
+      const items = GITCODE_TOKEN_SCOPES.filter((entry) => entry.section === section && entry.item).map(({ item }) => item)
+      return items.length > 0 ? section + ' → ' + items.join(', ') : section
+    }).join('; ')
     /** The card warns this long before the token expires. */
     const GITCODE_EXPIRY_WARNING_MS = 14 * 24 * 3600 * 1000
     const LAUNCH_URL = '/triage-desk/launch'
@@ -292,8 +310,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeIntro': 'Show your GitCode pull requests and issues next to GitHub’s.',
       'settings.gitcodeStepToken': 'Create a token on GitCode',
       'settings.gitcodeOpenTokenPage': 'Open token page',
-      'settings.gitcodeStepPermissions': 'Permissions: {list} →\u00a0Read-only.',
-      'settings.gitcodeStepActions': 'CI runs also need read access to Actions.',
+      'settings.gitcodeStepPermissions': 'Permissions (Read-only): {list}',
       'settings.gitcodeStepEnv': 'Add it to your shell profile',
       'settings.gitcodeStepEnvWindows': 'Set it for your user in PowerShell',
       'settings.gitcodeDetails': 'Other ways to connect and details',
@@ -323,12 +340,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeExpiresSoon': 'The token expires on {date}. Create a new one before then.',
       'settings.gitcodeRejected': 'GitCode rejected the token. It may have expired or been revoked: create a new one, replace {source}, then check again.',
       'settings.gitcodeForbidden': 'The token lacks a permission: {permission}. Create a token that includes it, then check again.',
-      'settings.gitcodePermission.read_user': 'Users',
-      'settings.gitcodePermission.read_groups': 'Organizations',
-      'settings.gitcodePermission.read_pr': 'Pull requests',
-      'settings.gitcodePermission.read_issue': 'Issues',
-      'settings.gitcodePermission.read_note': 'Notes',
-      'settings.gitcodePermissionReadOnly': '{name} →\u00a0Read-only ({scope})',
+      'settings.gitcodePermissionReadOnly': '{name}: Read-only ({scope})',
       'settings.gitcodePermissionScope': 'the {scope} scope',
       'settings.gitcodePermissionUnknown': 'a permission GitCode did not name',
       'settings.gitcodeRateLimited': 'GitCode is limiting requests. Triage Desk sends none before {time}.',
@@ -339,6 +351,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeStatus.connected': 'Connected',
       'settings.gitcodeStatus.rejected': 'Token rejected',
       'settings.gitcodeStatus.forbidden': 'Permission missing',
+      'settings.gitcodeStatus.forbiddenNamed': 'Missing {name}',
       'settings.gitcodeStatus.rate-limited': 'Rate limited',
       'settings.gitcodeStatus.unreachable': 'Can’t reach GitCode',
       'settings.gitcodeStatus.error': 'Error',
@@ -811,8 +824,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeIntro': '在 GitHub 旁边显示你在 GitCode 上的拉取请求和议题。',
       'settings.gitcodeStepToken': '在 GitCode 上创建令牌',
       'settings.gitcodeOpenTokenPage': '打开令牌页面',
-      'settings.gitcodeStepPermissions': '权限：{list} →\u00a0只读。',
-      'settings.gitcodeStepActions': 'CI 运行还需要 Actions 的读取权限。',
+      'settings.gitcodeStepPermissions': '权限（均设为 Read-only，即只读）：{list}',
       'settings.gitcodeStepEnv': '添加到 shell 配置文件',
       'settings.gitcodeStepEnvWindows': '在 PowerShell 中为当前用户设置',
       'settings.gitcodeDetails': '其他连接方式和详细信息',
@@ -842,12 +854,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeExpiresSoon': '令牌将于 {date} 过期，请在此之前创建新令牌。',
       'settings.gitcodeRejected': 'GitCode 拒绝了该令牌，可能已过期或被撤销：请创建新令牌，替换{source}，然后重新检查。',
       'settings.gitcodeForbidden': '令牌缺少权限：{permission}。请创建包含该权限的令牌，然后重新检查。',
-      'settings.gitcodePermission.read_user': '用户',
-      'settings.gitcodePermission.read_groups': '组织',
-      'settings.gitcodePermission.read_pr': '拉取请求',
-      'settings.gitcodePermission.read_issue': '议题',
-      'settings.gitcodePermission.read_note': 'Notes',
-      'settings.gitcodePermissionReadOnly': '{name} →\u00a0只读（{scope}）',
+      'settings.gitcodePermissionReadOnly': '{name} 设为 Read-only（只读，{scope}）',
       'settings.gitcodePermissionScope': '{scope} 权限',
       'settings.gitcodePermissionUnknown': 'GitCode 未说明的权限',
       'settings.gitcodeRateLimited': 'GitCode 正在限制请求，{time} 之前 Triage Desk 不会再发送请求。',
@@ -858,6 +865,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeStatus.connected': '已连接',
       'settings.gitcodeStatus.rejected': '令牌被拒绝',
       'settings.gitcodeStatus.forbidden': '缺少权限',
+      'settings.gitcodeStatus.forbiddenNamed': '缺少 {name}',
       'settings.gitcodeStatus.rate-limited': '请求受限',
       'settings.gitcodeStatus.unreachable': '无法连接 GitCode',
       'settings.gitcodeStatus.error': '出错',
@@ -5858,20 +5866,24 @@ window.__ModuleLoader__.load({
         if (source.file === 'gc') return t('settings.gitcodeSourceGc')
         return t('settings.gitcodeWhere.' + source.where, { variable: source.variable })
       }
-      const gitcodePermission = (scope) => {
-        if (!scope) return t('settings.gitcodePermissionUnknown')
-        if (GITCODE_NAMED_PERMISSIONS.includes(scope)) return t('settings.gitcodePermissionReadOnly', { name: t('settings.gitcodePermission.' + scope), scope })
-        return t('settings.gitcodePermissionScope', { scope })
+      // The token page entry of the scope a forbidden connection lacks, if the card knows it.
+      const gitcodeMissing = gitcode !== null && gitcode.permission ? GITCODE_TOKEN_SCOPES.find((entry) => entry.scope === gitcode.permission) : undefined
+      const gitcodePermission = () => {
+        if (!gitcode.permission) return t('settings.gitcodePermissionUnknown')
+        if (gitcodeMissing) return t('settings.gitcodePermissionReadOnly', { name: tokenScopeName(gitcodeMissing), scope: gitcode.permission })
+        return t('settings.gitcodePermissionScope', { scope: gitcode.permission })
       }
-      /** The header's status: `[text, tone]`, or null before the first check. */
       // The token's expiry, warned about two weeks ahead (NaN when GitCode gives none).
       const gitcodeExpires = gitcode !== null && gitcode.expiresAt ? Date.parse(gitcode.expiresAt) : NaN
       const gitcodeExpiresSoon = gitcodeExpires - Date.now() < GITCODE_EXPIRY_WARNING_MS
       const gitcodeTone = (connection) => (connection.state === 'connected' && gitcodeExpiresSoon ? 'warning' : GITCODE_STATE_TONES[connection.state] || 'error')
+      /** The header's status: `[text, tone]`, or null before the first check. */
       const gitcodeStatus = () => {
         if (state.gitcodeStatus === 'error') return [t('settings.gitcodeCheckFailed', { message: state.gitcodeError }), 'error']
         if (gitcode === null) return state.gitcodeStatus === 'loading' ? [t('settings.connectionChecking'), 'neutral'] : null
-        const text = gitcode.state === 'connected' && gitcode.login ? t('settings.gitcodeConnected', { login: gitcode.login }) : t('settings.gitcodeStatus.' + gitcode.state)
+        const text = gitcode.state === 'connected' && gitcode.login ? t('settings.gitcodeConnected', { login: gitcode.login })
+          : gitcode.state === 'forbidden' && gitcodeMissing ? t('settings.gitcodeStatus.forbiddenNamed', { name: tokenScopeName(gitcodeMissing) })
+            : t('settings.gitcodeStatus.' + gitcode.state)
         const tone = gitcodeTone(gitcode)
         return [gitcode.selfHosted === true && gitcode.host ? t('settings.gitcodeStatusHost', { status: text, host: gitcode.host }) : text, tone]
       }
@@ -5888,16 +5900,14 @@ window.__ModuleLoader__.load({
             t('settings.gitcodeCheckFailed', { message: state.gitcodeError })))
         }
         // Creating the token: GitCode's token page (a self-hosted token is made on
-        // that host, whose page isn't known), its read-only scopes and the Actions read.
+        // that host, whose page isn't known) and what to set to Read-only there.
         const tokenStep = () => [
           h('div', { className: 'adx-step-head', key: 'head' },
             h('span', null, t('settings.gitcodeStepToken')),
             gitcode !== null && gitcode.selfHosted === true ? null : h('a', {
               className: 'adx-btn adx-btn--outline', href: GITCODE_TOKEN_PAGE_URL, target: '_blank', rel: 'noreferrer noopener',
             }, t('settings.gitcodeOpenTokenPage'), h('span', { 'aria-hidden': 'true' }, ' ↗'))),
-          h('p', { className: 'adx-form-note', key: 'permissions' }, t('settings.gitcodeStepPermissions', {
-            list: GITCODE_NAMED_PERMISSIONS.map((scope) => t('settings.gitcodePermission.' + scope)).join(t('page.listSep')),
-          }), ' ', t('settings.gitcodeStepActions')),
+          h('p', { className: 'adx-form-note', key: 'permissions' }, t('settings.gitcodeStepPermissions', { list: GITCODE_TOKEN_SCOPE_LIST })),
         ]
         // What connecting doesn't need: the gc CLI, the lookup order, and what each section gets.
         const details = h('details', { className: 'adx-gitcode-details', key: 'details' },
@@ -5932,7 +5942,7 @@ window.__ModuleLoader__.load({
         if (gitcode.state !== 'connected') {
           const brokenText = {
             rejected: () => t('settings.gitcodeRejected', { source: gitcodeSource(gitcode) }),
-            forbidden: () => t('settings.gitcodeForbidden', { permission: gitcodePermission(gitcode.permission) }),
+            forbidden: () => t('settings.gitcodeForbidden', { permission: gitcodePermission() }),
             'rate-limited': () => t('settings.gitcodeRateLimited', { time: formatSnoozeTime(t, gitcode.retryAt, Date.now()) || '…' }),
             unreachable: () => t('settings.gitcodeUnreachable'),
           }
