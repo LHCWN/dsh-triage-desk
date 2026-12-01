@@ -195,20 +195,23 @@ test('both error body shapes, and the 401 for a missing and an invalid token', (
   assert.equal(body('error-invalid-token').error_code_name, 'UNAUTHORIZED')
 })
 
-test('timestamps carry an offset, except the organization list, and unset ones are empty strings', () => {
+test('timestamps carry an offset, at +08:00, except the organization list, and unset ones are empty strings', () => {
+  // Every zone is +08:00, so the adapter reads an ISO time without one in that zone.
   const formats = new Map()
+  const zones = new Set()
   const walk = (value, file, key) => {
     if (Array.isArray(value)) return value.forEach((item) => walk(item, file, key))
     if (value && typeof value === 'object') return Object.entries(value).forEach(([k, v]) => walk(v, file, k))
-    if (typeof value === 'string' && key?.endsWith('_at') && value !== '' && !ISO_WITH_OFFSET.test(value)) {
-      formats.set(`${file} ${key}`, value)
-    }
+    if (typeof value !== 'string' || !key?.endsWith('_at') || value === '') return
+    if (ISO_WITH_OFFSET.test(value)) zones.add(value.slice(-6))
+    else formats.set(`${file} ${key}`, value)
   }
   for (const file of fs.readdirSync(DIR).filter((name) => name.endsWith('.json'))) {
     walk(JSON.parse(fs.readFileSync(path.join(DIR, file), 'utf8')).body, file)
   }
   assert.deepEqual([...formats.keys()].sort(), ['users-orgs.json created_at', 'users-orgs.json updated_at'])
   assert.match(formats.get('users-orgs.json created_at'), /^\d\d?\/\d\d?\/\d\d, \d\d?:\d\d [AP]M$/)
+  assert.deepEqual([...zones], ['+08:00'])
   assert.equal(body('pull-detail-open').merged_at, '')
 })
 

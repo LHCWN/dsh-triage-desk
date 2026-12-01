@@ -9,13 +9,13 @@ import { test } from 'node:test'
 import { classify } from '../classify.js'
 import { ForgeError } from '../forges/contract.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
-import { DETAIL_CONCURRENCY, MAX_PULLS } from '../forges/gitcode/scan.js'
+import { CONCURRENCY, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_TOKEN, fakeGitcode, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, fakeGitcode, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
-const credential = { token: FAKE_TOKEN, host: 'gitcode.com', source: { variable: 'GC_TOKEN', where: 'process' }, fingerprint: 'fp' }
+const credential = FAKE_CREDENTIAL
 
 async function setup({ fake = {}, config = {}, clock = fixedClock(NOW) } = {}) {
   const api = fakeGitcode(fake)
@@ -43,13 +43,14 @@ test('review requests the viewer has not accepted are awaiting review, each reas
   assert.deepEqual(result.sources.map((source) => `${source.kind}:${source.login}`).sort(), ['org:atomgit-cli', 'org:openHiTLS'])
 })
 
-test('a read is one /user, the two review scopes newest first, and one detail per pull request', async () => {
+test('a read is one /user, the two review scopes and created_by_me newest first, and one detail per review request', async () => {
   const { adapter, api } = await setup()
   await adapter.fetch()
   const lists = api.seen.filter((entry) => entry.startsWith('/user/pulls'))
   assert.deepEqual(lists, [
     '/user/pulls?state=open&sort=updated&direction=desc&scope=need_my_review&per_page=50&page=1',
     '/user/pulls?state=open&sort=updated&direction=desc&scope=need_my_approve&per_page=50&page=1',
+    '/user/pulls?state=open&sort=updated&direction=desc&scope=created_by_me&per_page=50&page=1',
   ])
   assert.equal(api.seen[0], '/user')
   assert.deepEqual(api.seen.filter((entry) => entry.startsWith('/repos/')).sort(), [
@@ -90,13 +91,13 @@ test('the organization filter and the personal toggle apply before the cap, so e
   assert.deepEqual(withPersonal.sources.map((source) => `${source.kind}:${source.login}`), ['user:me', 'org:cann'], 'the personal source comes first')
 })
 
-test('detail reads run at most DETAIL_CONCURRENCY at a time', async () => {
+test('detail reads run at most CONCURRENCY at a time', async () => {
   const rows = Array.from({ length: 12 }, (_, index) => syntheticRow('cann/ops-nn', index + 1))
   const { adapter, api } = await setup({
     fake: { requests: requestsOf(rows), delay: () => new Promise((resolve) => setImmediate(resolve)) },
   })
   await adapter.fetch()
-  assert.equal(api.state.maxInFlight, DETAIL_CONCURRENCY)
+  assert.equal(api.state.maxInFlight, CONCURRENCY)
 })
 
 test('a failed detail read keeps the row with its scope\'s role and makes the read incomplete', async () => {
@@ -148,7 +149,7 @@ test('the request budget stops a read under half of GitCode\'s per-user limits',
   await adapter.fetch()
   await adapter.fetch()
   const result = await adapter.fetch()
-  // Each read is 1 + 2 + 50 requests; the fixed clock never moves, so the 200-a-minute budget runs out in the fourth.
+  // Each read is 1 + 3 + 50 requests; the fixed clock never moves, so the 200-a-minute budget runs out in the fourth.
   assert.equal(api.seen.length, 200)
   assert.deepEqual(result.warnings.map((warning) => warning.code), ['scan-budget'])
   await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.reason === 'budget')
@@ -198,7 +199,7 @@ test('an aborted read starts no further request and returns what it read', async
     },
   })
   const result = await adapter.fetch({ signal: controller.signal })
-  assert.ok(api.seen.filter((entry) => entry.startsWith('/repos/')).length <= DETAIL_CONCURRENCY)
+  assert.ok(api.seen.filter((entry) => entry.startsWith('/repos/')).length <= CONCURRENCY)
   assert.equal(review(result).length, 10, 'rows without a detail are still shown')
 })
 

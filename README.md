@@ -32,7 +32,7 @@ a named SSH host. The inbox reads GitHub through the signed-in local CLI.
 - **Agent tool**: `triage_desk` gives a DSH agent the same snapshot and can open a terminal on request.
 - **Sources and languages**: personal repositories plus up to 10 organizations; the panel follows the DSH language (English or Chinese).
 - **Large organizations**: organizations as big as `llvm` load in a lighter mode instead of failing ([details](docs/REFERENCE.md#large-sources)).
-- **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review** next to GitHub's ([setup](#gitcode-atomgit)).
+- **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review**, and your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, next to GitHub's ([setup](#gitcode-atomgit)).
 
 <img src="docs/screenshots/reviews.png" width="900" alt="Reviews tab showing a PR with new commits since my review and feedback on my own PRs">
 
@@ -44,7 +44,7 @@ Each feature is described in full in the [reference](docs/REFERENCE.md#inbox).
 ## Requirements
 
 - DeepSeek Harness `0.2.2-rc.2` or newer.
-- **GitHub**, plus optional review requests from **GitCode (AtomGit)**. GitLab,
+- **GitHub**, plus optional **GitCode (AtomGit)** review requests and pull requests. GitLab,
   Bitbucket, Gitea, and other code hosts are not supported.
 - The GitHub CLI installed and signed in (`gh auth login`). Private repositories
   need the `repo` scope that `gh auth login` normally grants. Settings shows the
@@ -244,12 +244,17 @@ Details: [terminal launcher reference](docs/REFERENCE.md#terminal-launcher).
 ## GitCode (AtomGit)
 
 gitcode.com and atomgit.com are one platform. Connecting it adds its review
-requests to **Awaiting my review**; GitHub keeps working as before, and a
-GitHub-only setup shows nothing new apart from a collapsed GitCode line in
-Settings.
+requests to **Awaiting my review**, and your own open GitCode pull requests to
+**Feedback on my PRs** (comments after your last one), **Ready to merge**
+(every merge gate GitCode reports passes), **Needs your action** (merge
+conflicts) and **CI is failing** (the GitCode Actions runs of the head
+commit). GitHub keeps working as before, and a GitHub-only setup shows nothing
+new apart from a collapsed GitCode line in Settings. Re-reviews, mentions,
+assigned issues and new issues come from GitHub only for now, and CI that an
+external bot reports only through labels or comments isn't read.
 
 1. Create a personal access token on GitCode (AtomGit) with read access to
-   your user, organizations and pull requests ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).
+   your user, organizations, pull requests and Actions ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).
 2. Make it available where DSH starts, in one of these ways:
    - export `GITCODE_TOKEN` (or `GC_TOKEN`, or `ATOMGIT_TOKEN`) in your shell
      profile, such as `~/.zshrc`; DSH finds it even when started from the dock
@@ -268,7 +273,9 @@ computer: DSH never saves it, and it is sent only to the GitCode API.
 Once connected, the card shows the account, where the token came from, an
 organization filter (none checked means every organization) and the personal
 repositories toggle. It tells a missing token, a rejected or expired token, a
-missing permission, a rate limit and an unreachable GitCode apart. With
+missing permission, a rate limit and an unreachable GitCode apart. Comments
+from accounts recognised as bots, and slash commands such as `/retest`, are
+neither feedback nor a reply. With
 sources of both forges, source chips read "GitCode · cann", rows show a small
 forge mark, and agents can't yet be launched from GitCode rows. Details and
 limits: [reference](docs/REFERENCE.md#gitcode-atomgit).
@@ -278,7 +285,7 @@ limits: [reference](docs/REFERENCE.md#gitcode-atomgit).
 The gear in the panel header opens Settings. A save usually applies to the
 running plugin without restarting it, so the `triage_desk` tool stays
 available while you save. Saving the PR rules (`requireGreenChecks`,
-`includeBotReviews`) sorts the last GitHub read again without a new request;
+`includeBotReviews`) sorts the last GitHub and GitCode reads again without a new request;
 saving sources, `gh` settings, or a refresh interval that changes the cache
 time (the interval, at least 10 minutes) reads GitHub again. If the read
 after a sources change fails, the panel shows the error rather than rows read
@@ -290,7 +297,7 @@ for the old sources. The most used fields:
 | `includePersonal` | `true` | Include your personal repositories |
 | `forges` | `{}` | Settings of other forges, one block per forge (`forges.<id>`); GitHub's fields stay top-level. `forges.gitcode`: `orgs` (GitCode organizations to include; empty: all) and `includePersonal` (default `true`). Never a token |
 | `refreshSeconds` | `1200` | Auto-refresh interval, 15–3600 s |
-| `requireGreenChecks` | `true` | Turn off to allow otherwise eligible PRs with pending or failing checks in *Ready to merge*. PRs GitHub marks `BLOCKED` are excluded with either setting. |
+| `requireGreenChecks` | `true` | Turn off to allow otherwise eligible PRs with pending or failing checks in *Ready to merge*. PRs GitHub marks `BLOCKED`, and GitCode PRs whose required pipeline hasn't passed, are excluded with either setting. |
 | `defaultAgent` | `dsh` | Default for **This computer**. Choose `dsh` for a new DSH chat or a local agent ID. Each SSH host has its own preference. |
 | `defaultScenario` | empty | Choose by task, or save an applicable row scenario ID |
 | `sshServers` | `[]` | SSH alias, preferred `agent`, optional `alternatives` and ordered remote `folders` (absolute or `~/…`). An existing `cwd` is read as one folder. |

@@ -73,7 +73,9 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {string | null} commit  The commit the review was attached to.
  *
  * @typedef {object} Comment
- *   A conversation or inline comment.
+ *   A conversation or inline comment. One from a bot (`author.isBot`) is
+ *   ignored: it is neither another person's feedback nor the viewer's reply,
+ *   unless the bot is one of the viewer's logins.
  * @property {Actor | null} author
  * @property {string | null} at  UTC ISO.
  * @property {string | null} body  Markdown.
@@ -295,7 +297,11 @@ export function classifyForges(forges, settings, now) {
     const myLastReview = latestReview(myReviews)
     const myLastReviewAt = myLastReview === null ? null : myLastReview.at
     const otherReviews = reviews.filter((review) => review.author && !isMineAuthor(review.author))
-    const otherComments = comments.filter((comment) => comment.author && !isMe(comment.author))
+    // A comment from a known bot is ignored: CI notices on every push ask
+    // nothing of me and answer nobody. A bot account that acts for me is one
+    // of my logins. GitHub's comments carry no bot flag, so all of them
+    // count as people's.
+    const otherComments = comments.filter((comment) => comment.author && !isMe(comment.author) && !isBot(comment.author))
     // Each other reviewer's latest approving, change-requesting or dismissed
     // review decides whether they approve (a later comment does not withdraw
     // an approval). Bots are flagged so their approval is not read as a

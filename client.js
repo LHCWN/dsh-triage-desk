@@ -210,7 +210,7 @@ window.__ModuleLoader__.load({
       'settings.subtitle': 'Organization, refresh cadence, section rules, and terminal agents.',
       'settings.connections': 'Connections',
       'settings.gitcodeTitle': 'GitCode (AtomGit)',
-      'settings.gitcodeShows': 'Adds GitCode review requests to “Awaiting my review”, next to GitHub’s.',
+      'settings.gitcodeShows': 'Adds GitCode review requests to “Awaiting my review”, and your own GitCode pull requests to “Feedback on my PRs”, “Ready to merge”, “Needs your action” and “CI is failing”, next to GitHub’s.',
       'settings.gitcodeSetup': 'Create a personal access token on GitCode (AtomGit), make it available to DSH in one of these ways, then press Check again:',
       'settings.gitcodeSetupEnv': 'Export it in your shell profile:',
       'settings.gitcodeSetupEnvWindows': 'Set it for your user in PowerShell:',
@@ -245,10 +245,10 @@ window.__ModuleLoader__.load({
       'settings.gitcodeStatus.unreachable': 'Can’t reach GitCode',
       'settings.gitcodeStatus.error': 'Error',
       'settings.gitcodeOrgs': 'Organizations',
-      'settings.gitcodeOrgsHint': 'Review requests from the checked organizations. None checked: every organization.',
+      'settings.gitcodeOrgsHint': 'Pull requests from the checked organizations. None checked: every organization.',
       'settings.gitcodeOrgsNone': 'GitCode lists no organizations for this account.',
       'settings.gitcodePersonal': 'Personal repositories',
-      'settings.gitcodePersonalHint': 'Review requests in your own repositories.',
+      'settings.gitcodePersonalHint': 'Pull requests in your own repositories.',
       'settings.githubTitle': 'GitHub',
       'settings.connectionChecking': 'Checking the connection…',
       'settings.githubConnected': 'Connected as @{login}',
@@ -633,7 +633,7 @@ window.__ModuleLoader__.load({
       'settings.subtitle': '组织、刷新频率、分类规则与终端智能体。',
       'settings.connections': '连接',
       'settings.gitcodeTitle': 'GitCode（AtomGit）',
-      'settings.gitcodeShows': '在“等待我审核”中与 GitHub 一起显示 GitCode 的审核请求。',
+      'settings.gitcodeShows': '与 GitHub 一起，在“等待我审核”中显示 GitCode 的审核请求，并在“我的 PR 收到的反馈”“可以合并”“需要你处理”和“CI 失败”中显示你自己的 GitCode 拉取请求。',
       'settings.gitcodeSetup': '在 GitCode（AtomGit）上创建个人访问令牌，用以下任一方式提供给 DSH，然后点击“重新检查”：',
       'settings.gitcodeSetupEnv': '在 shell 配置文件中导出：',
       'settings.gitcodeSetupEnvWindows': '在 PowerShell 中为当前用户设置：',
@@ -668,10 +668,10 @@ window.__ModuleLoader__.load({
       'settings.gitcodeStatus.unreachable': '无法连接 GitCode',
       'settings.gitcodeStatus.error': '出错',
       'settings.gitcodeOrgs': '组织',
-      'settings.gitcodeOrgsHint': '显示所勾选组织的审核请求；不勾选则显示所有组织。',
+      'settings.gitcodeOrgsHint': '显示所勾选组织的拉取请求；不勾选则显示所有组织。',
       'settings.gitcodeOrgsNone': 'GitCode 未列出该账号的任何组织。',
       'settings.gitcodePersonal': '个人仓库',
-      'settings.gitcodePersonalHint': '显示你自己仓库中的审核请求。',
+      'settings.gitcodePersonalHint': '显示你自己仓库中的拉取请求。',
       'settings.githubTitle': 'GitHub',
       'settings.connectionChecking': '正在检查连接…',
       'settings.githubConnected': '已连接为 @{login}',
@@ -1954,8 +1954,13 @@ window.__ModuleLoader__.load({
      */
     function sourceName(t, sources, forges, forge, name) {
       if (!severalForges(sources)) return name
+      return t('source.onForge', { forge: forgeLabelOf(forges, forge), source: name })
+    }
+
+    /** A forge's label from the snapshot's `meta.forges`, else its ID. */
+    function forgeLabelOf(forges, forge) {
       const known = forges && forges[forge]
-      return t('source.onForge', { forge: (known && known.label) || forge, source: name })
+      return (known && known.label) || forge
     }
 
     /** A forge's mark: the capitals of its label (GitHub: GH, GitCode: GC), else its first two letters. */
@@ -4446,6 +4451,13 @@ window.__ModuleLoader__.load({
         ? t(large.length === 1 ? 'limits.leadLarge' : 'limits.leadLargeMany', { sources: names(large) })
         : recent ? t('limits.lead') : null
       const prefix = sources.length > 1
+      // A limit of a whole forge's refresh (no source) names its forge when
+      // the snapshot spans forges, so "Your pull requests" says whose.
+      const forgeNames = severalForges(sourceRows)
+      const tagOf = (entry) => {
+        if (entry.source) return prefix ? nameOf.get(sourceOf(entry)) : null
+        return forgeNames ? forgeLabelOf(forges, forgeOf(entry)) : null
+      }
       return h(Notice, {
         className: 'adx-limits',
         tone: 'info',
@@ -4460,13 +4472,14 @@ window.__ModuleLoader__.load({
               h('span', { className: 'adx-limits-toggle adx-limits-toggle--show' }, t('limits.show')),
               h('span', { className: 'adx-limits-toggle adx-limits-toggle--hide' }, t('limits.hide'))),
           ),
-          noticeList(shown.map((entry) => [
-            prefix && entry.source
-              ? h(Pill, { key: 'source', tone: 'outline', title: nameOf.get(sourceOf(entry)) }, h('span', { className: 'adx-pill-text' }, nameOf.get(sourceOf(entry))))
-              : null,
-            prefix && entry.source ? ' ' : null,
-            limitText(t, entry, locale),
-          ])),
+          noticeList(shown.map((entry) => {
+            const tag = tagOf(entry)
+            return [
+              tag !== null ? h(Pill, { key: 'source', tone: 'outline', title: tag }, h('span', { className: 'adx-pill-text' }, tag)) : null,
+              tag !== null ? ' ' : null,
+              limitText(t, entry, locale),
+            ]
+          })),
           h('a', { className: 'adx-limits-link', href: LIMITS_DOC_URL, target: '_blank', rel: 'noreferrer noopener' }, t('limits.learnMore')),
         ),
       })
@@ -6406,7 +6419,7 @@ window.__ModuleLoader__.load({
       const forgeLabels = useMemo(() => {
         if (!severalForges(sources)) return null
         const forges = (data && data.meta && data.meta.forges) || {}
-        return Object.fromEntries([...new Set(sources.map(forgeOf))].map((id) => [id, (forges[id] && forges[id].label) || id]))
+        return Object.fromEntries([...new Set(sources.map(forgeOf))].map((id) => [id, forgeLabelOf(forges, id)]))
       }, [data])
       const updated = clock(data && data.generatedAt)
       const status = state.status

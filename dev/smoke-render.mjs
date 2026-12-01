@@ -2024,7 +2024,7 @@ const inbox = (overrides = {}) => ({
     { id: 'review', items: overrides.review ?? [pull('review', 1), pull('review', 2, { optional: true }), pull('review', 3, { source: acme })] },
     { id: 'rereview', items: overrides.rereview ?? [] },
     { id: 'feedback', items: overrides.feedback ?? [] },
-    { id: 'merge', items: [pull('merge', 5, { source: acme })] },
+    { id: 'merge', items: overrides.merge ?? [pull('merge', 5, { source: acme })] },
     { id: 'respond', items: overrides.respond ?? [pull('respond', 4)] },
     { id: 'ci', items: overrides.ci ?? [pull('ci', 4), branchItem] },
     { id: 'issues', items: [{ ...pull('issues', 9), id: 'acme/app#9', kind: 'issue', url: 'https://github.com/acme/app/issues/9' }] },
@@ -3095,6 +3095,63 @@ const openSettings = async (harness) => {
   harness.click(menuAction(harness, 'launch.prepare'))
   await harness.flush()
   assert.deepEqual(harness.launches.at(-1).body.urls, ['https://github.com/acme/app/pull/1'], 'the group leaves the GitCode row out')
+  harness.dispose()
+}
+
+{
+  // GitCode's sections for my pull requests next to GitHub's: each GitCode row
+  // carries its forge mark and the same pills (conflict, review, CI) as a
+  // GitHub row, and a limit of GitCode's whole refresh names GitCode.
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
+  const mine = (section, number, extra) => ({
+    ...pull(section, number), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#' + number,
+    title: 'GitCode ' + section + ' ' + number, url: 'https://gitcode.com/cann/ops-nn/merge_requests/' + number, author: { login: 'gc-user' }, ...extra,
+  })
+  const red = { state: 'failure', total: 2, failing: [{ name: 'build', url: null }], pending: 0, truncated: false }
+  const mixed = {
+    ...inbox({
+      feedback: [mine('feedback', 31, { reason: 'review-feedback', reviewDecision: 'REVIEW_REQUIRED', mergeable: 'MERGEABLE' })],
+      merge: [pull('merge', 5, { source: acme, reason: 'ready-to-merge' }), mine('merge', 32, { reason: 'ready-to-merge', reviewDecision: 'APPROVED', mergeable: 'MERGEABLE' })],
+      respond: [pull('respond', 4, { reason: 'conflict', mergeable: 'CONFLICTING' }), mine('respond', 33, { reason: 'conflict', reviewDecision: null, mergeable: 'CONFLICTING' })],
+      ci: [pull('ci', 4, { reason: 'checks-failing', checks: red }), mine('ci', 34, { reason: 'checks-failing', checks: red, reviewDecision: null, mergeable: 'MERGEABLE' })],
+    }),
+    sources: [tester, acme, gitcodeMe, cann],
+    warnings: [{ code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'authored', read: 50, total: 64 }, message: 'GitCode: showing 50 of 64' }],
+    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
+  }
+  const harness = settingsHarness({ snapshotPayload: mixed, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+  await harness.flush()
+  const rowText = (title) => flattenTree(rowNodes(harness, title)[0].props.children)
+  const pills = (title) => rowText(title).filter((node) => node?.props?.className === 'adx-pill')
+    .map((node) => [node.props['data-tone'], flattenTree(node.props.children).filter((part) => typeof part === 'string').join('')])
+  const mark = (title) => rowText(title).find((node) => node?.props?.className === 'adx-forge-mark')
+  for (const title of ['GitCode feedback 31', 'GitCode merge 32', 'GitCode respond 33', 'GitCode ci 34']) {
+    assert.equal(mark(title).props['aria-label'], 'row.forge:GitCode', title + ' names GitCode')
+    assert.ok(rowText(title).includes('source.onForge:GitCode,cann'), title + ' tags its source with the forge')
+  }
+  assert.deepEqual(pills('GitCode respond 33'), [['success', 'checks.success'], ['danger', 'meta.conflict']], 'a GitCode conflict reads like a GitHub one')
+  assert.deepEqual(pills('PR 4').filter(([, text]) => text === 'meta.conflict'), [['danger', 'meta.conflict']])
+  assert.deepEqual(pills('GitCode merge 32'), [['success', 'checks.success'], ['success', 'review.approved']])
+  assert.deepEqual(pills('GitCode feedback 31'), [['success', 'checks.success'], ['outline', 'review.required']])
+  assert.deepEqual(pills('GitCode ci 34'), [['danger', 'checks.failure']])
+  assert.equal(rowText('GitCode ci 34').find((node) => node?.props?.className === 'adx-pill').props.title, 'build', 'the failing workflow is named')
+  // Sections hold both forges' rows, GitHub's first only by their own order.
+  const view = inboxView(harness)
+  assert.ok(view.rows.includes('PR 5') && view.rows.includes('GitCode merge 32'))
+  // The limit of GitCode's refresh is tagged GitCode.
+  const limits = harness.nodes().find((node) => node.props?.className === 'adx-notice adx-limits')
+  const limitText = flattenTree(limits.props.children)
+  assert.ok(limitText.includes('GitCode') && limitText.includes('limit.prsTruncated:limit.list.authored,50,64'), 'GitCode\'s limit names its forge')
+  harness.dispose()
+}
+
+{
+  // GitHub only: a limit without a source gets no forge tag.
+  const harness = settingsHarness({ snapshotPayload: { ...inbox(), warnings: [{ code: 'orgs-truncated', kind: 'limit', source: null, params: { max: 10 }, message: 'cap' }] } })
+  await harness.flush()
+  const limits = harness.nodes().find((node) => node.props?.className === 'adx-notice adx-limits')
+  assert.ok(!flattenTree(limits.props.children).some((node) => node?.props?.className === 'adx-pill'), 'no forge tag with one forge')
   harness.dispose()
 }
 
