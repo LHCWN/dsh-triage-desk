@@ -81,14 +81,23 @@ function failureWarning(error, what) {
   return { code: 'request-failed', message: `${what}: ${error instanceof Error ? error.message : String(error)}`, source: null }
 }
 
+/** Whether `login` is one of the viewer's logins `me`; GitCode logins compare without case. */
+const isViewer = (me, login) => me.some((each) => lower(each) === lower(login))
+
+/** Whether `answer` is the last page of `size` rows a list has: a short page, or `total_page` reached. */
+function lastPage(answer, page, size) {
+  const rows = Array.isArray(answer.body) ? answer.body : answer.body.workflow_runs
+  const pages = Number(answer.headers.total_page)
+  return !Array.isArray(rows) || rows.length < size || (Number.isFinite(pages) && page >= pages)
+}
+
 /**
  * Which source a repository belongs to: the viewer's own namespace is the
  * personal source, any other top-level namespace an organization source.
  */
 function sourceOf(slug, me) {
   const top = slug.split('/')[0]
-  const personal = me.some((login) => lower(login) === lower(top))
-  return personal ? { kind: 'user', login: me[0], label: me[0] } : { kind: 'org', login: top, label: top }
+  return isViewer(me, top) ? { kind: 'user', login: me[0], label: me[0] } : { kind: 'org', login: top, label: top }
 }
 
 /** Whether the settings show pull requests of `slug`: an organization (or nested group) named, or every one when none is. */
@@ -114,13 +123,16 @@ async function eachBounded(items, limit, stop, work) {
 
 /**
  * What one adapter keeps between reads of the viewer's pull requests, by
- * fact ID: the last detail read and checks (`checked`, with `at` the read
- * that last read both), and the comments with the `updated_at` and `notes` they
+ * fact ID: the last detail read (without its description) and checks
+ * (`checked`, with `at` the read that last read both), and the comments with the `updated_at` and `notes` they
  * were read at. Only entries of pull requests still listed are kept.
  */
 export function createScanCache() {
   return { reads: 0, checked: new Map(), comments: new Map() }
 }
+
+/** The head commit of a detail read, or null. */
+const headOf = (detail) => (detail && detail.head && typeof detail.head.sha === 'string' ? detail.head.sha : null)
 
 /** The repository API path of a pull request; a nested owner is one `%2F`-encoded segment. */
 const repoPath = (repo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`
@@ -151,7 +163,6 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   if (firstPages.every((page) => page.status === 'rejected')) throw firstPages[0].reason
   const viewer = { login: user.login, name: typeof user.name === 'string' && user.name !== '' ? user.name : null, avatarUrl: null }
   const me = Array.from(new Set([user.login, ...settings.meLogins]))
-  const isMe = (login) => me.some((each) => lower(each) === lower(login))
 
   // Every listed pull request, merged across scopes by its link.
   const listed = new Map()
@@ -255,52 +266,49 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       else failed(error, `GitCode pull request ${pull.repo.slug}#${pull.number}`)
     }
   }
+  // Pages of one list, at most `max` of `size`, until `take(answer)` says it
+  // has what it needs; resolves whether the list was read to its end or there.
+  const readPages = async (path, query, { size, max, api }, take) => {
+    for (let page = 1; page <= max && !aborted(); page += 1) {
+      const answer = await client.get(path, { ...query, per_page: size, page }, { api })
+      if (take(answer) || lastPage(answer, page, size)) return true
+    }
+    return false
+  }
   const readRuns = async (pull) => {
     try {
       const runs = []
-      for (let page = 1; page <= MAX_RUN_PAGES && !aborted(); page += 1) {
-        const { body, headers } = await client.get(`${repoPath(pull.repo)}/actions/runs`,
-          { pull_request_id: pull.number, per_page: RUN_PAGE_SIZE, page }, { api: 'v8' })
-        const rows = Array.isArray(body.workflow_runs) ? body.workflow_runs : []
-        runs.push(...rows)
-        const pages = Number(headers.total_page)
-        if (rows.length < RUN_PAGE_SIZE || (Number.isFinite(pages) && page >= pages)) {
-          pull.runs = { runs, complete: true }
-          return
-        }
-      }
+      const complete = await readPages(`${repoPath(pull.repo)}/actions/runs`, { pull_request_id: pull.number },
+        { size: RUN_PAGE_SIZE, max: MAX_RUN_PAGES, api: 'v8' }, ({ body }) => {
+          if (Array.isArray(body.workflow_runs)) runs.push(...body.workflow_runs)
+          return false
+        })
       // GitCode's run order is not documented, so runs left unread may include the head's.
-      pull.runs = { runs, complete: false }
+      if (!aborted()) pull.runs = { runs, complete }
     } catch (error) {
       failed(error, `GitCode pipeline runs of ${pull.repo.slug}#${pull.number}`)
     }
   }
   // Newest first until the viewer's last comment, or a person's comment
   // (that one is newer than the viewer's last), keeping the bot comments
-  // before it: a bot counted as the viewer's may have answered it.
+  // before it: a bot counted as the viewer's may have answered it. This
+  // mirrors the feedback rule in `classify.js`.
   const readComments = async (pull) => {
     try {
       const comments = []
-      for (let page = 1; page <= MAX_COMMENT_PAGES && !aborted(); page += 1) {
-        const { body, headers } = await client.get(`${repoPath(pull.repo)}/pulls/${pull.number}/comments`,
-          { direction: 'desc', per_page: COMMENT_PAGE_SIZE, page })
-        const rows = Array.isArray(body) ? body : []
-        let reached = false
-        for (const row of rows) {
-          const comment = commentFact(row)
-          if (comment === null || comment.author === null) continue
-          const own = isMe(comment.author.login)
-          // Slash commands from others are instructions to bots, not feedback.
-          if (!own && commandsOnly(comment.body)) continue
-          comments.push(comment)
-          if (own || comment.author.isBot !== true) {
-            reached = true
-            break
+      await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/comments`, { direction: 'desc' },
+        { size: COMMENT_PAGE_SIZE, max: MAX_COMMENT_PAGES, api: 'v5' }, ({ body }) => {
+          for (const row of Array.isArray(body) ? body : []) {
+            const comment = commentFact(row)
+            if (comment === null || comment.author === null) continue
+            const own = isViewer(me, comment.author.login)
+            // Slash commands from others are instructions to bots, not feedback.
+            if (!own && commandsOnly(comment.body)) continue
+            comments.push(comment)
+            if (own || comment.author.isBot !== true) return true
           }
-        }
-        const pages = Number(headers.total_page)
-        if (reached || rows.length < COMMENT_PAGE_SIZE || (Number.isFinite(pages) && page >= pages)) break
-      }
+          return false
+        })
       if (aborted()) return
       pull.comments = comments
       cache.comments.set(pull.id, { updatedAt: pull.row.updated_at, notes: pull.row.notes, comments })
@@ -314,9 +322,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     return kept !== undefined && typeof pull.row.notes === 'number' && kept.notes === pull.row.notes && kept.updatedAt === pull.row.updated_at
   }
   const lastChecked = (pull) => (cache.checked.has(pull.id) ? cache.checked.get(pull.id).at : 0)
-  const checkOrder = shownMine.map((pull, index) => ({ pull, index }))
-    .sort((a, b) => lastChecked(a.pull) - lastChecked(b.pull) || a.index - b.index)
-    .map(({ pull }) => pull)
+  // A stable sort: equally old checks keep the newest first.
+  const checkOrder = [...shownMine].sort((a, b) => lastChecked(a) - lastChecked(b))
   const work = [
     ...shownRequests.map((pull) => () => readDetail(pull)),
     ...checkOrder.flatMap((pull) => [
@@ -337,21 +344,22 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     if (gone.has(pull.id)) continue
     const last = cache.checked.get(pull.id)
     const detail = pull.detail || (last ? last.detail : null)
-    const head = detail && detail.head && typeof detail.head.sha === 'string' ? detail.head.sha : null
+    const head = headOf(detail)
     let checks = null
     let staleChecks = false
     if (pull.detail && pull.runs && head !== null) checks = checksOf(pull.runs.runs, head, pull.runs.complete)
-    else if (last && last.checks && last.head === head) {
+    else if (last && last.checks && headOf(last.detail) === head) {
       checks = last.checks
       staleChecks = true
     }
     // Checked in this read only when both its gates and its CI were read.
     const at = pull.detail && pull.runs ? read : last ? last.at : 0
-    if (pull.detail) cache.checked.set(pull.id, { at, detail: pull.detail, head, checks })
+    // Kept without the description, which can be long and no fact reads.
+    if (pull.detail) cache.checked.set(pull.id, { at, detail: { ...pull.detail, body: undefined }, checks })
     const kept = cache.comments.get(pull.id)
     const comments = pull.comments || (kept ? kept.comments : [])
     const stale = { gates: !pull.detail && detail !== null, checks: staleChecks }
-    facts.push({ pull, fact: pullFact(pull.row, detail, pull.roles, me, { checks: checks || undefined, comments, stale }) })
+    facts.push({ pull, fact: pullFact(pull.row, detail, pull.roles, me, { checks, comments, stale }) })
   }
   for (const map of [cache.checked, cache.comments]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id)
 

@@ -14,7 +14,7 @@ import { ForgeError } from '../contract.js'
 /** The default API host; a self-hosted `GC_HOST` of `example.com` is read at `api.example.com`. */
 export const DEFAULT_HOST = 'gitcode.com'
 /** At most this many requests per window: under half of GitCode's documented per-user limits. */
-export const REQUEST_BUDGET = Object.freeze({ perMinute: 200, perHour: 2000 })
+const REQUEST_BUDGET = Object.freeze({ perMinute: 200, perHour: 2000 })
 const MINUTE = 60_000
 export const HOUR = 3_600_000
 /** How long a 429 without `Retry-After` holds further requests back; the read never retries in a loop. */
@@ -33,8 +33,8 @@ const apiBase = (host, api) => `https://api.${host}/api/${api}`
  * `rate-limit` `ForgeError`: reason `rate-limit` while a 429's
  * `Retry-After` has not passed, `budget` when a window is full; `retryAt` is
  * when a request may go out again. `block(at)` records a 429's retry time.
- * `used()` counts the requests of the last minute and hour; `budget` is
- * the limits.
+ * `usedThisHour()` counts the requests of the last hour; `budget` is the
+ * limits.
  */
 export function createRequestLimiter({ clock, budget = REQUEST_BUDGET }) {
   let sent = []
@@ -57,9 +57,9 @@ export function createRequestLimiter({ clock, budget = REQUEST_BUDGET }) {
     block(at) {
       blockedUntil = Math.max(blockedUntil, at)
     },
-    used() {
+    usedThisHour() {
       const now = clock.now()
-      return { minute: sent.filter((at) => now - at < MINUTE).length, hour: sent.filter((at) => now - at < HOUR).length }
+      return sent.filter((at) => now - at < HOUR).length
     },
     budget,
   }

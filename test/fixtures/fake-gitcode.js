@@ -23,6 +23,8 @@ export const recorded = (name) => JSON.parse(fs.readFileSync(path.join(DIR, `${n
 
 /** The token the fake accepts. Not a real token. */
 export const FAKE_TOKEN = 'fake-gitcode-token-0000'
+/** A credential the token lookup could find, holding `FAKE_TOKEN`. */
+export const FAKE_CREDENTIAL = Object.freeze({ token: FAKE_TOKEN, host: 'gitcode.com', source: { variable: 'GC_TOKEN', where: 'process' }, fingerprint: 'fp' })
 export const API = 'https://api.gitcode.com/api/v5'
 /** The API version GitCode Actions is read from. */
 const API_V8 = 'https://api.gitcode.com/api/v8'

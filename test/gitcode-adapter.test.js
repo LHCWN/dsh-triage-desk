@@ -11,11 +11,11 @@ import { ForgeError } from '../forges/contract.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { CONCURRENCY, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_TOKEN, fakeGitcode, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, fakeGitcode, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
-const credential = { token: FAKE_TOKEN, host: 'gitcode.com', source: { variable: 'GC_TOKEN', where: 'process' }, fingerprint: 'fp' }
+const credential = FAKE_CREDENTIAL
 
 async function setup({ fake = {}, config = {}, clock = fixedClock(NOW) } = {}) {
   const api = fakeGitcode(fake)

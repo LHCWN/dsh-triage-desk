@@ -160,8 +160,8 @@ files `npm pack` ships and fails on a missing one.
   #74; mentions and assigned issues, #73): `index.js` (`createGitcodeAdapter`,
   whose `cacheTtlMs()` stretches the shared cache time when the last read's
   request count would take timed refreshes past half the hourly budget
-  (`REFRESH_SHARE`), and whose `meta.rateLimit` is `{ cost, limit,
-  remaining, resetAt: null, ttlStretchedMs }` from the plugin's own count;
+  (`REFRESH_SHARE`), and whose `meta.rateLimit` is `{ cost, remaining,
+  resetAt: null, ttlStretchedMs }` from the plugin's own count;
   `createGitcodeAccount`, `gitcodeForge`), `credential.js` (`lookupGitcodeCredential`: `GC_TOKEN`,
   `GITCODE_TOKEN`, `ATOMGIT_TOKEN` in the plugin's environment, then the
   login shell (`shellProbe`) or the Windows user and machine environment
@@ -170,7 +170,7 @@ files `npm pack` ships and fails on a missing one.
   `User-Agent`, `redirect: 'error'`, request timeout), `api.js`
   (`createGitcodeClient`, whose `get(path, query, { api })` reads `v5` or
   GitCode Actions' `v8`; `createRequestLimiter` under half of the documented
-  per-user limits, with `used()`; `gitcodeError` over GitCode's error shapes,
+  per-user limits, with `usedThisHour()`; `gitcodeError` over GitCode's error shapes,
   `Retry-After`), `scan.js` (`scanGitcode`: `/user`, the two review scopes
   and `created_by_me` of `/user/pulls`, the organization filter before each
   list's `MAX_PULLS` cap, then one queue `CONCURRENCY` at a time: review

@@ -116,8 +116,8 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
   const own = settings.forges[GITCODE_ID]
   // Comments and the last gate check of the viewer's pull requests, between reads.
   const cache = createScanCache()
-  // Requests the last read sent, which the cache time is planned from.
-  let lastCost = 0
+  // The cache time, planned from the last read's request count.
+  let ttlMs = settings.ttlMs
   const hosts = () => {
     const credential = account.current()
     return credential === null || WEB_HOSTS.includes(credential.host) ? WEB_HOSTS : [...WEB_HOSTS, credential.host]
@@ -140,14 +140,12 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
       const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
       try {
         const scanned = await scanGitcode({ settings: own, client, signal, cache })
-        lastCost = client.requests
         const { budget } = account.limiter
-        const ttlMs = cacheTime(settings.ttlMs, lastCost, budget)
+        ttlMs = cacheTime(settings.ttlMs, client.requests, budget)
         // GitCode sends no rate-limit headers (#70): this is the plugin's own count.
         const rateLimit = {
-          cost: lastCost,
-          limit: budget.perHour,
-          remaining: Math.max(0, budget.perHour - account.limiter.used().hour),
+          cost: client.requests,
+          remaining: Math.max(0, budget.perHour - account.limiter.usedThisHour()),
           resetAt: null,
           ttlStretchedMs: ttlMs > settings.ttlMs ? ttlMs : null,
         }
@@ -159,7 +157,7 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
         throw error
       }
     },
-    cacheTtlMs: () => cacheTime(settings.ttlMs, lastCost, account.limiter.budget),
+    cacheTtlMs: () => ttlMs,
     parseSlug,
     parseUrl: (url) => parseGitcodeUrl(url, hosts()),
     settingsSummary: () => gitcodeSettingsSummary(own),

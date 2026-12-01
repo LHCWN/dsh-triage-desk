@@ -13,13 +13,13 @@ import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../for
 import { normalizeSettings } from '../settings.js'
 import { createSnapshotStore, READ_DEADLINE } from '../host/snapshot.js'
 import { MAX_PULLS } from '../forges/gitcode/scan.js'
-import { FAKE_TOKEN, commenter, fakeGitcode, minePulls, myPulls, requestsOf, syntheticRow } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, commenter, fakeGitcode, minePulls, myPulls, requestsOf, syntheticRow } from './fixtures/fake-gitcode.js'
 import { manualClock } from './fixtures/fake-forge.js'
 import { fakeCtx, pr } from './fixtures/fake-gh.js'
 import { fixedClock } from './helpers/forge-contract.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
-const credential = { token: FAKE_TOKEN, host: 'gitcode.com', source: { variable: 'GC_TOKEN', where: 'process' }, fingerprint: 'fp' }
+const credential = FAKE_CREDENTIAL
 const RULES = { includeBotReviews: false, requireGreenChecks: true }
 
 async function setup({ fake = {}, config = {}, clock = fixedClock(NOW), shared = {} } = {}) {
@@ -393,7 +393,7 @@ test('in one snapshot, GitCode\'s rows join GitHub\'s sections, each naming its 
   const meta = snapshot.meta.forges.gitcode
   assert.equal(meta.outcome, 'complete')
   assert.equal(meta.ttlMs, settings.ttlMs)
-  assert.deepEqual({ ...meta.rateLimit, remaining: null }, { cost: 10, limit: 2000, remaining: null, resetAt: null, ttlStretchedMs: null })
+  assert.deepEqual({ ...meta.rateLimit, remaining: null }, { cost: 10, remaining: null, resetAt: null, ttlStretchedMs: null })
 })
 
 test('a read that runs into the request budget warns on the GitCode source, and its cost stretches GitCode\'s cache time in meta.forges', async () => {

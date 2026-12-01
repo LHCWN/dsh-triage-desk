@@ -133,7 +133,7 @@ const GATES = Object.freeze({
  * false whenever the viewer lacks push permission (#70), so it never blocks.
  */
 const VIEWER_GATES = Object.freeze(['merged_by_user_passed'])
-const APPROVAL_GATES = Object.freeze(['approval_reviewers_required_passed', 'approval_approvers_required_passed', 'approval_testers_required_passed'])
+const APPROVAL_GATES = Object.freeze(Object.keys(GATES).filter((gate) => GATES[gate] === 'approvals'))
 const isObject = (value) => value !== null && typeof value === 'object'
 
 /**
@@ -259,14 +259,13 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   const head = source.head || row.head || {}
   const labels = Array.isArray(source.labels) ? source.labels : []
   // The list row's `mergeable` can be stale (#70): gates come from the detail only.
-  const { blockers, unknown } = detail === null ? { blockers: [], unknown: ['policy'] } : mergeabilityOf(detail)
+  const { blockers, unknown } = mergeabilityOf(detail)
   const stale = extra.stale || {}
   if (stale.gates) unknown.push('policy')
   if (stale.checks) unknown.push('checks')
-  const decision = detail === null ? null : reviewDecisionOf(detail)
-  const conflict = detail !== null && isObject(detail.mergeable_state) && typeof detail.mergeable_state.conflict_passed === 'boolean'
-    ? detail.mergeable_state.conflict_passed
-    : null
+  const decision = reviewDecisionOf(detail)
+  const state = isObject(detail) ? detail.mergeable_state : null
+  const conflict = isObject(state) && typeof state.conflict_passed === 'boolean' ? state.conflict_passed : null
   return {
     id: `gitcode:pr:${repo.slug}#${number}`,
     repo: repo.slug,

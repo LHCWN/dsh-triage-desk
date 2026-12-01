@@ -1954,8 +1954,13 @@ window.__ModuleLoader__.load({
      */
     function sourceName(t, sources, forges, forge, name) {
       if (!severalForges(sources)) return name
+      return t('source.onForge', { forge: forgeLabelOf(forges, forge), source: name })
+    }
+
+    /** A forge's label from the snapshot's `meta.forges`, else its ID. */
+    function forgeLabelOf(forges, forge) {
       const known = forges && forges[forge]
-      return t('source.onForge', { forge: (known && known.label) || forge, source: name })
+      return (known && known.label) || forge
     }
 
     /** A forge's mark: the capitals of its label (GitHub: GH, GitCode: GC), else its first two letters. */
@@ -4449,11 +4454,10 @@ window.__ModuleLoader__.load({
       // A limit of a whole forge's refresh (no source) names its forge when
       // the snapshot spans forges, so "Your pull requests" says whose.
       const forgeNames = severalForges(sourceRows)
-      const forgeName = (entry) => {
-        const known = forges && forges[forgeOf(entry)]
-        return (known && known.label) || forgeOf(entry)
+      const tagOf = (entry) => {
+        if (entry.source) return prefix ? nameOf.get(sourceOf(entry)) : null
+        return forgeNames ? forgeLabelOf(forges, forgeOf(entry)) : null
       }
-      const tagOf = (entry) => (entry.source ? (prefix ? nameOf.get(sourceOf(entry)) : null) : forgeNames ? forgeName(entry) : null)
       return h(Notice, {
         className: 'adx-limits',
         tone: 'info',
@@ -6415,7 +6419,7 @@ window.__ModuleLoader__.load({
       const forgeLabels = useMemo(() => {
         if (!severalForges(sources)) return null
         const forges = (data && data.meta && data.meta.forges) || {}
-        return Object.fromEntries([...new Set(sources.map(forgeOf))].map((id) => [id, (forges[id] && forges[id].label) || id]))
+        return Object.fromEntries([...new Set(sources.map(forgeOf))].map((id) => [id, forgeLabelOf(forges, id)]))
       }, [data])
       const updated = clock(data && data.generatedAt)
       const status = state.status
