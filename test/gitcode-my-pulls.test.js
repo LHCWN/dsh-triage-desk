@@ -8,9 +8,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { classify } from '../classify.js'
-import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
+import { githubForge } from '../forges/github/index.js'
+import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../forges/gitcode/index.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_TOKEN, commenter, fakeGitcode, myPulls } from './fixtures/fake-gitcode.js'
+import { createSnapshotStore, READ_DEADLINE } from '../host/snapshot.js'
+import { MAX_PULLS } from '../forges/gitcode/scan.js'
+import { FAKE_TOKEN, commenter, fakeGitcode, minePulls, myPulls, requestsOf, syntheticRow } from './fixtures/fake-gitcode.js'
+import { manualClock } from './fixtures/fake-forge.js'
+import { fakeCtx, pr } from './fixtures/fake-gh.js'
 import { fixedClock } from './helpers/forge-contract.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
@@ -184,4 +189,233 @@ test('comments are read newest first and reading stops at my last one', async ()
     '/repos/atomgit-cli/cli/pulls/646/comments?direction=desc&per_page=20&page=2',
   ])
   assert.deepEqual(sections(result).feedback, undefined)
+})
+
+test('a second refresh with unchanged pull requests reads no comments; a new comment (notes) or a newer updated_at reads them again', async () => {
+  const requests = withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'))
+  const { adapter, api } = await setup({ fake: { requests } })
+  const commentReads = () => api.seen.filter((entry) => entry.includes('/comments')).length
+  await adapter.fetch()
+  assert.equal(commentReads(), 2, 'one page for each of my two pull requests')
+  const second = await adapter.fetch()
+  assert.equal(commentReads(), 2, 'no comment read for unchanged pull requests')
+  assert.deepEqual(sections(second).feedback, ['atomgit-cli/cli#646 review-feedback'], 'the cached comments still classify')
+
+  const row = requests.rows.created_by_me.find((each) => each.number === 646)
+  row.notes += 1
+  requests.comments['atomgit-cli/cli#646'].push(comment(2, 'me', '2026-11-30T11:00:00+08:00'))
+  const third = await adapter.fetch()
+  assert.equal(commentReads(), 3, 'only the pull request whose comment count changed')
+  assert.deepEqual(sections(third).feedback, undefined)
+  row.updated_at = '2026-11-30T12:00:00+08:00'
+  await adapter.fetch()
+  assert.equal(commentReads(), 4)
+})
+
+test('with updated_at unchanged, CI turning red or green and a conflict appearing show on the next refresh', async () => {
+  const requests = myPulls()
+  const { adapter } = await setup({ fake: { requests } })
+  assert.deepEqual((await adapter.fetch(), sections(await adapter.fetch())).merge, ['atomgit-cli/cli#646 ready-to-merge'])
+  const [run] = requests.runs['atomgit-cli/cli#646']
+  run.status = 'FAILED'
+  assert.deepEqual(sections(await adapter.fetch()), { respond: ['openHiTLS/openhitls#1881 conflict'], ci: ['atomgit-cli/cli#646 checks-failing'] })
+  run.status = 'COMPLETED'
+  assert.deepEqual(sections(await adapter.fetch()).merge, ['atomgit-cli/cli#646 ready-to-merge'])
+  const state = requests.details['atomgit-cli/cli#646'].mergeable_state
+  Object.assign(state, { conflict_passed: false, status_without_user_auth: false })
+  assert.deepEqual(sections(await adapter.fetch()).respond, ['atomgit-cli/cli#646 conflict', 'openHiTLS/openhitls#1881 conflict'])
+})
+
+test('a pull request whose gates were not re-checked keeps its last state but is never ready to merge from it; the next refresh checks it first', async () => {
+  const requests = myPulls()
+  let failing = null
+  const { adapter, api } = await setup({
+    fake: {
+      requests,
+      override: (path) => (path === failing ? { status: 429, headers: { 'retry-after': '0' }, body: { error_message: 'Limited' } } : undefined),
+    },
+  })
+  assert.deepEqual(sections(await adapter.fetch()).merge, ['atomgit-cli/cli#646 ready-to-merge'])
+  failing = '/repos/atomgit-cli/cli/pulls/646'
+  const skipped = await adapter.fetch()
+  assert.deepEqual(sections(skipped, { requireGreenChecks: false }).merge, undefined, 'cached gates never make it ready')
+  assert.ok(skipped.warnings.some((warning) => warning.code === 'rate-limit'))
+
+  // #1881 is the older one, so it is read second until a refresh skips it.
+  failing = '/repos/openHiTLS/openhitls/pulls/1881'
+  const cut = await adapter.fetch()
+  assert.deepEqual(sections(cut).respond, ['openHiTLS/openhitls#1881 conflict'], 'the conflict the last check found is still shown')
+  failing = null
+  api.seen.length = 0
+  await adapter.fetch()
+  const details = api.seen.filter((entry) => /^\/repos\/[^/]+\/[^/]+\/pulls\/\d+$/.test(entry))
+  assert.deepEqual(details, ['/repos/openHiTLS/openhitls/pulls/1881', '/repos/atomgit-cli/cli/pulls/646'], 'the one checked longest ago first')
+})
+
+/**
+ * A clock whose time moves only when every pending promise waits on it:
+ * `sleep(ms)` resolves `ms` of simulated time later, `timeout(ms)` aborts
+ * then, and `run(promise)` moves the time from wait to wait until `promise`
+ * settles.
+ */
+function simulatedClock(start) {
+  let now = start
+  const waits = []
+  const timers = []
+  const idle = () => new Promise((resolve) => setImmediate(resolve))
+  return {
+    now: () => now,
+    sleep: (ms) => new Promise((resolve) => waits.push({ at: now + ms, resolve })),
+    timeout(ms) {
+      const controller = new AbortController()
+      timers.push({ at: now + ms, controller })
+      return controller.signal
+    },
+    async run(promise) {
+      let settled = false
+      const done = promise.finally(() => { settled = true })
+      done.catch(() => {})
+      while (!settled) {
+        for (let index = 0; index < 5 && !settled; index += 1) await idle()
+        if (settled) break
+        const due = [...waits.map((wait) => wait.at), ...timers.filter((timer) => !timer.controller.signal.aborted).map((timer) => timer.at)]
+        if (due.length === 0) throw new Error('nothing to wait for, but the read has not ended')
+        now = Math.max(now, Math.min(...due))
+        for (const timer of timers) if (timer.at <= now && !timer.controller.signal.aborted) timer.controller.abort(new Error('the deadline passed'))
+        for (const wait of waits.filter((each) => each.at <= now)) {
+          waits.splice(waits.indexOf(wait), 1)
+          wait.resolve()
+        }
+      }
+      return done
+    },
+  }
+}
+
+/** Review requests over `requestRows` and the viewer's pull requests over `mineRows`, in one fake account. */
+function account(requestRows, mineRows) {
+  const requests = requestsOf(requestRows)
+  const mine = minePulls(mineRows)
+  return { rows: { ...requests.rows, ...mine.rows }, details: { ...requests.details, ...mine.details }, runs: mine.runs, comments: mine.comments }
+}
+const rowsIn = (repo, count, from = 1) => Array.from({ length: count }, (_, index) => syntheticRow(repo, from + index, `2026-11-${String(28 - (index % 27)).padStart(2, '0')}T10:00:00+08:00`))
+/** GitCode's median latency (#70). */
+const LATENCY_MS = 1400
+
+test('past the cap, my pull requests show the 50 most recently updated, with a limit warning', async () => {
+  const { adapter } = await setup({ fake: { requests: account([], rowsIn('cann/ops-nn', 60)) } })
+  const result = await adapter.fetch()
+  assert.equal(sections(result).merge.length, MAX_PULLS)
+  assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.kind, warning.params]),
+    [['prs-truncated', 'limit', { list: 'authored', read: MAX_PULLS, total: 60 }]])
+})
+
+test('a refresh at the cap with GitCode\'s latency ends at the read deadline, inside the tool timeout; unchecked pull requests are not ready and go first next time', async () => {
+  const clock = simulatedClock(NOW)
+  const { adapter, api } = await setup({
+    clock,
+    fake: { requests: account(rowsIn('cann/ops-nn', MAX_PULLS), rowsIn('cann/ops-math', MAX_PULLS)), delay: () => clock.sleep(LATENCY_MS) },
+  })
+  const result = await clock.run(adapter.fetch({ signal: clock.timeout(READ_DEADLINE.softMs) }))
+  const took = clock.now() - NOW
+  assert.ok(took <= READ_DEADLINE.softMs + LATENCY_MS, `took ${took} ms`)
+  assert.ok(took < READ_DEADLINE.softMs + READ_DEADLINE.graceMs, 'inside the hard cutoff, which is inside the 60 s tool timeout')
+  const checked = new Set(api.seen.filter((entry) => entry.startsWith('/v8/')).map((entry) => Number(/pull_request_id=(\d+)/.exec(entry)[1])))
+  const ready = sections(result).merge || []
+  assert.ok(ready.length > 0 && ready.length < MAX_PULLS, `${ready.length} ready`)
+  for (const row of ready) assert.ok(checked.has(Number(row.split('#')[1].split(' ')[0])), `${row} was checked in this refresh`)
+  assert.equal(sections(result).review.length, MAX_PULLS, 'every review request is shown, read or not')
+
+  // Every gate passes here, so the ready ones are exactly those fully checked.
+  const done = new Set(ready.map((row) => Number(row.split('#')[1].split(' ')[0])))
+  api.seen.length = 0
+  await clock.run(adapter.fetch({ signal: clock.timeout(READ_DEADLINE.softMs) }))
+  const firstMine = api.seen.find((entry) => entry.startsWith('/repos/cann/ops-math/pulls/'))
+  assert.ok(!done.has(Number(/pulls\/(\d+)/.exec(firstMine)[1])), 'the next refresh starts with one left unchecked')
+})
+
+test('an hour at the shortest refresh interval stays under half of GitCode\'s hourly limit; a costly read stretches the cache time and the forge reports it', async () => {
+  const clock = simulatedClock(NOW)
+  const { adapter, api, settings } = await setup({
+    clock,
+    shared: { refreshSeconds: 15 },
+    fake: { requests: account(rowsIn('cann/ops-nn', MAX_PULLS), rowsIn('cann/ops-math', MAX_PULLS)), delay: () => clock.sleep(LATENCY_MS) },
+  })
+  assert.equal(settings.ttlMs, 600_000, 'the shortest cache time')
+  const ttls = []
+  let readAt = null
+  const end = NOW + 3_600_000
+  while (clock.now() < end) {
+    // The panel asks every 15 s; the store reads GitCode once its cache time has passed.
+    if (readAt === null || clock.now() - readAt >= adapter.cacheTtlMs()) {
+      const result = await clock.run(adapter.fetch())
+      readAt = clock.now()
+      ttls.push(adapter.cacheTtlMs())
+      assert.equal(result.meta.rateLimit.cost, result.meta.calls[0].count)
+      if (ttls.length === 1) assert.equal(result.meta.rateLimit.ttlStretchedMs, adapter.cacheTtlMs())
+    }
+    await clock.run(clock.sleep(15_000))
+  }
+  assert.ok(api.seen.length < 2000, `${api.seen.length} requests in the hour`)
+  assert.ok(ttls[0] > settings.ttlMs, `the first, costliest read stretched the cache time to ${ttls[0]} ms`)
+  assert.ok(ttls.slice(1).every((ttl) => ttl >= settings.ttlMs))
+})
+
+/** One snapshot store over GitHub (one review request on the fake `gh`) and GitCode over `requests`. */
+async function mixedSnapshot(requests, config = {}) {
+  const clock = manualClock(NOW)
+  const github = fakeCtx({ prs: () => [pr({ number: 7, headOid: 'h7', requested: true })] })
+  const api = fakeGitcode({ requests })
+  const account = createGitcodeAccount({ lookup: async () => credential, clock })
+  const settings = normalizeSettings({ cwd: '/work', ...config })
+  const store = createSnapshotStore({
+    forges: [
+      githubForge({ settings, transport: github.ctx.subprocess, clock }),
+      gitcodeForge({ settings, transport: api.transport, clock, account }),
+    ],
+    settings,
+    log: () => {},
+    clock,
+  })
+  return { snapshot: await store.cache.read(false), settings }
+}
+const idsIn = (snapshot, section) => snapshot.sections.find((entry) => entry.id === section).items.map((item) => item.id)
+
+test('in one snapshot, GitCode\'s rows join GitHub\'s sections, each naming its forge, and GitCode reports its request count', async () => {
+  const { snapshot, settings } = await mixedSnapshot(myPulls())
+  assert.equal(snapshot.status, 'ok')
+  assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'])
+  assert.deepEqual(idsIn(snapshot, 'merge'), ['gitcode:pr:atomgit-cli/cli#646'])
+  assert.deepEqual(idsIn(snapshot, 'respond'), ['gitcode:pr:openHiTLS/openhitls#1881'])
+  const conflict = snapshot.sections.find((entry) => entry.id === 'respond').items[0]
+  assert.equal(conflict.forge, 'gitcode')
+  assert.equal(conflict.mergeable, 'CONFLICTING', 'the row carries the conflict pill field')
+  const meta = snapshot.meta.forges.gitcode
+  assert.equal(meta.outcome, 'complete')
+  assert.equal(meta.ttlMs, settings.ttlMs)
+  assert.deepEqual({ ...meta.rateLimit, remaining: null }, { cost: 10, limit: 2000, remaining: null, resetAt: null, ttlStretchedMs: null })
+})
+
+test('a read that runs into the request budget warns on the GitCode source, and its cost stretches GitCode\'s cache time in meta.forges', async () => {
+  // The clock stands still, so the 200-a-minute budget ends this read early.
+  const { snapshot, settings } = await mixedSnapshot(account(rowsIn('cann/ops-nn', MAX_PULLS), rowsIn('cann/ops-math', MAX_PULLS)), { refreshSeconds: 15 })
+  assert.equal(snapshot.status, 'partial')
+  const budget = snapshot.warnings.filter((warning) => warning.code === 'scan-budget')
+  assert.deepEqual(budget.map((warning) => warning.forge), ['gitcode'])
+  assert.match(budget[0].message, /^GitCode /)
+  const meta = snapshot.meta.forges.gitcode
+  assert.equal(meta.outcome, 'incomplete')
+  assert.equal(meta.rateLimit.cost, 200)
+  assert.ok(meta.ttlMs > settings.ttlMs, `${meta.ttlMs} ms`)
+  assert.equal(meta.rateLimit.ttlStretchedMs, meta.ttlMs)
+  assert.equal(snapshot.meta.forges.github.ttlMs, settings.ttlMs, 'GitHub\'s cache time is its own')
+})
+
+test('no email from a comment author or a pipeline run\'s actor reaches a fact or a row', async () => {
+  const requests = withComments({ ...comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), user: { ...commenter('user-a'), email: 'commenter@example.com' } })
+  requests.runs['atomgit-cli/cli#646'][0].actor = { ...requests.runs['atomgit-cli/cli#646'][0].actor, email: 'actor@example.com' }
+  const result = await (await setup({ fake: { requests } })).adapter.fetch()
+  const text = JSON.stringify({ result, rows: classify(result.facts, { me: result.me, ...RULES }, NOW) })
+  assert.ok(!text.includes('@example.com'))
+  assert.ok(!text.includes(FAKE_TOKEN))
 })

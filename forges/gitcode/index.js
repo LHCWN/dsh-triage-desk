@@ -8,7 +8,7 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { createGitcodeClient, createRequestLimiter } from './api.js'
+import { HOUR, createGitcodeClient, createRequestLimiter } from './api.js'
 import { noteGitcodeRead } from './connection.js'
 import { WEB_HOSTS, parseGitcodeUrl } from './links.js'
 import { createScanCache, scanGitcode } from './scan.js'
@@ -24,6 +24,21 @@ const GITCODE_ID = gitcodeSettings.id
  * and new issues are not read.
  */
 const GITCODE_SECTIONS = Object.freeze(['review', 'feedback', 'merge', 'respond', 'ci'])
+/**
+ * The share of the hourly request budget timed refreshes plan for: half of
+ * it (1,000 an hour, a quarter of GitCode's limit), so Refresh, Check again
+ * and agents using the same token keep room before the budget stops reads.
+ */
+const REFRESH_SHARE = 0.5
+
+/**
+ * GitCode's cache time after a read of `cost` requests: the shared cache
+ * time, stretched so that refreshes of that size stay inside
+ * `REFRESH_SHARE` of the hourly budget.
+ */
+function cacheTime(ttlMs, cost, budget) {
+  return Math.max(ttlMs, Math.ceil((cost * HOUR) / (budget.perHour * REFRESH_SHARE)))
+}
 
 /**
  * The plugin's GitCode account: the credential the last lookup found, the
@@ -101,6 +116,8 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
   const own = settings.forges[GITCODE_ID]
   // Comments and the last gate check of the viewer's pull requests, between reads.
   const cache = createScanCache()
+  // Requests the last read sent, which the cache time is planned from.
+  let lastCost = 0
   const hosts = () => {
     const credential = account.current()
     return credential === null || WEB_HOSTS.includes(credential.host) ? WEB_HOSTS : [...WEB_HOSTS, credential.host]
@@ -122,7 +139,19 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
       if (credential === null) throw new ForgeError('unauthenticated', 'no GitCode token was found', { reason: 'no-token' })
       const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
       try {
-        const result = await scanGitcode({ settings: own, client, signal, cache })
+        const scanned = await scanGitcode({ settings: own, client, signal, cache })
+        lastCost = client.requests
+        const { budget } = account.limiter
+        const ttlMs = cacheTime(settings.ttlMs, lastCost, budget)
+        // GitCode sends no rate-limit headers (#70): this is the plugin's own count.
+        const rateLimit = {
+          cost: lastCost,
+          limit: budget.perHour,
+          remaining: Math.max(0, budget.perHour - account.limiter.used().hour),
+          resetAt: null,
+          ttlStretchedMs: ttlMs > settings.ttlMs ? ttlMs : null,
+        }
+        const result = { ...scanned, meta: { ...scanned.meta, rateLimit } }
         noteGitcodeRead(account, credential, result, null)
         return result
       } catch (error) {
@@ -130,7 +159,7 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
         throw error
       }
     },
-    cacheTtlMs: () => settings.ttlMs,
+    cacheTtlMs: () => cacheTime(settings.ttlMs, lastCost, account.limiter.budget),
     parseSlug,
     parseUrl: (url) => parseGitcodeUrl(url, hosts()),
     settingsSummary: () => gitcodeSettingsSummary(own),

@@ -114,8 +114,8 @@ async function eachBounded(items, limit, stop, work) {
 
 /**
  * What one adapter keeps between reads of the viewer's pull requests, by
- * fact ID: the last detail read and checks (`checked`, with the read that
- * made them, `at`), and the comments with the `updated_at` and `notes` they
+ * fact ID: the last detail read and checks (`checked`, with `at` the read
+ * that last read both), and the comments with the `updated_at` and `notes` they
  * were read at. Only entries of pull requests still listed are kept.
  */
 export function createScanCache() {
@@ -345,7 +345,9 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       checks = last.checks
       staleChecks = true
     }
-    if (pull.detail) cache.checked.set(pull.id, { at: read, detail: pull.detail, head, checks: staleChecks ? last.checks : checks })
+    // Checked in this read only when both its gates and its CI were read.
+    const at = pull.detail && pull.runs ? read : last ? last.at : 0
+    if (pull.detail) cache.checked.set(pull.id, { at, detail: pull.detail, head, checks })
     const kept = cache.comments.get(pull.id)
     const comments = pull.comments || (kept ? kept.comments : [])
     const stale = { gates: !pull.detail && detail !== null, checks: staleChecks }
