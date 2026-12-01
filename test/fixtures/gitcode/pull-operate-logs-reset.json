@@ -1,0 +1,530 @@
+{
+  "request": "GET /api/v5/repos/openHiTLS/openhitls/pulls/1120/operate_logs?per_page=50",
+  "status": 200,
+  "headers": {
+    "total_count": "141",
+    "total_page": "3"
+  },
+  "body": [
+    {
+      "content": "merged from codehub, http request params : <redacted>",
+      "id": 167824111,
+      "action": "merged",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T18:00:54+08:00",
+      "updated_at": "2026-04-09T18:00:54+08:00",
+      "discussion_id": "03354ec645dcfee74efcf941935c291a8422240e",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "merged"
+    },
+    {
+      "content": "Add assignees: user-ca;",
+      "id": 167811159,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T17:03:08+08:00",
+      "updated_at": "2026-04-09T17:03:08+08:00",
+      "discussion_id": "6da857e9749fafdb0591d66cd1c7409ae5a2a760",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "Delete assignees: user-cf;",
+      "id": 167811138,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T17:03:04+08:00",
+      "updated_at": "2026-04-09T17:03:04+08:00",
+      "discussion_id": "e79f4628141e6927306c75fdd9635cf192d7570f",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "resolved all discussions",
+      "id": 167810953,
+      "action": "discussion",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T17:02:15+08:00",
+      "updated_at": "2026-04-09T17:02:15+08:00",
+      "discussion_id": "5381e19206fa133e6e35aa8dbd82d6837248a4a7",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "discussion"
+    },
+    {
+      "content": "Approval Gate : pass",
+      "id": 167810851,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T17:01:49+08:00",
+      "updated_at": "2026-04-09T17:01:49+08:00",
+      "discussion_id": "151a4070cb75123f71aade1515331a865f80df95",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "Review Gate : pass",
+      "id": 167810849,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T17:01:48+08:00",
+      "updated_at": "2026-04-09T17:01:48+08:00",
+      "discussion_id": "26e5b2bdb45b488737d7761f2af27bce53e1216a",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "Review Gate : pass",
+      "id": 167795187,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T15:53:53+08:00",
+      "updated_at": "2026-04-09T15:53:53+08:00",
+      "discussion_id": "02bd7a9b83a0fa09533a528a7315c168882f7ffb",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c04",
+        "name": "user-cd",
+        "login": "user-cd",
+        "nick_name": "user-cd",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cd"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "Reset reviewers: user-ca",
+      "id": 167783542,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T15:04:35+08:00",
+      "updated_at": "2026-04-09T15:04:35+08:00",
+      "discussion_id": "d769ddb5de90e0a5e302166d16852eb9e30ae0a1",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "Reset approvers: user-ca",
+      "id": 167783541,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T15:04:35+08:00",
+      "updated_at": "2026-04-09T15:04:35+08:00",
+      "discussion_id": "5466c387038888cc9e6e5b29506c3cb0180072e7",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "update merge request[project id: 4195561, iid: 1120, commit_id: 3cfb4fc2fb292971ad173fdc3cd22e1579c79352] virtual merging success",
+      "id": 167783539,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T15:04:35+08:00",
+      "updated_at": "2026-04-09T15:04:35+08:00",
+      "discussion_id": "b674f53c1cba4c16bbe192515022e985f652a1b6",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "add label br: main and delete label br: 0.3",
+      "id": 167776673,
+      "action": "label",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T14:32:13+08:00",
+      "updated_at": "2026-04-09T14:32:13+08:00",
+      "discussion_id": "29d8679380b3f7d22862c40e90462e49bbdeb498",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "label"
+    },
+    {
+      "content": "add label approval: done, br: 0.3, triaged: feat and delete label under review",
+      "id": 167776625,
+      "action": "label",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T14:32:03+08:00",
+      "updated_at": "2026-04-09T14:32:03+08:00",
+      "discussion_id": "28c49860af5c04157e9c29044ec03787479f78d2",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "label"
+    },
+    {
+      "content": "Approval Gate : pass",
+      "id": 167776572,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T14:31:50+08:00",
+      "updated_at": "2026-04-09T14:31:50+08:00",
+      "discussion_id": "b57239f3230c7056e89992381c821c98abd5388e",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "Add reviewers: user-cd; ",
+      "id": 167776551,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T14:31:46+08:00",
+      "updated_at": "2026-04-09T14:31:46+08:00",
+      "discussion_id": "82ede306d3c12ad569135d4d3561bace5c6a0c6a",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "Review Gate : pass",
+      "id": 167776523,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T14:31:37+08:00",
+      "updated_at": "2026-04-09T14:31:37+08:00",
+      "discussion_id": "6061566d87ca8331a9fa74e70b0452f5874e2041",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "Add reviewers: user-ca; ",
+      "id": 167776504,
+      "action": "mr_change",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T14:31:33+08:00",
+      "updated_at": "2026-04-09T14:31:33+08:00",
+      "discussion_id": "d5f533e91038740a41abe3365fe9437d8c0c41e0",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c03",
+        "name": "user-ca",
+        "login": "user-ca",
+        "nick_name": "user-ca",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-ca"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "update merge request[project id: 4195561, iid: 1120, commit_id: 31be9613006d3c8206e0044372c14528b991e613] virtual merging success",
+      "id": 167768779,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T12:47:57+08:00",
+      "updated_at": "2026-04-09T12:47:57+08:00",
+      "discussion_id": "49e3f496777a8ea6d9719601b45e71c4e57e3a83",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "added 1 commit, force_push=true\n\n<ul><li>89ba8092 - <redacted></li></ul>\n\n[Compare with previous version](https://gitcode.com/openHiTLS/openhitls/merge_requests/1120/diffs?diff_id=5798683&start_sha=031aafd9ce30143c5b114d60bc56ac3b0f34043f)",
+      "id": 167768777,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T12:47:56+08:00",
+      "updated_at": "2026-04-09T12:47:56+08:00",
+      "discussion_id": "97cd80f725152d85a378b53fc4bc4c3d0f40202c",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "update merge request[project id: 4195561, iid: 1120, commit_id: d96d9b045955c5dfd0ed8f5cabaa50e4d1c31ae2] virtual merging success",
+      "id": 167768775,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T12:47:55+08:00",
+      "updated_at": "2026-04-09T12:47:55+08:00",
+      "discussion_id": "bb2f02fa542d7cd3b78f3745a98d78f864c27de2",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "update merge request[project id: 4195561, iid: 1120, commit_id: afa9bae09427f6b982fdfa265eabd194bd8ab29f] virtual merging success",
+      "id": 167755066,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T11:08:08+08:00",
+      "updated_at": "2026-04-09T11:08:08+08:00",
+      "discussion_id": "7e7bd3684e40dd8466ffa3c7dc6e99f0172499b7",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "added 1 commit, force_push=true\n\n<ul><li>031aafd9 - <redacted></li></ul>\n\n[Compare with previous version](https://gitcode.com/openHiTLS/openhitls/merge_requests/1120/diffs?diff_id=5797615&start_sha=a58772427ee68361c5d28a157c138c3285d6090d)",
+      "id": 167755063,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T11:08:07+08:00",
+      "updated_at": "2026-04-09T11:08:07+08:00",
+      "discussion_id": "185dc33a7b4f02277b124681845a0f7b3191ab76",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "update merge request[project id: 4195561, iid: 1120, commit_id: 33302aa49ac28712748bd72078ecd7f2c68df319] virtual merging success",
+      "id": 167755061,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T11:08:06+08:00",
+      "updated_at": "2026-04-09T11:08:06+08:00",
+      "discussion_id": "4d5c2b4c08ccb2ddc058ad2ad5ad203fe8de204c",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "update merge request[project id: 4195561, iid: 1120, commit_id: 542cdd6cd01f39fcfc8ff8672c3a35fa3f2351e8] virtual merging success",
+      "id": 167748004,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T10:34:17+08:00",
+      "updated_at": "2026-04-09T10:34:17+08:00",
+      "discussion_id": "593eb33a0af62ca2fedbf8c19fd6f4401e6c56bf",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "added 1 commit, force_push=true\n\n<ul><li>a5877242 - <redacted></li></ul>\n\n[Compare with previous version](https://gitcode.com/openHiTLS/openhitls/merge_requests/1120/diffs?diff_id=5797039&start_sha=2dc1affe84c93a5a6929e2162fe11e87bd50a0a4)",
+      "id": 167747997,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T10:34:16+08:00",
+      "updated_at": "2026-04-09T10:34:16+08:00",
+      "discussion_id": "62ea90731f927fb1337e65e2ab938db89b277287",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "update merge request[project id: 4195561, iid: 1120, commit_id: b53d5012a3a95386c06418f81bd4d9401f1d6b7d] virtual merging success",
+      "id": 167747992,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T10:34:15+08:00",
+      "updated_at": "2026-04-09T10:34:15+08:00",
+      "discussion_id": "3b26188143a29f92c10d0262a34a57a716035eac",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "update merge request[project id: 4195561, iid: 1120, commit_id: 4d2dae5f216cbaa1f20ea388c14f8ed6ffec9391] virtual merging success",
+      "id": 167738866,
+      "action": "commit",
+      "merge_request_id": 8385920,
+      "created_at": "2026-04-09T09:51:25+08:00",
+      "updated_at": "2026-04-09T09:51:25+08:00",
+      "discussion_id": "b23a523aaca8d65c2e4cb31e80eaa7f6a7eb364c",
+      "project": "openHiTLS/openhitls",
+      "user": {
+        "id": "000000000000000000000c05",
+        "name": "user-cb",
+        "login": "user-cb",
+        "nick_name": "user-cb",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-cb"
+      },
+      "action_type": "commit"
+    }
+  ]
+}
