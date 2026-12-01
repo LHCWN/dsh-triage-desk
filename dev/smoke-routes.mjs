@@ -1753,6 +1753,8 @@ async function gitcodeAccount(path, query) {
     detail.approval_reviewers.push({ id: '000000000000000000000001', login: 'me', name: 'me', accept: false, accept_status: 'pending' })
     return { status: 200, body: detail }
   }
+  // Pending, so its log is read for a reset of the viewer's acceptance: there is none.
+  if (path === '/repos/openHiTLS/openhitls/pulls/1968/operate_logs') return { status: 200, headers: { total_count: '0', total_page: '0' }, body: [] }
   return { status: 404, body: { timestamp: '', status: 404, error: 'Not Found', path } }
 }
 

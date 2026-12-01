@@ -4,9 +4,10 @@ Answers recorded from the live GitCode API on 2026-11-30 (issue #70), two
 more on 2026-12-01 (issue #73) that confirm the exact assigned-issue and
 mention queries the adapter sends, and three more on 2026-12-01 (issue #74)
 that show how GitCode logs a push, an acceptance and a reset, and threads a
-reply. Twelve more come from sandbox repositories on 2026-12-01 (issue 84):
-which role each `/user/pulls` scope lists, a request to test, and the
-notifications that announce requests. Each file is one request:
+reply. Fifteen more come from sandbox repositories on 2026-12-01 (issue 84):
+which role each `/user/pulls` scope lists, a request to test, the
+notifications that announce requests, and a push that reset an acceptance.
+Each file is one request:
 
 ```json
 { "request": "GET /api/v5/…", "status": 200, "headers": { … }, "body": … }
@@ -34,6 +35,7 @@ for leaked personal data.
   churn (`ci-*` labels).
 - The sandbox answers (`user-pulls-roles-*`, `pull-detail-role-*`,
   `pull-detail-merge-by-self`, `pull-operate-logs-test-gate`,
+  `pull-operate-logs-reset-push`, `pull-comments-top-level-reply`,
   `notifications-pull-request`) come from throwaway repositories of the
   recording account (`me/td-sandbox-a`, `me/td-sandbox-b`, and
   `my-org/td-sandbox-org`), where helper accounts (`user-a`, `user-b`)
@@ -113,3 +115,6 @@ for leaked personal data.
 | `pull-operate-logs-test-gate.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/7/operate_logs` | A tester's acceptance: "Test Gate : pass", by the tester. |
 | `pull-detail-merge-by-self.json` | `GET /api/v5/repos/me/td-sandbox-b/pulls/1` | "Disable merge by self" on, the author's own pull request: `merge_by_self_passed: false` while `status_without_user_auth` is `true`. |
 | `notifications-pull-request.json` | `GET /api/v5/notifications?type=pull_request&state=all&per_page=50&page=1` | `pull_request` notifications, linked as `/pull/N`, with `repository`: one a few seconds after each of !6, !7 and !8 was opened, none for !5, and news on the viewer's own !2 and !3. The text (the title) is redacted. |
+| `pull-detail-role-assignee-reset.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/6` | !6 of `pull-detail-role-assignee-accepted` after the author pushed one commit: the viewer's `accept` is `false` again, the head is the pushed commit, and `updated_at` is the reset's time (accepting had left it at the creation). |
+| `pull-operate-logs-reset-push.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/6/operate_logs` | The viewer's acceptance as assignee ("Approval Gate : pass"), then, by the author, "Reset approvers: me" and a second later the push ("added 1 commit, force_push=false"). |
+| `pull-comments-top-level-reply.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/6/comments` | The viewer's comment after accepting and the author's answer: a new top-level `pr_comment` with its own `discussion_id`, not a reply in the viewer's discussion. |

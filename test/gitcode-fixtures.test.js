@@ -370,3 +370,35 @@ test('a pull request notification follows each new pull request naming the viewe
   // The pull request that names nobody was not notified.
   assert.ok(!answer.body.list.some((entry) => entry.html_url === linkOf(body('pull-detail-role-none'))))
 })
+
+test('a push after an assignee\'s acceptance resets it: logged as "Reset approvers: <login>" by the author, the push a second later, and only the push moves updated_at', () => {
+  const accepted = body('pull-detail-role-assignee-accepted')
+  const reset = body('pull-detail-role-assignee-reset')
+  assert.equal(reset.number, accepted.number)
+  // Accepting left updated_at at the creation; the push moved it to the reset's time, and the head to the pushed commit.
+  assert.equal(accepted.updated_at, accepted.created_at)
+  assert.deepEqual(reset.assignees.map((person) => [person.login, person.accept]), [['me', false]])
+  const logs = body('pull-operate-logs-reset-push')
+  assert.deepEqual(logs.map((entry) => [entry.action, entry.content.split('\n')[0], entry.user.login]), [
+    ['commit', 'added 1 commit, force_push=false', reset.user.login],
+    ['mr_change', 'Reset approvers: me', reset.user.login],
+    ['mr_change', 'Approval Gate : pass', 'me'],
+  ])
+  assert.equal(logs[1].created_at, reset.updated_at)
+  assert.ok(Date.parse(logs[0].created_at) - Date.parse(logs[1].created_at) <= 1_000)
+  assert.equal(/<li>([0-9a-f]{8}) - /.exec(logs[0].content)[1], reset.head.sha.slice(0, 8))
+  // The request stays listed in need_my_approve (issue 84).
+  assert.ok(body('user-pulls-roles-need_my_approve').some((row) => row.number === reset.number))
+})
+
+test('the author answers a review with a new top-level comment, not a reply in the reviewer\'s discussion', () => {
+  const [mine, answer] = body('pull-comments-top-level-reply')
+  assert.equal(mine.user.login, 'me')
+  assert.equal(answer.user.login, body('pull-detail-role-assignee-reset').user.login)
+  for (const comment of [mine, answer]) {
+    assert.equal(comment.comment_type, 'pr_comment')
+    assert.equal(comment.reply, undefined)
+  }
+  assert.notEqual(answer.discussion_id, mine.discussion_id)
+  assert.ok(Date.parse(answer.created_at) > Date.parse(mine.created_at))
+})

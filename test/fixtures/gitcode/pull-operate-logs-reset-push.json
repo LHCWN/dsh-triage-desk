@@ -1,0 +1,70 @@
+{
+  "request": "GET /api/v5/repos/me/td-sandbox-a/pulls/6/operate_logs",
+  "status": 200,
+  "headers": {
+    "total_count": "3",
+    "total_page": "1"
+  },
+  "body": [
+    {
+      "content": "added 1 commit, force_push=false\n\n<ul><li>d39eb780 - <redacted>\n</li></ul>\n\n[Compare with previous version](https://gitcode.com/me/td-sandbox-a/merge_requests/6/diffs?diff_id=8984681&start_sha=6ed7eb239e0a63942e0d6771c3af0a15aee615f6)",
+      "id": 205857880,
+      "action": "commit",
+      "merge_request_id": 9739702,
+      "created_at": "2026-12-01T19:16:20+08:00",
+      "updated_at": "2026-12-01T19:16:20+08:00",
+      "discussion_id": "ab4c0654cd658641e9b06bb49dec6ff76048ec22",
+      "project": "me/td-sandbox-a",
+      "user": {
+        "id": "000000000000000000000001",
+        "name": "user-a",
+        "login": "user-a",
+        "nick_name": "user-a",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-a"
+      },
+      "action_type": "commit"
+    },
+    {
+      "content": "Reset approvers: me",
+      "id": 205857874,
+      "action": "mr_change",
+      "merge_request_id": 9739702,
+      "created_at": "2026-12-01T19:16:19+08:00",
+      "updated_at": "2026-12-01T19:16:19+08:00",
+      "discussion_id": "446bfe8cdace367d087351a8704e21592484ec50",
+      "project": "me/td-sandbox-a",
+      "user": {
+        "id": "000000000000000000000001",
+        "name": "user-a",
+        "login": "user-a",
+        "nick_name": "user-a",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/user-a"
+      },
+      "action_type": "mr_change"
+    },
+    {
+      "content": "Approval Gate : pass",
+      "id": 205846756,
+      "action": "mr_change",
+      "merge_request_id": 9739702,
+      "created_at": "2026-12-01T18:48:02+08:00",
+      "updated_at": "2026-12-01T18:48:02+08:00",
+      "discussion_id": "41653cbda601ec31e1db50763591cbc860d228e0",
+      "project": "me/td-sandbox-a",
+      "user": {
+        "id": "000000000000000000000003",
+        "name": "me",
+        "login": "me",
+        "nick_name": "me",
+        "state": "active",
+        "name_cn": "",
+        "web_url": "https://gitcode.com/me"
+      },
+      "action_type": "mr_change"
+    }
+  ]
+}

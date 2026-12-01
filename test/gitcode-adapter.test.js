@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { classify } from '../classify.js'
 import { ForgeError } from '../forges/contract.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
-import { CONCURRENCY, MAX_PULLS } from '../forges/gitcode/scan.js'
+import { CONCURRENCY, MAX_PENDING_LOGS, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
 import { FAKE_CREDENTIAL, FAKE_TOKEN, fakeGitcode, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
@@ -50,7 +50,7 @@ test('where the detail names the viewer nowhere, each scope stands in with the r
   assert.deepEqual(review(result).map((row) => [row.number, row.reasonDetail]).sort(), [[1, 'direct approval request'], [2, 'assigned to you for review']])
 })
 
-test('a read is one /user, the two review scopes and created_by_me newest first, assigned issues, mentions, pull request notifications, one detail per review request, and the log and comments of the one I accepted', async () => {
+test('a read is one /user, the two review scopes and created_by_me newest first, assigned issues, mentions, pull request notifications, one detail per review request, the log and comments of the one I accepted, and the log of the one pending', async () => {
   const { adapter, api } = await setup()
   await adapter.fetch()
   const lists = api.seen.filter((entry) => entry.startsWith('/user/pulls'))
@@ -72,6 +72,8 @@ test('a read is one /user, the two review scopes and created_by_me newest first,
     '/repos/openHiTLS/openhitls/pulls/1881/comments?direction=desc&per_page=50&page=1',
     '/repos/openHiTLS/openhitls/pulls/1881/operate_logs?per_page=50&page=1',
     '/repos/openHiTLS/openhitls/pulls/1968',
+    // Pending: whether a push reset the viewer's acceptance (one page without a reset of theirs).
+    '/repos/openHiTLS/openhitls/pulls/1968/operate_logs?per_page=50&page=1',
   ], 'a pull request listed in both scopes is read once')
   assert.ok(api.tokens.every((token) => token === FAKE_TOKEN))
 })
@@ -97,7 +99,8 @@ test('the organization filter and the personal toggle apply before the cap, so e
   const all = await setup({ fake: { requests } })
   const everything = await all.adapter.fetch()
   assert.equal(review(everything).length, MAX_PULLS)
-  assert.equal(all.api.seen.filter((entry) => entry.startsWith('/repos/')).length, MAX_PULLS, 'one detail read per shown request, no more')
+  assert.equal(all.api.seen.filter((entry) => /^\/repos\/[^?]+\/pulls\/\d+$/.test(entry)).length, MAX_PULLS, 'one detail read per shown request, no more')
+  assert.equal(all.api.seen.filter((entry) => entry.includes('/operate_logs?')).length, MAX_PENDING_LOGS, 'and one log page for each of the first MAX_PENDING_LOGS pending ones')
   assert.deepEqual(everything.warnings.map((warning) => [warning.code, warning.kind, warning.params]),
     [['prs-truncated', 'limit', { list: 'reviewRequested', read: MAX_PULLS, total: 74 }]])
 
@@ -162,9 +165,10 @@ test('the request budget stops a read under half of GitCode\'s per-user limits',
   const { adapter, api } = await setup({ fake: { requests: requestsOf(rows) } })
   await adapter.fetch()
   await adapter.fetch()
-  await adapter.fetch()
   const result = await adapter.fetch()
-  // Each read is 1 + 5 + 50 requests (/user, five lists, 50 details); the fixed clock never moves, so the 200-a-minute budget runs out in the fourth.
+  // Each read is 1 + 5 + 50 requests (/user, five lists, 50 details) plus the logs of the pending requests
+  // not read before, MAX_PENDING_LOGS (20) a read: 76, 76, then 66; the fixed clock never moves, so the
+  // 200-a-minute budget runs out in the third.
   assert.equal(api.seen.length, 200)
   assert.deepEqual(result.warnings.map((warning) => warning.code), ['scan-budget'])
   await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.reason === 'budget')

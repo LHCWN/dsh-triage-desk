@@ -47,7 +47,7 @@ export function gitcodeTime(ms) {
 const itemId = (kind, slug, number) => `gitcode:${kind === 'pull' ? 'pr' : 'issue'}:${slug}#${number}`
 
 /** The login of a GitCode user object, or null. */
-const loginOf = (user) => (user !== null && typeof user === 'object' && typeof user.login === 'string' && user.login !== '' ? user.login : null)
+export const loginOf = (user) => (user !== null && typeof user === 'object' && typeof user.login === 'string' && user.login !== '' ? user.login : null)
 
 /**
  * Whether a GitCode account is a bot. GitCode has no bot flag (#70): bot
@@ -146,6 +146,9 @@ export function viewerAccepted(detail, isMe) {
 
 /** Whether a detail read names the viewer (`isMe(login)`) in at least one role, accepted or not. */
 export const namesViewer = (detail, isMe) => viewerRequests(detail, isMe).length > 0
+
+/** The roles a detail read names the viewer (`isMe(login)`) in, each as `role:state` (`accepted`, `pending` or `null`). */
+export const viewerRoles = (detail, isMe) => viewerRequests(detail, isMe).map((request) => `${request.role}:${request.state}`)
 
 /**
  * The state of the viewer's review of a pull request they accepted:
@@ -288,25 +291,38 @@ export function commentFact(comment) {
   }
 }
 
+/** An @-mention of anyone in a comment, outside code (`mentions`). */
+const MENTION = /(?:^|[^\w-])@[\w-]/
+/** Whether a comment body @-mentions anyone outside fenced and inline code (`@Override`). */
+const mentions = (body) => typeof body === 'string' && MENTION.test(body.replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, ' ').replace(/`[^`\n]*`/g, ' '))
+
 /**
  * A review request's comments (`rows`, any order) as `Comment`s, each thread
  * flattened: a comment's `reply` list holds the replies of its thread (#74,
  * `pull-comments-reply`), which GitCode does not list on their own. A reply
  * answers the comment before it in the thread (`replyTo`), as GitCode shows
- * a thread. The viewer's logins (`isMe`) are spelled as `viewer`, so the
- * classifier knows them in any case.
+ * a thread. A top-level comment of the pull request's `author` that
+ * @-mentions no one answers the viewer: authors answer a review with a new
+ * comment rather than inside the reviewer's thread (issue 84,
+ * `pull-comments-top-level-reply`), and such a comment names no one it
+ * answers; one that mentions someone answers them (the classifier reads a
+ * mention of the viewer itself). The classifier counts it only when it is
+ * newer than the viewer's last action. The viewer's logins (`isMe`) are
+ * spelled as `viewer`, so the classifier knows them in any case.
  * @returns {import('../../classify.js').Comment[]}
  */
-export function threadComments(rows, isMe, viewer) {
+export function threadComments(rows, isMe, viewer, author) {
   const fact = (row) => {
     const comment = commentFact(row)
     return comment !== null && comment.author !== null && isMe(comment.author.login) ? { ...comment, author: { ...comment.author, login: viewer } } : comment
   }
+  const answering = typeof author === 'string' && !isMe(author) ? author.toLowerCase() : null
   const comments = []
   for (const row of rows) {
     const first = fact(row)
     if (first === null) continue
-    comments.push(first)
+    const answers = first.author !== null && first.author.login.toLowerCase() === answering && !mentions(first.body)
+    comments.push(answers ? { ...first, replyTo: viewer } : first)
     const replies = (Array.isArray(row.reply) ? row.reply : []).map(fact).filter((reply) => reply !== null)
       .sort((a, b) => (a.at || '').localeCompare(b.at || ''))
     let previous = first
@@ -326,6 +342,16 @@ const PUSH = /^added \d+ commits?\b/i
  * Gate : pass" (#84). Any other gate is not the viewer's acceptance.
  */
 const ACCEPTANCE = /^\s*(?:review|approval|test) gate\s*:\s*pass\s*$/i
+/**
+ * A reset of acceptances, logged by whoever caused it and naming the people
+ * reset: "Reset approvers: user-a" after a push that reset an assignee's
+ * acceptance (issue 84), "Reset reviewers: …" and "Reset approvers: …" after a
+ * target-branch change (#74), one entry per role list, naming logins (the
+ * recorded viewer's display name differed from their login). Which word
+ * stands for which role is not known: the reset of an assignee read
+ * "approvers".
+ */
+const RESET = /^\s*reset (\w+)\s*:(.*)$/is
 /** The newest of UTC ISO times (they order as text), skipping nulls; null for none. */
 export const latestIso = (...times) => times.reduce((newest, at) => (at !== null && at !== undefined && (newest === null || at > newest) ? at : newest), null)
 
@@ -339,13 +365,16 @@ const PUSHED_COMMIT = /<li>\s*([0-9a-f]{7,40})\b/i
  * each time UTC ISO or null: `pushedAt`, the newest push by someone other
  * than the viewer (`isMe`), `pushedSha`, the newest commit that push named,
  * `merges`, the times of every `commit` entry by someone else (a push GitCode
- * logs only as a new virtual merge is one of these), and `acceptedAt`, the
- * viewer's newest acceptance. `since` is the facts of the pages read before
- * (newer entries), which these add to.
+ * logs only as a new virtual merge is one of these), `acceptedAt`, the
+ * viewer's newest acceptance, `resetAt`, the newest reset naming the
+ * viewer, and `resets`, every such reset as `{ at, list }` (the list word it
+ * named, lower case). `since` is the facts of the pages read before (newer
+ * entries), which these add to.
  */
-export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: null, merges: [], acceptedAt: null }) {
-  let { pushedAt, pushedSha, acceptedAt } = since
+export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: null, merges: [], acceptedAt: null, resetAt: null, resets: [] }) {
+  let { pushedAt, pushedSha, acceptedAt, resetAt } = since
   const merges = [...since.merges]
+  const resets = [...since.resets]
   for (const entry of entries) {
     if (!isObject(entry) || typeof entry.content !== 'string') continue
     const at = utcIso(entry.created_at)
@@ -360,8 +389,13 @@ export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: nul
       }
     }
     if (entry.action === 'mr_change' && mine && ACCEPTANCE.test(entry.content)) acceptedAt = latestIso(acceptedAt, at)
+    const reset = entry.action === 'mr_change' ? RESET.exec(entry.content) : null
+    if (reset !== null && reset[2].split(/[,;]/).map((name) => name.trim()).some((name) => name !== '' && isMe(name))) {
+      resetAt = latestIso(resetAt, at)
+      resets.push({ at, list: reset[1].toLowerCase() })
+    }
   }
-  return { pushedAt, pushedSha, merges, acceptedAt }
+  return { pushedAt, pushedSha, merges, acceptedAt, resetAt, resets }
 }
 
 /**
@@ -402,7 +436,11 @@ export function headTime(log, headSha, reviewAt) {
  * acceptance (`./scan.js`): `reviews` (the viewer's last action as one
  * review), `headAt` (the newest push) and `comments`; or `unconfirmed`, when
  * those reads failed, which makes the viewer's accepted roles unknown, so the
- * row is shown under review rather than lost.
+ * row is shown under review rather than lost. `reset` adds the same for a
+ * request whose author pushed after the viewer accepted: GitCode then resets
+ * the acceptance (issue 84), but the viewer did review it, so their pending
+ * roles count as accepted and the push asks for a re-review, as a push after
+ * a GitHub review does.
  * @returns {import('../../classify.js').PullFact | null}
  */
 export function pullFact(row, detail, roles, me, extra = {}) {
@@ -413,12 +451,14 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   // A previous read's detail serves the gates and roles only; the fresh row shows the rest.
   const source = detail !== null && !stale.gates ? detail : row
   // The viewer's roles are spelled as `me[0]`: GitCode logins compare without
-  // case, the classifier's do not. Unconfirmed, an accepted one is unknown.
+  // case, the classifier's do not. Unconfirmed, an accepted one is unknown;
+  // reset by a push, a pending one is accepted.
   const mine = (login) => me.some((each) => each.toLowerCase() === login.toLowerCase())
+  const stateOf = (state) => (extra.unconfirmed && state === 'accepted' ? null : extra.reset && state === 'pending' ? 'accepted' : state)
   const requests = (detail === null ? [] : detailRequests(detail)).map((request) => (!mine(request.reviewer.login) ? request : {
     ...request,
     reviewer: { ...request.reviewer, login: me[0] },
-    state: extra.unconfirmed && request.state === 'accepted' ? null : request.state,
+    state: stateOf(request.state),
   }))
   const named = requests.some((request) => request.reviewer.login === me[0])
   if (!named) for (const role of roles) requests.push({ role, reviewer: { type: 'user', login: me[0] }, state: null })

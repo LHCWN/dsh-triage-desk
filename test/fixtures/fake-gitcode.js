@@ -231,6 +231,25 @@ export function acceptedRequest({ logs = acceptedLog(), comments = [], headSha, 
   return { rows: { need_my_review: rows }, details: each((number) => ({ ...open, number })), logs: each(logs), comments: each(comments) }
 }
 
+/** The key of me/td-sandbox-a#6, the recorded pull request of `resetRequest`. */
+export const RESET = 'me/td-sandbox-a#6'
+
+/**
+ * me/td-sandbox-a#6 as a review request (`need_my_approve`) whose author
+ * pushed after the viewer accepted as its assignee (issue 84, sandbox): the
+ * recorded detail with the acceptance reset (`pull-detail-role-assignee-reset`),
+ * its log (`pull-operate-logs-reset-push` unless `logs`: the viewer's
+ * acceptance at 18:48:02, the reset and the push at 19:16:19 and 19:16:20,
+ * +08:00) and its comments (`pull-comments-top-level-reply` unless
+ * `comments`: the viewer's at 18:49:40, the author's top-level answer at
+ * 19:15:49). `detail` changes detail fields; the row follows its `updated_at`.
+ */
+export function resetRequest({ logs = recorded('pull-operate-logs-reset-push').body, comments = recorded('pull-comments-top-level-reply').body, detail = {} } = {}) {
+  const open = { ...recorded('pull-detail-role-assignee-reset').body, ...detail }
+  const row = { ...rowFor('user-pulls-roles-need_my_approve', open.number), updated_at: open.updated_at }
+  return { rows: { need_my_approve: [row] }, details: { [RESET]: open }, logs: { [RESET]: logs }, comments: { [RESET]: comments } }
+}
+
 const firstIssue = () => recorded('repo-issues').body.find((row) => row.number === '79')
 
 /**

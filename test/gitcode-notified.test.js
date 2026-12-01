@@ -14,18 +14,18 @@ import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/in
 import { MAX_NOTIFIED, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
 import { FAKE_CREDENTIAL, fakeGitcode, notificationOf, pushLog, recorded, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
+import { manualClock } from './fixtures/fake-forge.js'
 import { fixedClock } from './helpers/forge-contract.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
 const NOTIFIED = '/notifications?type=pull_request&state=all&since=2026-11-01T08%3A00%3A00%2B08%3A00&per_page=50&page=1'
 
-async function setup({ config = {}, ...fake } = {}) {
-  const clock = fixedClock(NOW)
+async function setup({ config = {}, clock = fixedClock(NOW), ...fake } = {}) {
   const api = fakeGitcode(fake)
   const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
   await account.refresh()
   const adapter = createGitcodeAdapter({ settings: normalizeSettings({ forges: { gitcode: config } }), transport: api.transport, clock, account })
-  return { api, adapter }
+  return { api, adapter, clock }
 }
 
 const classified = (result) => classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW)
@@ -213,8 +213,12 @@ test(`at most ${MAX_PULLS} test requests found before are read again, newest not
   const total = MAX_PULLS + 5
   const pulls = Array.from({ length: total }, (_, index) => testRequest('cann/ops-nn', 1000 + index,
     { createdAt: new Date(Date.parse('2026-11-29T10:00:00+08:00') - index * 3_600_000).toISOString() }))
-  const { api, adapter } = await setup({ requests: notifiedOnly(pulls) })
-  for (let refresh = 0; refresh < 3; refresh += 1) await adapter.fetch()
+  // A minute between refreshes keeps the first log read of each pending request inside the per-minute budget.
+  const { api, adapter, clock } = await setup({ requests: notifiedOnly(pulls), clock: manualClock(NOW) })
+  for (let refresh = 0; refresh < 3; refresh += 1) {
+    await adapter.fetch()
+    clock.advance(60_000)
+  }
   const before = detailReads(api).length
   const result = await adapter.fetch()
   assert.equal(detailReads(api).length - before, MAX_PULLS)

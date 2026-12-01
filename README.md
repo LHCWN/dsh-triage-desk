@@ -263,9 +263,14 @@ nothing new apart from a collapsed GitCode line in Settings. New issues come
 from GitHub only for now, CI that an external bot reports only through
 labels or comments isn't read, and GitCode requests don't go through
 `HTTPS_PROXY`. GitCode keeps no list of reviews, so a
-re-review comes from its log of pushes and acceptances and from the comments;
-a request whose acceptance GitCode reset is open again and goes back to
-**Awaiting my review**. GitCode lists requests to test in none of its pull
+re-review comes from its log of pushes and acceptances and from the comments.
+When the author pushes, GitCode resets your acceptance; the request then
+goes to **Awaiting my re-review** with the new commits as its reason, as a
+GitHub pull request does. A reset without new commits (such as a new target
+branch) sends it back to **Awaiting my review**. Authors usually answer with
+a new comment rather than inside your thread, so a comment of theirs after
+your acceptance or your last comment counts as a reply unless it @-mentions
+someone else. GitCode lists requests to test in none of its pull
 request lists, so they are found through your GitCode pull request
 notifications: a request to test shows up while its notification is less
 than 30 days old.
