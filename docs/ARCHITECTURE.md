@@ -928,6 +928,16 @@ binding persist.
     `__typename` only when the query selects it. `githubSnapshot`
     builds a snapshot through the GitHub adapter; `everySection()` answers
     with a row in every section.
+  - `test/helpers/mixed-snapshot.js` (`mixedSnapshot`) — one read of the
+    snapshot store over the production GitHub forge on the fake `gh` and
+    GitCode forge on the fake GitCode API, on `manualClock`. Every test of
+    one snapshot over GitHub and GitCode builds it here, so a change to how
+    the store is built or to the snapshot's shape is made once.
+  - `test/helpers/gitcode-reader.js` — one GitCode adapter read over the fake
+    GitCode API, classified (`gitcodeReader`), and the `reasons` summary; the
+    two re-review files use them.
+  - `test/helpers/ticks.js` — `tick()` and `ticks(count)`, turns of the event
+    loop for tests that order concurrent reads.
   - `test/helpers/forge-contract.js`, `test/forge-contract.test.js` and
     `test/github-contract.test.js` — the forge adapter contract suite, its
     own guard check, and its run for GitHub ([Forge adapters](#forge-adapters)).
@@ -1054,7 +1064,8 @@ binding persist.
   settings screen and capability-gated menus, and drives settings flows, the
   minute tick and menu interactions through a deterministic hook runner; add
   assertions there when changing `Page`/`Section`/`Row`/`SettingsView` props or
-  visibility rules.
+  visibility rules. Its payloads with GitHub and GitCode rows come from
+  `mixedInbox`, `gitcodeRow` and `forgesMeta` there.
 - `dev/screenshots.mjs` (`npm run screenshots`, opt-in) renders the README
   screenshots of the inbox, the Reviews tab, the Connections cards, a group's
   draft editor, an SSH host's agents and the launch environments: the

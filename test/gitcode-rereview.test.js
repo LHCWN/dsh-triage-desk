@@ -9,16 +9,12 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { classify } from '../classify.js'
-import { githubForge } from '../forges/github/index.js'
-import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../forges/gitcode/index.js'
-import { createSnapshotStore } from '../host/snapshot.js'
 import { CONCURRENCY } from '../forges/gitcode/scan.js'
-import { normalizeSettings } from '../settings.js'
-import { ACCEPTED, FAKE_CREDENTIAL, acceptedLog, acceptedRequest, commentOf, fakeGitcode, minePulls, pushLog, recorded, reviewThread, syntheticRow } from './fixtures/fake-gitcode.js'
-import { manualClock } from './fixtures/fake-forge.js'
-import { fakeCtx, pr } from './fixtures/fake-gh.js'
-import { fixedClock } from './helpers/forge-contract.js'
+import { ACCEPTED, acceptedLog, acceptedRequest, commentOf, minePulls, pushLog, recorded, reviewThread, syntheticRow } from './fixtures/fake-gitcode.js'
+import { pr } from './fixtures/fake-gh.js'
+import { gitcodeReader, reasons } from './helpers/gitcode-reader.js'
+import { mixedSnapshot } from './helpers/mixed-snapshot.js'
+import { tick } from './helpers/ticks.js'
 
 const NOW = Date.parse('2026-04-10T12:00:00.000Z')
 const ID = `gitcode:pr:${ACCEPTED}`
@@ -29,20 +25,9 @@ const SHA = 'c0ffee00d15ea5e0000000000000000000000001'
 
 /** One read of the fake GitCode (`fake`: `fakeGitcode` options; `signal` for the read), classified. */
 async function setup({ signal, ...fake } = {}) {
-  const clock = fixedClock(NOW)
-  const api = fakeGitcode({ requests: acceptedRequest(), ...fake })
-  const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
-  await account.refresh()
-  const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport: api.transport, clock, account })
-  const result = await adapter.fetch({ signal })
-  assert.deepEqual(api.errors, [], 'the fake GitCode accepted every request')
-  const classified = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW)
-  return { api, result, classified }
+  const { api, read } = await gitcodeReader(NOW, { requests: acceptedRequest(), ...fake })
+  return { api, ...(await read(signal)) }
 }
-
-/** `{ section: [reason, …] }` for the non-empty sections. */
-const reasons = (classified) => Object.fromEntries(Object.entries(classified).filter(([, rows]) => rows.length > 0)
-  .map(([id, rows]) => [id, rows.map((row) => `${row.id} ${row.reason}`)]))
 
 test('a request I accepted again after its reset, with no push since, is in neither review section', async () => {
   const { api, classified } = await setup()
@@ -180,32 +165,22 @@ test('an aborted read reads no history; its accepted requests are shown under re
 
 test('history reads share the queue: at most CONCURRENCY requests in flight, three per accepted request', async () => {
   const requests = acceptedRequest({ numbers: Array.from({ length: 10 }, (_, index) => 1120 + index) })
-  let tick = 0
-  const { api } = await setup({ requests, delay: () => new Promise((resolve) => setImmediate(resolve, tick++)) })
+  const { api } = await setup({ requests, delay: tick })
   assert.ok(api.state.maxInFlight <= CONCURRENCY && api.state.maxInFlight > 1, `in flight: ${api.state.maxInFlight}`)
   assert.equal(api.seen.filter((entry) => /\/pulls\/\d+(?:\/|$|\?)/.test(entry)).length, 30)
 })
 
 test('in one snapshot, GitCode\'s re-review joins GitHub\'s, each row naming its forge', async () => {
-  const clock = manualClock(NOW)
-  // GitHub: my review was on an older head.
-  const github = fakeCtx({ prs: () => [pr({ number: 8, headOid: 'h8', headAt: '2026-04-09T12:00:00Z', review: { at: '2026-04-09T10:00:00Z', oid: 'h7' } })] })
-  const api = fakeGitcode({
-    requests: acceptedRequest({
+  const { snapshot } = await mixedSnapshot({
+    now: NOW,
+    // GitHub: my review was on an older head.
+    prs: [pr({ number: 8, headOid: 'h8', headAt: '2026-04-09T12:00:00Z', review: { at: '2026-04-09T10:00:00Z', oid: 'h7' } })],
+    gitcode: acceptedRequest({
       logs: [pushLog('2026-04-10T09:30:00+08:00', SHA), ...acceptedLog()],
       comments: [reviewThread({ at: '2026-04-09T17:10:00+08:00', replyAt: '2026-04-10T10:00:00+08:00' })],
       headSha: SHA,
     }),
   })
-  const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
-  const settings = normalizeSettings({ cwd: '/work' })
-  const store = createSnapshotStore({
-    forges: [githubForge({ settings, transport: github.ctx.subprocess, clock }), gitcodeForge({ settings, transport: api.transport, clock, account })],
-    settings,
-    log: () => {},
-    clock,
-  })
-  const snapshot = await store.cache.read(false)
   assert.equal(snapshot.status, 'ok')
   const rows = snapshot.sections.find((section) => section.id === 'rereview').items
   assert.deepEqual(rows.map((row) => [row.id, row.forge, row.rereviewCause]), [

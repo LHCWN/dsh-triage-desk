@@ -7,11 +7,8 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { classify } from '../classify.js'
-import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
-import { normalizeSettings } from '../settings.js'
-import { ACCEPTED, FAKE_CREDENTIAL, RESET, acceptedLog, acceptedRequest, commentOf, fakeGitcode, pushLog, recorded, requestsOf, resetRequest, syntheticRow } from './fixtures/fake-gitcode.js'
-import { fixedClock } from './helpers/forge-contract.js'
+import { ACCEPTED, RESET, acceptedLog, acceptedRequest, commentOf, pushLog, recorded, requestsOf, resetRequest, syntheticRow } from './fixtures/fake-gitcode.js'
+import { gitcodeReader, reasons } from './helpers/gitcode-reader.js'
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
 const ID = `gitcode:pr:${RESET}`
@@ -21,24 +18,14 @@ const COMMENTS = `${PULL}/comments`
 
 /** An adapter over the fake GitCode serving `requests`; `read()` fetches once and classifies. */
 async function setup(requests, fake = {}) {
-  const clock = fixedClock(NOW)
-  const api = fakeGitcode({ requests, ...fake })
-  const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
-  await account.refresh()
-  const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport: api.transport, clock, account })
+  const { api, read: readOnce } = await gitcodeReader(NOW, { requests, ...fake })
   const read = async () => {
     const from = api.seen.length
-    const result = await adapter.fetch()
-    assert.deepEqual(api.errors, [], 'the fake GitCode accepted every request')
-    const classified = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW)
+    const { result, classified } = await readOnce()
     return { result, classified, seen: api.seen.slice(from).filter((entry) => entry.startsWith('/repos/')) }
   }
   return { api, read }
 }
-
-/** `{ section: [reason, …] }` for the non-empty sections. */
-const reasons = (classified) => Object.fromEntries(Object.entries(classified).filter(([, rows]) => rows.length > 0)
-  .map(([id, rows]) => [id, rows.map((row) => `${row.id} ${row.reason}`)]))
 
 test('a push that reset my acceptance asks for a re-review of the new commits, not a first review', async () => {
   const { read } = await setup(resetRequest())
