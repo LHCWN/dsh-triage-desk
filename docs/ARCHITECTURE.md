@@ -201,9 +201,10 @@ files `npm pack` ships and fails on a missing one.
   `threadComments`, a thread's nested `reply` list flattened, each reply
   answering the comment before it; `logFacts`, pushes ("added N commits")
   with the commit they named, other `commit` entries and the viewer's
-  acceptances ("… Gate : pass") in a log, and `headTime`, the newest push,
-  or the newest `commit` entry when the head is not the commit that push
-  named;
+  acceptances ("Review", "Approval" or "Test Gate : pass") in a log, and
+  `headTime`, the newest push, or, when the head is not the commit that push
+  named, the first later `commit` entry if every one followed the viewer's
+  review (undecided when only some did);
   `botFlag`, from the login or a `（机器人）` display name; `utcIso`, which
   reads an ISO time without a zone in GitCode's `+08:00`, and `gitcodeTime`,
   which writes one there; identity fields

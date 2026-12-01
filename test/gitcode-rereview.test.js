@@ -234,14 +234,23 @@ test('my slash command to a bot after a push is not a review of it; my /lgtm is'
   assert.deepEqual(reasons(lgtm.classified), {})
 })
 
-test('a push GitCode logs only as a new virtual merge still counts when the head is not the last logged push', async () => {
-  const merge = { ...acceptedLog().find((entry) => /^update merge request/.test(entry.content)), id: 1, created_at: '2026-04-10T09:30:00+08:00', updated_at: '2026-04-10T09:30:00+08:00' }
-  const moved = await setup({ requests: acceptedRequest({ logs: [merge, ...acceptedLog()], headSha: SHA }) })
+test('a push GitCode logs only as a new virtual merge counts when the head moved and every virtual merge since the last push followed my review', async () => {
+  const merge = (at) => ({ ...acceptedLog().find((entry) => /^update merge request/.test(entry.content)), id: Date.parse(at), created_at: at, updated_at: at })
+  // The recorded log without the target-branch change (15:04, before my acceptance): the only virtual merge since the last push is later.
+  const withoutChange = acceptedLog().filter((entry) => entry.created_at !== '2026-04-09T15:04:35+08:00')
+  const moved = await setup({ requests: acceptedRequest({ logs: [merge('2026-04-10T09:30:00+08:00'), ...withoutChange], headSha: SHA }) })
   assert.deepEqual(reasons(moved.classified), { rereview: [`${ID} changes-after-my-review`] })
   assert.match(moved.classified.rereview[0].reasonDetail, /^new head c0ffee0 committed 2026-04-10T01:30:00\.000Z;/)
   // The head is the last logged push: a virtual merge alone (a /compile, a new target) is no new commit.
-  const same = await setup({ requests: acceptedRequest({ logs: [merge, ...acceptedLog()] }) })
+  const same = await setup({ requests: acceptedRequest({ logs: [merge('2026-04-10T09:30:00+08:00'), ...acceptedLog()] }) })
   assert.deepEqual(reasons(same.classified), {})
+  // The head moved, and every virtual merge since the last push came before my acceptance: I accepted the moved head.
+  const before = await setup({ requests: acceptedRequest({ headSha: SHA }) })
+  assert.deepEqual(reasons(before.classified), {})
+  // Virtual merges before and after my acceptance (the recorded target change, then a /compile): which one
+  // was the push can't be told, so the acceptance counts as unknown rather than claiming new commits.
+  const mixed = await setup({ requests: acceptedRequest({ logs: [merge('2026-04-10T09:30:00+08:00'), ...acceptedLog()], headSha: SHA }) })
+  assert.deepEqual(reasons(mixed.classified), { review: [`${ID} review-requested`] })
 })
 
 test('a log one repository refuses hides re-review only there; other repositories keep theirs', async () => {

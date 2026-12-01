@@ -210,7 +210,8 @@ function rereviewFacts(pull, viewer, isMe) {
   const mine = comments.filter((comment) => comment.author !== null && comment.author.login === viewer).map((comment) => comment.at)
   const at = latestIso(log.acceptedAt || utcIso(pull.detail.created_at), ...mine)
   if (at === null) return { unconfirmed: true }
-  const headAt = headTime(log, pull.detail.head && pull.detail.head.sha)
+  const headAt = headTime(log, pull.detail.head && pull.detail.head.sha, at)
+  if (headAt === undefined) return { unconfirmed: true }
   return { reviews: [{ author: { login: viewer, isBot: null }, state: viewerReviewState(pull.detail, isMe), at, commit: null }], headAt, comments }
 }
 

@@ -294,8 +294,11 @@ GitCode no longer counts as awaiting you:
   don't count. An "update merge request" entry alone is not a push: GitCode
   also logs it for a new virtual merge, after `/compile` or a change of
   target branch. Only when the head is not the commit the last "added" entry
-  named (a push GitCode logged only that way) does the newest such entry
-  count as the push.
+  named (a push GitCode logged only that way) does such an entry count: the
+  first one after that push (leaving out the two GitCode logs with every
+  push) when all of them followed your review, none when all came before it;
+  when some came before and some after, which one was the push can't be
+  told, and the request is shown under *Awaiting my review*.
 - *The author replied to you*: a comment from the pull request's author after
   your last action, either a reply right after yours in a thread (GitCode
   nests a thread's replies under its first comment) or one that @-mentions
@@ -313,7 +316,9 @@ GitCode no longer counts as awaiting you:
   acceptance) with neither your acceptance nor a push among them; the
   refresh then lists a limit (`rereview-log-truncated`). A push among those
   entries is after your acceptance, which is older still, so it shows the
-  row as new commits. Comments are read up to 150 threads. When the log or
+  row as new commits. Comments are read up to 150 threads, newest first by
+  when the thread started: on a longer pull request, the author's reply in an
+  older thread isn't seen (new commits still are). When the log or
   the comments can't be read, the request is also shown under *Awaiting my
   review*, and GitCode is marked incomplete. When GitCode refuses a
   repository's log (403) or doesn't have it (404), re-review is off for that

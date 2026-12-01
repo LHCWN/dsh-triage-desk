@@ -322,6 +322,8 @@ const ACCEPTANCE = /^\s*(?:review|approval|test) gate\s*:\s*pass\s*$/i
 /** The newest of UTC ISO times (they order as text), skipping nulls; null for none. */
 export const latestIso = (...times) => times.reduce((newest, at) => (at !== null && at !== undefined && (newest === null || at > newest) ? at : newest), null)
 
+/** How long after a logged push the virtual merges GitCode logs with it can come. */
+const PUSH_MERGES_MS = 60_000
 /** The short ID of the newest commit a push entry names (its first `<li>`). */
 const PUSHED_COMMIT = /<li>\s*([0-9a-f]{7,40})\b/i
 
@@ -329,20 +331,21 @@ const PUSHED_COMMIT = /<li>\s*([0-9a-f]{7,40})\b/i
  * What a pull request's log (`operate_logs` entries) says for a re-review,
  * each time UTC ISO or null: `pushedAt`, the newest push by someone other
  * than the viewer (`isMe`), `pushedSha`, the newest commit that push named,
- * `mergedAt`, the newest `commit` entry of any kind by someone else (a push
- * GitCode logs only as a new virtual merge is one of these), and
- * `acceptedAt`, the viewer's newest acceptance. `since` is the facts of the
- * pages read before (newer entries), which these add to.
+ * `merges`, the times of every `commit` entry by someone else (a push GitCode
+ * logs only as a new virtual merge is one of these), and `acceptedAt`, the
+ * viewer's newest acceptance. `since` is the facts of the pages read before
+ * (newer entries), which these add to.
  */
-export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: null, mergedAt: null, acceptedAt: null }) {
-  let { pushedAt, pushedSha, mergedAt, acceptedAt } = since
+export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: null, merges: [], acceptedAt: null }) {
+  let { pushedAt, pushedSha, acceptedAt } = since
+  const merges = [...since.merges]
   for (const entry of entries) {
     if (!isObject(entry) || typeof entry.content !== 'string') continue
     const at = utcIso(entry.created_at)
     const login = loginOf(entry.user)
     const mine = login !== null && isMe(login)
     if (entry.action === 'commit' && !mine) {
-      mergedAt = latestIso(mergedAt, at)
+      if (at !== null) merges.push(at)
       if (PUSH.test(entry.content) && latestIso(pushedAt, at) !== pushedAt) {
         pushedAt = at
         const named = PUSHED_COMMIT.exec(entry.content)
@@ -351,18 +354,26 @@ export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: nul
     }
     if (entry.action === 'mr_change' && mine && ACCEPTANCE.test(entry.content)) acceptedAt = latestIso(acceptedAt, at)
   }
-  return { pushedAt, pushedSha, mergedAt, acceptedAt }
+  return { pushedAt, pushedSha, merges, acceptedAt }
 }
 
 /**
- * When the head of a pull request at `headSha` became current, from its log
- * facts (`logFacts`): the newest push, unless the head is not the commit
- * that push named. GitCode then logged the push only as a new virtual merge
- * (a force push, a rebase, #74), and the newest `commit` entry stands in.
+ * When the head of a pull request at `headSha` became current, judged
+ * against the viewer's review at `reviewAt`, from its log facts
+ * (`logFacts`): the newest push, unless the head is not the commit that push
+ * named. GitCode then logged the push only as one of the virtual merges
+ * since (a force push, a rebase, #74), alongside those of `/compile` or a
+ * target change: when all of them followed the review, the first does; when
+ * none did, the push is older than the review; otherwise which one was the
+ * push can't be told, and the answer is `undefined`.
  */
-export function headTime(log, headSha) {
+export function headTime(log, headSha, reviewAt) {
   const unnamed = log.pushedSha !== null && typeof headSha === 'string' && !headSha.toLowerCase().startsWith(log.pushedSha)
-  return unnamed ? latestIso(log.pushedAt, log.mergedAt) : log.pushedAt
+  // GitCode logs a virtual merge a second before and after each push (#74, `pull-operate-logs-reset`): those are the push's own.
+  const ownUntil = unnamed ? Date.parse(log.pushedAt) + PUSH_MERGES_MS : 0
+  const since = unnamed ? log.merges.filter((at) => Date.parse(at) > ownUntil) : []
+  if (since.length === 0 || since.every((at) => at <= reviewAt)) return log.pushedAt
+  return since.every((at) => at > reviewAt) ? since.reduce((first, at) => (at < first ? at : first)) : undefined
 }
 
 /**
