@@ -7,11 +7,13 @@
  * Usage: node fake-agent.mjs <plain|trust|busy|echo> <result.json>
  * `busy` redraws a spinner every 100 ms forever, like Codex's start screen.
  * `echo` writes every input chunk back several times while it reads, like a
- * TUI redrawing its input box, and after the paste waits for Ctrl+C.
+ * TUI redrawing its input box, and after the paste waits for Ctrl+C. It writes
+ * synchronously, so it stops reading while its output is not drained (Node's
+ * own terminal writes are asynchronous on Windows and would buffer instead).
  * Exits 7 after recording the paste (the smoke checks the status is passed
  * through), 3 when nothing arrives in time.
  */
-import { writeFileSync } from 'node:fs'
+import { writeFileSync, writeSync } from 'node:fs'
 
 const [mode, resultFile] = process.argv.slice(2)
 const events = []
@@ -43,7 +45,7 @@ const timer = setTimeout(() => finish(3), 30_000)
 let pasted = false
 process.stdin.on('data', (chunk) => {
   if (mode === 'echo') {
-    for (let copy = 0; copy < 4; copy++) process.stdout.write(chunk.replace(/\x1b/g, '^['))
+    writeSync(1, chunk.replace(/\x1b/g, '^[').repeat(4))
     if (pasted && chunk.includes('\x03')) {
       events.push({ type: 'ctrl-c' })
       finish(7)

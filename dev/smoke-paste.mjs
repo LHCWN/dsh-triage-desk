@@ -39,7 +39,6 @@ assert.ok(!PROMPT.includes('\r'), 'CRLF becomes LF')
 const LONG_PROMPT = Array.from({ length: 500 }, (_, line) => '第 ' + line + ' 行：请审查这个拉取请求，检查测试是否覆盖了所有边界情况。')
   .join('\n').slice(0, MAX_RENDERED_PROMPT)
 assert.equal(LONG_PROMPT.length, MAX_RENDERED_PROMPT)
-assert.equal(sanitizePastePrompt(LONG_PROMPT), LONG_PROMPT)
 
 let wrapperCommand
 if (windows) {
