@@ -4,7 +4,8 @@
 # ATOMGIT_TOKEN in this environment, then in the login shell's, then the gc
 # login file (auth.json in GC_CONFIG_DIR or ~/.config/gc, the token of the
 # host's active user); a GC_HOST other than gitcode.com or atomgit.com takes
-# its token from the login file only. The token goes from the probe's stdout
+# its token from the login file only. Without a token it accepts, the agent
+# gets neither GITCODE_TOKEN nor GC_TOKEN. The token goes from the probe's stdout
 # and the login file into this shell's memory and out through awk's stdout,
 # never into a command argument, a file or the terminal.
 #
@@ -149,8 +150,14 @@ td_gitcode_credential() {
 }
 
 # Exports the token as GITCODE_TOKEN for the agent, or says why there is none.
+# Without one, GITCODE_TOKEN and GC_TOKEN are unset: the prompts read them,
+# and here they hold no token the lookup accepts (a self-hosted host's, or
+# none at all), so the agent can't send them to api.gitcode.com.
 td_gitcode_export() {
   td_gitcode_credential
+  case $td_gc_source in
+    none|''|self-hosted\ *) unset GITCODE_TOKEN GC_TOKEN ;;
+  esac
   case $td_gc_source in
     none|'')
       printf 'Triage Desk: no GitCode token found on %s (GC_TOKEN, GITCODE_TOKEN, ATOMGIT_TOKEN or a gc login), so the agent cannot call the GitCode API. Set one, then launch again.\n' "${td_gc_where-this computer}" ;;

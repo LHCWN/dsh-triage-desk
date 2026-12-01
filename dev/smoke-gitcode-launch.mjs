@@ -6,7 +6,11 @@
  *     finds, in its order (environment, login shell or the Windows user
  *     environment, the `gc` login file), export it to the agent as
  *     `GITCODE_TOKEN`, print where it came from but never its value, and
- *     still start the agent with a notice when there is none;
+ *     still start the agent with a notice when there is none; when the
+ *     lookup accepts no token (none, or a self-hosted `GC_HOST`), the agent
+ *     inherits neither `GITCODE_TOKEN` nor `GC_TOKEN`. On Windows the lookup's
+ *     variables in the user environment are set aside around these cases;
+ *     a system-environment one skips them;
  *   - the read and write commands the GitCode prompts give the agent
  *     (`gitcodeReadCommand`, `gitcodeWriteCommand`) are run against a local
  *     raw TCP server with a dummy token: the recorded request carries exactly
@@ -87,7 +91,7 @@ async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expe
   // The awk the snippet runs: each implementation in turn.
   await fs.writeFile(path.join(bin, 'awk'), `#!/bin/sh\nexec ${awk} "$@"\n`, { mode: 0o755 })
   const agent = path.join(bin, 'fake-agent')
-  await fs.writeFile(agent, '#!/bin/sh\nif [ -z "${GITCODE_TOKEN-}" ]; then echo "agent: no token"; elif [ "$GITCODE_TOKEN" = "$EXPECT" ]; then echo "agent: token ok"; else echo "agent: wrong token"; fi\n', { mode: 0o755 })
+  await fs.writeFile(agent, '#!/bin/sh\nif [ -z "${GITCODE_TOKEN-}" ]; then echo "agent: no token"; elif [ "$GITCODE_TOKEN" = "$EXPECT" ]; then echo "agent: token ok"; else echo "agent: wrong token"; fi\nif [ -n "${GC_TOKEN-}" ]; then echo "agent: GC_TOKEN set"; fi\n', { mode: 0o755 })
   const dir = await fs.mkdtemp(path.join(root, 'launch-'))
   const script = path.join(dir, 'launch.command')
   // `probeSeconds` shortens the login-shell probe's time limit for the stuck-shell cases.
@@ -175,8 +179,13 @@ async function posixCredentialCases() {
       out = await run('a self-hosted GC_HOST', { env: { GC_HOST: 'https://Git.Example.com/' }, files: { '.config/gc/auth.json': authJson('git.example.com', 'self-hosted-token') }, expect: '' })
       assert.match(out, /agent: no token/, tag + ': a self-hosted token never goes to the public API' + out)
       assert.match(out, /GC_HOST names a self-hosted GitCode \(git\.example\.com\)/, tag + out)
-      out = await run('a GC_HOST that is no host name', { env: { GC_HOST: 'localhost:8080', GC_TOKEN: 'env-gc-token' }, expect: '' })
+      // The terminal's own token variables hold the self-hosted host's token here: the agent must not inherit them.
+      out = await run('a self-hosted GC_HOST with tokens in the environment', { env: { GC_HOST: 'git.example.com', GC_TOKEN: 'self-hosted-token', GITCODE_TOKEN: 'self-hosted-token' }, expect: '' })
+      assert.match(out, /agent: no token/, tag + ': GITCODE_TOKEN is cleared for the agent' + out)
+      assert.doesNotMatch(out, /agent: GC_TOKEN set/, tag + ': GC_TOKEN is cleared for the agent' + out)
+      out = await run('a GC_HOST that is no host name', { env: { GC_HOST: 'localhost:8080', GC_TOKEN: 'env-gc-token', GITCODE_TOKEN: 'env-gitcode-token' }, expect: '' })
       assert.match(out, /agent: no token/, tag + out)
+      assert.doesNotMatch(out, /agent: GC_TOKEN set/, tag + ': GC_TOKEN is cleared for the agent' + out)
     }
   }
   console.log('credential (POSIX): %s × %s', shells.map(([name]) => name).join('/'), awks.map(([name]) => name).join('/'))
@@ -195,7 +204,7 @@ if (!windows) await posixCredentialCases()
 async function runPowershell({ name, env = {}, files = {}, expect, user = {} }) {
   const home = await makeHome(files)
   const agent = path.join(home, 'fake-agent.cmd')
-  await fs.writeFile(agent, '@echo off\r\nif "%GITCODE_TOKEN%"=="" (echo agent: no token) else if "%GITCODE_TOKEN%"=="%EXPECT%" (echo agent: token ok) else (echo agent: wrong token)\r\n')
+  await fs.writeFile(agent, '@echo off\r\nif "%GITCODE_TOKEN%"=="" (echo agent: no token) else if "%GITCODE_TOKEN%"=="%EXPECT%" (echo agent: token ok) else (echo agent: wrong token)\r\nif not "%GC_TOKEN%"=="" echo agent: GC_TOKEN set\r\n')
   const dir = await fs.mkdtemp(path.join(root, 'launch-'))
   const script = path.join(dir, 'launch.ps1')
   const environment = gitcodeLaunch.launchEnvironment({ shell: 'powershell' })
@@ -219,7 +228,61 @@ async function runPowershell({ name, env = {}, files = {}, expect, user = {} }) 
   }
 }
 
+/** Runs a Windows PowerShell `command` with `env` added to this process's environment; its stdout. */
+function powershellOutput(command, env = {}) {
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, ...env } })
+  assert.equal(result.status, 0, result.stderr)
+  return result.stdout
+}
+
+const PS_NAMES = "'" + VARIABLES.join("','") + "'"
+
+/**
+ * Takes the lookup's variables out of the user environment for the
+ * PowerShell cases, which the lookup reads from the registry and a child's
+ * `env` can't mask (a developer who ran `setx GITCODE_TOKEN …` would fail
+ * them). Each is saved raw with its registry kind (a REG_EXPAND_SZ stays
+ * one) and the values travel in a child's environment, never its
+ * arguments. Returns the function that puts them back; it also runs on exit,
+ * so an aborted run still restores them.
+ */
+function clearUserVariables() {
+  const saved = powershellOutput(`$k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment'); $v = @{}
+    if ($k) { foreach ($n in ${PS_NAMES}) { $x = $k.GetValue($n, $null, 'DoNotExpandEnvironmentNames'); if ($null -ne $x) { $v[$n] = @{ value = [string]$x; kind = [string]$k.GetValueKind($n) } } } }
+    ConvertTo-Json -Compress $v`).trim() || '{}'
+  const names = Object.keys(JSON.parse(saved))
+  if (names.length === 0) return () => {}
+  powershellOutput(`$k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true); foreach ($n in ${PS_NAMES}) { $k.DeleteValue($n, $false) }`)
+  console.log('the user environment\'s %s are set aside for the PowerShell cases and restored after them', names.join(', '))
+  let restored = false
+  const restore = () => {
+    if (restored) return
+    restored = true
+    powershellOutput(`$k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment'); $s = ConvertFrom-Json $env:TD_SAVED_USER_ENV
+      foreach ($p in $s.PSObject.Properties) { $k.SetValue($p.Name, $p.Value.value, [Microsoft.Win32.RegistryValueKind]$p.Value.kind) }`, { TD_SAVED_USER_ENV: saved })
+  }
+  process.on('exit', restore)
+  return restore
+}
+
 async function powershellCredentialCases() {
+  // A variable of the machine's environment can't be set aside without elevation: the cases would find it.
+  const machine = powershellOutput(`foreach ($n in ${PS_NAMES}) { if ([Environment]::GetEnvironmentVariable($n, 'Machine')) { $n } }`).split(/\s+/).filter(Boolean)
+  if (machine.length > 0) {
+    assert.ok(!process.env.CI, 'the CI runner has GitCode variables in its system environment: ' + machine.join(', '))
+    console.log('skip the PowerShell credential cases: the system environment sets %s, which the lookup would find', machine.join(', '))
+    return
+  }
+  const restore = clearUserVariables()
+  try {
+    await powershellCases()
+  } finally {
+    restore()
+  }
+  console.log('credential (PowerShell 5.1): checked')
+}
+
+async function powershellCases() {
   let out = await runPowershell({ name: 'GC_TOKEN wins', env: { GC_TOKEN: 'env-gc-token', GITCODE_TOKEN: 'env-gitcode-token' }, expect: 'env-gc-token' })
   assert.match(out, /agent: token ok/, out)
   assert.match(out, /GitCode token from GC_TOKEN \(environment\)/, out)
@@ -234,6 +297,13 @@ async function powershellCredentialCases() {
   out = await runPowershell({ name: 'a self-hosted GC_HOST', env: { GC_HOST: 'git.example.com' }, files: { '.config/gc/auth.json': authJson('git.example.com', 'self-hosted-token') }, expect: '' })
   assert.match(out, /agent: no token/, out)
   assert.match(out, /self-hosted GitCode \(git\.example\.com\)/, out)
+  // The session's own token variables hold the self-hosted host's token here: the agent must not inherit them.
+  out = await runPowershell({ name: 'a self-hosted GC_HOST with tokens in the environment', env: { GC_HOST: 'git.example.com', GC_TOKEN: 'self-hosted-token', GITCODE_TOKEN: 'self-hosted-token' }, expect: '' })
+  assert.match(out, /agent: no token/, 'GITCODE_TOKEN is cleared for the agent: ' + out)
+  assert.doesNotMatch(out, /agent: GC_TOKEN set/, 'GC_TOKEN is cleared for the agent: ' + out)
+  out = await runPowershell({ name: 'a GC_HOST that is no host name', env: { GC_HOST: 'localhost:8080', GC_TOKEN: 'env-gc-token' }, expect: '' })
+  assert.match(out, /agent: no token/, out)
+  assert.doesNotMatch(out, /agent: GC_TOKEN set/, 'GC_TOKEN is cleared for the agent: ' + out)
   // A terminal launch keeps its PowerShell session open: no variable may still hold the token.
   {
     const home = await makeHome({})
@@ -257,7 +327,6 @@ async function powershellCredentialCases() {
   } else {
     console.log('skip the user-environment case: it writes the registry, so it runs on CI only')
   }
-  console.log('credential (PowerShell 5.1): checked')
 }
 
 if (windows) await powershellCredentialCases()

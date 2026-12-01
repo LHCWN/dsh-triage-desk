@@ -382,7 +382,12 @@ links under its own heading, with GitCode's tooling note under GitCode's.
   is never sent. It hands the token to the agent as `GITCODE_TOKEN` and says
   where it came from, never its value. With no token it says so and still
   starts the agent. Under a self-hosted `GC_HOST` the token isn't handed on,
-  since the commands call `api.gitcode.com`. A token set only in the
+  since the commands call `api.gitcode.com`. Whenever no token is handed on
+  (none found, a self-hosted or invalid `GC_HOST`), the script also clears
+  `GITCODE_TOKEN` and `GC_TOKEN` for the agent, so a self-hosted token in the
+  terminal's environment can't reach the public API either (on Windows only
+  in that terminal's session, never in your user or system environment).
+  A token set only in the
   environment of the terminal DSH was started from is seen by the host but
   not by a macOS Terminal or iTerm2 launch, which starts a new login shell.
 - *SSH host check.* Selecting an SSH host in Settings while the inbox has

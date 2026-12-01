@@ -7,7 +7,9 @@
 # (auth.json in GC_CONFIG_DIR or ~\.config\gc under the user profile, the
 # token of the host's active user); a GC_HOST other than gitcode.com or
 # atomgit.com takes its token from the login file only. The token is set as
-# $env:GITCODE_TOKEN, which the agent inherits, and never printed.
+# $env:GITCODE_TOKEN, which the agent inherits, and never printed; without
+# a token the lookup accepts, $env:GITCODE_TOKEN and $env:GC_TOKEN are
+# removed from this session (not from the user's or machine's environment).
 # Before it, from credential.js: $tdGcNames (every variable), $tdGcTokens
 # (the token variables, in order) and $tdGcPublic (the public hosts).
 $tdGcLayers = @(foreach ($tdGcScope in 'Process', 'User', 'Machine') {
@@ -56,9 +58,16 @@ if ($tdGcHost -ne '' -and $tdGcToken -eq '') {
 if ($tdGcToken -ne '') {
   $env:GITCODE_TOKEN = $tdGcToken
   Write-Host ('Triage Desk: the agent gets the GitCode token from ' + $tdGcSource + ' as GITCODE_TOKEN.')
-} elseif ($tdGcSource -eq 'self-hosted') {
-  Write-Host ('Triage Desk: GC_HOST names a self-hosted GitCode (' + $tdGcHost + '); its token is not given to the agent, whose commands call api.gitcode.com.')
 } else {
-  Write-Host 'Triage Desk: no GitCode token found on this computer (GC_TOKEN, GITCODE_TOKEN, ATOMGIT_TOKEN or a gc login), so the agent cannot call the GitCode API. Set one, then launch again.'
+  # The prompts read GITCODE_TOKEN and GC_TOKEN, and here they hold no token
+  # the lookup accepts (a self-hosted host's, or none), so this session and
+  # the agent drop them. Env: is the process scope only: the user's and the
+  # machine's environment are left alone.
+  Remove-Item -Path Env:GITCODE_TOKEN, Env:GC_TOKEN -ErrorAction SilentlyContinue
+  if ($tdGcSource -eq 'self-hosted') {
+    Write-Host ('Triage Desk: GC_HOST names a self-hosted GitCode (' + $tdGcHost + '); its token is not given to the agent, whose commands call api.gitcode.com.')
+  } else {
+    Write-Host 'Triage Desk: no GitCode token found on this computer (GC_TOKEN, GITCODE_TOKEN, ATOMGIT_TOKEN or a gc login), so the agent cannot call the GitCode API. Set one, then launch again.'
+  }
 }
 Remove-Variable -Name tdGc* -ErrorAction SilentlyContinue
