@@ -45,6 +45,7 @@ import {
   draftCommandForStatus,
   isWindowsShim,
   openTerminalPlan,
+  parseExecutableProbe,
   sanitizePastePrompt,
   windowsQuote,
   withAgentExecutable,
@@ -450,6 +451,43 @@ await check('the Windows executable probe looks up agent names with every single
   const answers = result.stdout.split(/\r?\n/).filter((line) => line.startsWith('__td__\t'))
   assert.equal(answers.length, names.length, result.stdout + result.stderr)
   assert.equal(existsSync(quoteCanary), false, 'no name ran')
+})
+
+// Issue #151: Get-Command -Name reads [ ] * ? as wildcards. Each name has a
+// decoy its pattern would match; `*` and `?` cannot be in a Windows file name,
+// so a name holding them is missing, never the decoy.
+await check('the Windows executable probe looks names with [ ] * ? up literally', async () => {
+  const bin = path.join(root, 'wild bin')
+  const cwd = path.join(root, 'wild cwd')
+  const files = ['agent[1].cmd', 'agent[1.cmd', 'agent]1.cmd', 'agent1.cmd', 'agentx.cmd', 'plain-agent.cmd']
+  for (const dir of [bin, path.join(cwd, 'sub[1]'), path.join(cwd, 'sub1')]) await fs.mkdir(dir, { recursive: true })
+  for (const name of files) await fs.writeFile(path.join(bin, name), '@exit /b 0\r\n')
+  for (const dir of ['sub[1]', 'sub1']) await fs.writeFile(path.join(cwd, dir, 'tool.cmd'), '@exit /b 0\r\n')
+  const expected = {
+    'agent[1]': path.join(bin, 'agent[1].cmd'),
+    'agent[1': path.join(bin, 'agent[1.cmd'),
+    'agent]1': path.join(bin, 'agent]1.cmd'),
+    'agent[1].cmd': path.join(bin, 'agent[1].cmd'),
+    'agen*': '',
+    'agent?': '',
+    'sub[1]\\tool': path.join(cwd, 'sub[1]', 'tool.cmd'),
+    'sub[1]/tool.cmd': path.join(cwd, 'sub[1]', 'tool.cmd'),
+    'plain-agent': path.join(bin, 'plain-agent.cmd'),
+  }
+  const { ctx, argvs } = recordingSubprocess()
+  await createProcesses({ ctx, settings: { cwd: root }, platform: 'win32' }).locateExecutables(Object.keys(expected), 1000)
+  const env = { ...process.env }
+  const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') || 'PATH'
+  env[pathKey] = bin + ';' + (env[pathKey] || '')
+  const [argv] = argvs
+  const result = spawnSync(argv[0], argv.slice(1), { cwd, env, encoding: 'utf8', timeout: 60_000 })
+  const answers = parseExecutableProbe(result.stdout)
+  const found = Object.fromEntries(Object.keys(expected).map((name) => {
+    const located = answers.get(name)?.located
+    return [name, located ? realpathSync.native(located) : located]
+  }))
+  const want = Object.fromEntries(Object.entries(expected).map(([name, file]) => [name, file && realpathSync.native(file)]))
+  assert.deepEqual(found, want, result.stdout + result.stderr)
 })
 
 // Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is
