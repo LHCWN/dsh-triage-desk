@@ -141,8 +141,9 @@ test(`at most ${MAX_NOTIFIED} notified pull requests are read at once, newest no
   const first = await adapter.fetch()
   assert.equal(detailReads(api).length, MAX_NOTIFIED)
   assert.ok(!detailReads(api).includes(`/repos/cann/ops-nn/pulls/${700 + total - 1}`), 'the oldest notification waits')
+  // Not a cut list: the rest are checked on the next refresh.
   assert.deepEqual(first.warnings.map((warning) => [warning.code, warning.kind, warning.params]),
-    [['prs-truncated', 'limit', { list: 'notified', read: MAX_NOTIFIED, total }]])
+    [['notified-deferred', 'limit', { read: MAX_NOTIFIED, total }]])
   const second = await adapter.fetch()
   assert.equal(detailReads(api).length, total, 'only the five left are read')
   assert.deepEqual(second.warnings, [])
@@ -157,4 +158,52 @@ test('a token that may not read notifications hides test requests with a warning
   const result = await adapter.fetch()
   assert.deepEqual(result.warnings.map((warning) => warning.code), ['notified-unavailable'])
   assert.equal(classified(result).review.length, 2)
+})
+
+test('test requests found before are read again outside the cap, so newer notifications never crowd out older requests', async () => {
+  const total = MAX_NOTIFIED + 3
+  const pulls = Array.from({ length: total }, (_, index) => testRequest('cann/ops-nn', 800 + index,
+    { createdAt: `2026-11-${String(29 - Math.floor(index / 4)).padStart(2, '0')}T${String(10 + (index % 4)).padStart(2, '0')}:00:00+08:00` }))
+  const { adapter } = await setup({ requests: notifiedOnly(pulls) })
+  assert.equal(classified(await adapter.fetch()).review.length, MAX_NOTIFIED)
+  const second = await adapter.fetch()
+  assert.equal(classified(second).review.length, total, 'the three left are found, and the twenty known stay')
+  assert.deepEqual(second.warnings, [])
+})
+
+test('a notification older than the window is ignored even when GitCode sends it', async () => {
+  const old = testRequest('cann/ops-nn', 901, { createdAt: '2026-10-01T10:00:00+08:00' })
+  const { api, adapter } = await setup({
+    requests: notifiedOnly([old]),
+    // GitCode leaving out `since`: the adapter keeps its own window.
+    override: (path, query) => (path === '/notifications' && query.get('type') === 'pull_request'
+      ? { status: 200, headers: { total_count: '1', total_page: '1' }, body: { total: 1, list: [old.notice] } }
+      : undefined),
+  })
+  const result = await adapter.fetch()
+  assert.deepEqual(classified(result).review, [])
+  assert.equal(reads(api, '/repos/cann/ops-nn/pulls/901'), 0)
+})
+
+test('a notified pull request whose detail has no link is skipped; the rest of GitCode stays', async () => {
+  const requests = notifiedOnly([testRequest('cann/ops-nn', 902), testRequest('cann/ops-nn', 903)])
+  delete requests.details['cann/ops-nn#902'].html_url
+  delete requests.details['cann/ops-nn#902'].base.repo.full_path
+  const { adapter } = await setup({ requests })
+  const result = await adapter.fetch()
+  assert.deepEqual(reasons(classified(result).review), ['gitcode:pr:cann/ops-nn#903 direct test request'])
+})
+
+test('a notification without a time is read once, like any other, when its pull request asks nothing', async () => {
+  const timeless = testRequest('cann/ops-nn', 904, { tester: false })
+  delete timeless.notice.created_at
+  const { api, adapter } = await setup({
+    requests: notifiedOnly([timeless]),
+    override: (path, query) => (path === '/notifications' && query.get('type') === 'pull_request'
+      ? { status: 200, headers: { total_count: '1', total_page: '1' }, body: { total: 1, list: [timeless.notice] } }
+      : undefined),
+  })
+  await adapter.fetch()
+  await adapter.fetch()
+  assert.equal(reads(api, '/repos/cann/ops-nn/pulls/904'), 1)
 })

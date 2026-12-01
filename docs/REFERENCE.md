@@ -195,8 +195,8 @@ you or the machine.
    - `GET /notifications?type=pull_request&state=all&since=<30 days ago>`,
      your pull request notifications, read or not (requests to test, below);
 3. the organization filter and the personal toggle, then a cap of 50 review
-   requests, 50 of your pull requests, 50 assigned issues, 50 mentions and
-   20 notified pull requests (`prs-truncated`, shown as a limit tagged GitCode).
+   requests, 50 of your pull requests, 50 assigned issues and 50 mentions
+   (`prs-truncated`, shown as a limit tagged GitCode).
    No list has an organization parameter, so the filter is applied first: a
    few rows in a selected organization are shown even behind hundreds of
    newer ones elsewhere (up to 500 per list). No repository list is read;
@@ -237,13 +237,15 @@ you only as tester. GitCode does send you a `pull_request` notification
 when a pull request is opened naming you in any role, tester included, but
 the notification doesn't say why it was sent (other news about a pull
 request comes the same way). So each notified pull request that no list
-holds gets a detail read, at most 20 a refresh, newest notification first;
-one naming you in a role is a review request like the others, including
-re-review once you accepted it. One that asks nothing of you (closed, or
-naming you nowhere) isn't read again until a newer notification about it;
-the rest wait for the next refresh (`prs-truncated`). Limits: a request to
-test is found only while its notification is less than 30 days old, and
-only if GitCode sent one.
+holds gets a detail read. One naming you in a role is a review request like
+the others, including re-review once you accepted it, and is read again on
+every refresh. One that asks nothing of you (closed, or naming you nowhere)
+isn't read again until a newer notification about it. Of those not checked
+yet, at most 20 are read a refresh, newest notification first; the rest are
+read on the next refresh (`notified-deferred`, shown as a limit). Limits: a
+request to test is found only while its notification is less than 30 days
+old (notifications older than that are ignored even if GitCode sends them),
+and only if GitCode sent one.
 
 *To be confirmed from real use* ([#84](https://github.com/LHCWN/dsh-triage-desk/issues/84)):
 whether GitCode notifies a tester added after the pull request was opened.

@@ -188,11 +188,13 @@ files `npm pack` ships and fails on a missing one.
   filter before each list's cap (`MAX_PULLS`, `MAX_ITEMS`; a failed issue or
   mention list loses only its rows, and a 403 or 404 from `/notifications`
   is `mentions-unavailable`, `notified-unavailable` for pull request
-  notifications), then: review requests' details, and those of at most
-  `MAX_NOTIFIED` notified pull requests no list holds, newest notification
-  first (no scope lists a request to test; one naming the viewer in a role
-  joins the review requests, one that asks nothing of them is kept in the
-  scan cache's `notified` until a newer notification about it); for each of
+  notifications), then: review requests' details, and those of the
+  notified pull requests no list holds, in the window (no scope lists a
+  request to test): every one the scan cache's `notified` knows to name the
+  viewer, which joins the review requests, and at most `MAX_NOTIFIED` not
+  checked since their newest notification, newest first
+  (`notified-deferred` for the rest); one that asks nothing of the viewer
+  is not read again until a newer notification about it; for each of
   the viewer's pull requests, those
   checked longest ago first, its detail, its head commit's pipeline runs and
   its comments newest first until the newest one from a person, bots and

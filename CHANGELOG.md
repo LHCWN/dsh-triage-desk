@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- GitCode requests to test now appear under *Awaiting my review*, and come back as re-reviews once you accepted them. GitCode lists them in none of its pull request lists, so the inbox finds them through your GitCode pull request notifications of the last 30 days: each notified pull request that no list holds is read once (up to 20 a refresh) to see whether it names you, and one that asks nothing of you isn't read again until a newer notification about it. A request to test whose notification is older than 30 days isn't shown.
+- GitCode requests to test now appear under *Awaiting my review*, and come back as re-reviews once you accepted them. GitCode lists them in none of its pull request lists, so the inbox finds them through your GitCode pull request notifications of the last 30 days: each notified pull request that no list holds is read to see whether it names you (up to 20 new ones a refresh, the rest on the next), and one that asks nothing of you isn't read again until a newer notification about it. A request to test whose notification is older than 30 days isn't shown.
 - A GitCode review request whose details can't be read names the role its list was measured to hold: approval for GitCode's `need_my_review` list, review for `need_my_approve`.
 
 ## [0.2.0](https://github.com/LHCWN/dsh-triage-desk/releases/tag/v0.2.0) — 2026-12-01

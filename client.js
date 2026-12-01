@@ -157,6 +157,7 @@ window.__ModuleLoader__.load({
       'limit.sourceDegraded': 'Pull requests: the {max} most recently updated in each list',
       'limit.prsTruncated': '{list}: the {read} most recently updated of {total}',
       'limit.prsTruncatedRecent': '{list}: the {read} most recently updated',
+      'limit.notifiedDeferred': 'Pull request notifications: the {read} newest of {total} checked; the rest are checked on the next refresh',
       'limit.list.reviewRequested': 'Review requests',
       'limit.list.reviewedBy': 'Pull requests you reviewed',
       'limit.list.authored': 'Your pull requests',
@@ -603,6 +604,7 @@ window.__ModuleLoader__.load({
       'limit.sourceDegraded': '拉取请求：每个列表显示最近更新的 {max} 个',
       'limit.prsTruncated': '{list}：显示 {total} 个中最近更新的 {read} 个',
       'limit.prsTruncatedRecent': '{list}：显示最近更新的 {read} 个',
+      'limit.notifiedDeferred': '拉取请求通知：已检查 {total} 个中最新的 {read} 个，其余在下次刷新时检查',
       'limit.list.reviewRequested': '审核请求',
       'limit.list.reviewedBy': '你审核过的拉取请求',
       'limit.list.authored': '你的拉取请求',
@@ -4504,6 +4506,8 @@ window.__ModuleLoader__.load({
           // GitCode's lists may not say how many rows they hold.
           if (typeof p.total !== 'number') return t('limit.prsTruncatedRecent', { list: t('limit.list.' + p.list), read: formatCount(p.read) })
           return t('limit.prsTruncated', { list: t('limit.list.' + p.list), read: formatCount(p.read), total: formatCount(p.total) })
+        case 'notified-deferred':
+          return t('limit.notifiedDeferred', { read: formatCount(p.read), total: formatCount(p.total) })
         case 'branch-scan-narrowed':
           // No repository to check, not repositories that failed to load.
           if (p.scanned === 0 && p.total === 0) return t('limit.branchNarrowedNone', { login: p.login })

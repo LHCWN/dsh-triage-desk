@@ -20,10 +20,11 @@
  *    `MAX_ITEMS` for assigned issues and for mentions (no list has an
  *    organization parameter, so each cap counts only rows that pass the filter);
  * 4. `CONCURRENCY` at a time: `GET /repos/{owner}/{repo}/pulls/{n}` for each
- *    review request (list rows leave the roles empty, #70), and for at most
- *    `MAX_NOTIFIED` notified pull requests no list holds, newest
- *    notification first, those not known to ask nothing of the viewer (a
- *    request to test is in no scope, #84); then for each of
+ *    review request (list rows leave the roles empty, #70), and for the
+ *    notified pull requests no list holds (a request to test is in no
+ *    scope, #84): each one found to name the viewer before, and at most
+ *    `MAX_NOTIFIED` others, newest notification first, but none found to
+ *    ask nothing of the viewer since its newest notification; then for each of
  *    the viewer's pull requests its detail (the merge gates: list rows lack
  *    `mergeable_state`, and their `mergeable` can be stale, #70), its
  *    pipeline runs (`/api/v8/…/actions/runs?pull_request_id=N`) and, unless
@@ -80,12 +81,13 @@ export const MAX_ITEMS = 50
  */
 export const MENTION_WINDOW_DAYS = 30
 /**
- * The most notified pull requests one read checks with a detail read.
- * GitCode notifies the people a new pull request names in a role
- * (`notifications-pull-request`, #84), but also of other news, and the
- * notification doesn't say which. A pull request found to ask nothing of the
- * viewer is not read again until a newer notification about it, so the
- * reads that are left wait for the next refresh.
+ * The most notified pull requests not checked before that one read checks
+ * with a detail read. GitCode notifies the people a new pull request names
+ * in a role (`notifications-pull-request`, #84), but also of other news, and
+ * the notification doesn't say which. One found to name the viewer is read
+ * on every refresh, outside this cap, like a listed request; one found to
+ * ask nothing of them is not read again until a newer notification about
+ * it. The others left over wait for the next refresh (`notified-deferred`).
  */
 export const MAX_NOTIFIED = 20
 const DAY = 86_400_000
@@ -199,9 +201,10 @@ async function eachBounded(items, limit, stop, work) {
  * fact ID: the last detail read (without its description) and checks
  * (`checked`, with `at` the read that last read both), and the comments with the `updated_at` and `notes` they
  * were read at. Only entries of pull requests still listed are kept.
- * `notified` keeps, for each notified pull request a detail read found to
- * ask nothing of the viewer, the newest notification's time it was read
- * for, until that falls out of the window.
+ * `notified` keeps, for each notified pull request a detail read checked,
+ * whether it names the viewer (`request`) and the newest notification's
+ * time it was read for (`at`, the read's time for a notification without
+ * one), until that falls out of the window.
  */
 export function createScanCache() {
   return { reads: 0, checked: new Map(), comments: new Map(), notified: new Map() }
@@ -421,16 +424,25 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   const shownRequests = capped(requests, 'reviewRequested', 'review requests')
   const shownMine = capped(mine, 'authored', 'of your pull requests')
 
-  // Notified pull requests no list holds, each at its newest notification,
-  // except those a detail read found to ask nothing of the viewer since then.
+  // Notified pull requests no list holds, each at its newest notification in
+  // the window (kept here too, as for mentions): those known to name the
+  // viewer, and up to MAX_NOTIFIED not checked since their newest
+  // notification, newest first.
   const windowStart = new Date(since).toISOString()
-  for (const [id, at] of cache.notified) if (at < windowStart) cache.notified.delete(id)
-  const known = new Set([...requests, ...mine].map(key))
-  const unanswered = newestPerItem(items.notified.map((entry) => notifiedPull(entry, parseUrl))
-    .filter((pull) => pull !== null && !known.has(key(pull)) && included(pull.repo.slug, sourceOf(pull.repo.slug, me), settings)))
-    .filter((pull) => !(cache.notified.get(key(pull)) >= pull.updatedAt))
+  for (const [id, entry] of cache.notified) if (entry.at < windowStart) cache.notified.delete(id)
+  const listedIds = new Set([...requests, ...mine].map(key))
+  const notified = newestPerItem(items.notified.map((entry) => notifiedPull(entry, parseUrl))
+    .filter((pull) => pull !== null && (pull.updatedAt === null || pull.updatedAt >= windowStart) &&
+      !listedIds.has(key(pull)) && included(pull.repo.slug, sourceOf(pull.repo.slug, me), settings)))
     .map((pull) => ({ ...pull, row: null, roles: [], notified: true }))
-  const shownNotified = capped(unanswered, 'notified', 'notified pull requests', MAX_NOTIFIED)
+  const checkedFor = (pull) => cache.notified.get(key(pull))
+  const unchecked = notified.filter((pull) => checkedFor(pull) === undefined || (!checkedFor(pull).request && (pull.updatedAt || '') > checkedFor(pull).at))
+    .sort(newestFirst)
+  if (unchecked.length > MAX_NOTIFIED) {
+    warnings.push(limitWarning('notified-deferred', { read: MAX_NOTIFIED, total: unchecked.length },
+      `GitCode: checked the ${MAX_NOTIFIED} newest of ${unchecked.length} notified pull requests; the rest are checked on the next refresh`))
+  }
+  const shownNotified = [...notified.filter((pull) => checkedFor(pull) !== undefined && checkedFor(pull).request), ...unchecked.slice(0, MAX_NOTIFIED)]
 
   // Per pull request reads, CONCURRENCY at a time: review requests' details,
   // then the viewer's pull requests, those checked longest ago first.
@@ -488,7 +500,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     }
     if (aborted()) return
     // The whole log without an acceptance of the viewer: GitCode logged it in
-    // a form not recognised (a tester's is to be confirmed, #84), so when it
+    // a form not recognised, so when it
     // happened is unknown. Cut before the acceptance and without a push, the
     // log can't say whether a push followed it. Either way the request stays
     // unconfirmed; a cut log is reported as a limit.
@@ -590,18 +602,22 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // requests unchecked. `eachBounded` picks up work added while it runs.
   // A notified pull request is a request only once its detail names the
   // viewer; one closed, or naming them nowhere, is remembered as no request.
+  // A failed read leaves what was known.
+  const readAt = new Date(now).toISOString()
   const readRequest = async (pull) => {
     await readDetail(pull)
     if (pull.notified) {
-      if (!pull.detail || !namesViewer(pull.detail, viewerIs)) {
-        if ((pull.detail || gone.has(pull.id)) && pull.updatedAt !== null) cache.notified.set(key(pull), pull.updatedAt)
-        return
-      }
+      const request = Boolean(pull.detail) && namesViewer(pull.detail, viewerIs)
+      if (pull.detail || gone.has(pull.id)) cache.notified.set(key(pull), { at: pull.updatedAt || readAt, request })
+      if (!request) return
       pull.row = pull.detail
     }
     pull.accepted = Boolean(pull.detail) && viewerAccepted(pull.detail, viewerIs)
     if (pull.accepted) work.push(() => readHistory(pull))
   }
+  // Notified pull requests go with the review requests, before the viewer's
+  // own: a cut read would hide a request to test, while an own pull request
+  // left unchecked keeps its last state.
   const work = [
     ...[...shownRequests, ...shownNotified].map((pull) => () => readRequest(pull)),
     ...checkOrder.flatMap((pull) => [
@@ -613,9 +629,12 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   await eachBounded(work, CONCURRENCY, () => stopped || aborted(), (task) => task())
 
   const facts = []
-  // A notified pull request without a row is no request, or was not read.
+  // A notified pull request without a row is no request, or was not read;
+  // one whose detail lacks its link or number is skipped.
   for (const pull of [...shownRequests, ...shownNotified]) {
-    if (!gone.has(pull.id) && pull.row !== null) facts.push({ pull, fact: pullFact(pull.row, pull.detail || null, pull.roles, me, rereviewFacts(pull, me[0], viewerIs)) })
+    if (gone.has(pull.id) || pull.row === null) continue
+    const fact = pullFact(pull.row, pull.detail || null, pull.roles, me, rereviewFacts(pull, me[0], viewerIs))
+    if (fact !== null) facts.push({ pull, fact })
   }
   const seen = new Set()
   for (const pull of shownMine) {
