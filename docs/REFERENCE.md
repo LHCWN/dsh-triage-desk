@@ -188,7 +188,7 @@ you or the machine.
    then for each of your pull requests its detail (the merge gates: list rows
    don't carry them, and their `mergeable` can be out of date), its pipeline
    runs (`GET /api/v8/repos/{owner}/{repo}/actions/runs?pull_request_id=N`)
-   and its comments, newest first, until your last comment. Comments are
+   and its comments, newest first, until the newest one from a person. Comments are
    read again only when the pull request's `updated_at` or comment count
    changed; gates and CI are read on every refresh, because a pipeline can
    finish and a conflict appear without either changing.
@@ -237,13 +237,17 @@ failing pipeline the repository doesn't require, and which events change
   an external bot reports only through labels (`CI:successful`) or comments
   isn't read.
 - *Feedback on my PRs* lists a pull request with a comment from someone else
-  after your last comment. Comments that only give bots slash commands
-  (`/lgtm`, `/approve`, `/compile`) aren't feedback. GitCode has no bot flag,
-  so an account counts as a bot when its login contains `bot` or `robot` as a
-  word or at the end (`ci-bot`, `robot-c`, `cannbot`) or its display name
-  ends in `（机器人）`. A bot's comment is never feedback: with *Count bot
-  reviews as mine* on it counts as your reply, otherwise it is ignored, so CI
-  notices posted on every push ask nothing of you.
+  after your last comment. Comments made only of slash commands for GitCode's
+  bots (`/lgtm`, `/approve`, `/retest`, `/compile` and the like), yours
+  included, are neither feedback nor a reply. GitCode has no bot flag, so an
+  account counts as a bot when its login contains `bot` or `robot` as a word
+  between separators (`ci-bot-a`, `robot-c`, `cann_robot`) or its display
+  name ends in `（机器人）`. A bot's comment is ignored with either *Count bot
+  reviews as mine* setting: CI notices posted on every push ask nothing of
+  you and don't answer anyone. If your agent replies through a bot account,
+  add that login to `forges.gitcode.meLogins` so its replies count as yours.
+  Comments are read newest first up to 60; when all 60 are from bots, the
+  refresh notes that older comments weren't read (`truncated-history`).
 - Times GitCode sends without a zone are read in its `+08:00`, the zone of
   every time it sends with one.
 
@@ -278,7 +282,7 @@ It tells these states apart, and opens itself for all but the first:
 |---|---|
 | Not connected | No token was found |
 | Token rejected | GitCode answered 401: the token expired, was revoked or is wrong |
-| Permission missing | GitCode answered 403; the card names the permission (`all_pr`, `all_user` or `all_groups`). The fewest permissions that work are to be confirmed from real use |
+| Permission missing | GitCode answered 403; the card names the permission (`all_pr`, `all_user` or `all_groups`). The fewest permissions that work are to be confirmed from real use. A token that may not read GitCode Actions (`all_action`) still connects; each refresh then warns once and shows no CI for your pull requests, so none is ready to merge |
 | Rate limited | GitCode answered 429, or the budget is used up; the card says until when |
 | Can't reach GitCode | No answer, a timeout or a DNS failure |
 | Error | Any other answer, such as a server error or a refused redirect |
@@ -765,7 +769,7 @@ Fields:
 | `refreshSeconds` | `1200` | Panel auto-refresh interval, 15–3600 s (the form's **Custom…** option takes minutes, 1–60) |
 | `ttlMs` | `max(refreshSeconds, 600)` s, capped at 1 h | Host snapshot cache lifetime |
 | `requireGreenChecks` | `true` | List under "Ready to merge" only with green checks or no checks (pending/red are excluded). A GitCode pull request whose required pipeline hasn't passed (`ci_state_passed`) is excluded with either setting |
-| `includeBotReviews` | `false` | Count reviews from bot accounts as yours on the PRs your searches return. On GitCode, comments from accounts recognised as bots count as yours when on and are ignored when off; they are never feedback |
+| `includeBotReviews` | `false` | Count reviews from bot accounts as yours on the PRs your searches return. GitCode has no reviews; its comments from accounts recognised as bots are ignored with either setting |
 | `agents` | installed agents | Agent list (up to 12): `{ id, label, command }`; an empty `command` on a known agent id means its current default; otherwise `command` contains exactly one unquoted `{prompt}` after the executable, as its own word or after `--flag=` (see [Agents](#agents)). Unset, the menu shows the known CLIs that are installed; editing the list in Settings saves it |
 | `defaultAgent` | `dsh` | What a launch opens unless another target is picked: `dsh` (a new DSH chat) or an agent id. An agent that cannot start opens a DSH chat instead, and Settings says so. Launches the host runs (the agent tool) cannot open DSH and use the first installed agent |
 | `terminal` | `auto` | Terminal for launches: `auto` or one of `terminal`, `iterm`, `ghostty`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `alacritty`, `xterm`, `windows-terminal`, `console` (see [Choosing a terminal](#choosing-a-terminal)) |

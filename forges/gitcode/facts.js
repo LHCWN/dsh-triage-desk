@@ -34,15 +34,16 @@ const loginOf = (user) => (user !== null && typeof user === 'object' && typeof u
 
 /**
  * Whether a GitCode account is a bot. GitCode has no bot flag (#70): bot
- * logins mostly contain `bot` or `robot` as a word or at the end
- * (`ci-bot-a`, `robot-c`, `cannbot`), and some bots without one show a
+ * logins mostly contain `bot` or `robot` as a word between separators
+ * (`ci-bot-a`, `robot-c`, `cann_robot`), and some bots without one show a
  * `（机器人）` ("robot") suffix in their display name. True for those, else
- * null (unknown), never false.
+ * null (unknown), never false: a person whose login merely ends in `bot`
+ * (`talbot`) stays a person.
  */
 export function botFlag(user) {
   const login = loginOf(user) || ''
   const name = user && typeof user.name === 'string' ? user.name : ''
-  return /(?:^|[-_.])(?:ro)?bots?(?:$|[-_.\d])|bot$/i.test(login) || /[(（]\s*机器人\s*[)）]\s*$/.test(name) ? true : null
+  return /(?:^|[-_.])(?:ro)?bots?(?:$|[-_.\d])/i.test(login) || /[(（]\s*机器人\s*[)）]\s*$/.test(name) ? true : null
 }
 
 /** A row author: identity only, with the bot flag GitCode lets us tell (`botFlag`). */
@@ -180,7 +181,8 @@ function reviewDecisionOf(detail) {
 
 /** GitCode Actions run statuses (upper case, no `conclusion`, #70) as check states; `IGNORED` is a skipped run. */
 const RUN_STATES = Object.freeze({ COMPLETED: 'success', FAILED: 'failure', CANCELED: 'failure', RUNNING: 'pending', PAUSED: 'pending', IGNORED: 'skipped' })
-const runOrder = (run) => (Number.isFinite(run.run_number) ? run.run_number : Number(run.start_time) || 0)
+/** Which of two runs is newer: by start time (epoch milliseconds, #70), then run number, either sent as a number or a string. */
+const newer = (a, b) => (Number(a.start_time) || 0) - (Number(b.start_time) || 0) || (Number(a.run_number) || 0) - (Number(b.run_number) || 0)
 
 /**
  * CI on `headSha` from a pull request's pipeline runs
@@ -197,7 +199,7 @@ export function checksOf(runs, headSha, complete) {
     if (!isObject(run) || run.head_sha !== headSha) continue
     const key = run.workflow_id || run.workflow_name || run.workflow_run_id
     const previous = latest.get(key)
-    if (previous === undefined || runOrder(run) > runOrder(previous)) latest.set(key, run)
+    if (previous === undefined || newer(run, previous) > 0) latest.set(key, run)
   }
   const failing = []
   let pending = 0
@@ -252,7 +254,9 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   const repo = pullRepo(row)
   const number = pullNumber(row)
   if (repo === null || number === null || typeof row.html_url !== 'string') return null
-  const source = detail || row
+  const stale = extra.stale || {}
+  // A previous read's detail serves the gates and roles only; the fresh row shows the rest.
+  const source = detail !== null && !stale.gates ? detail : row
   const requests = detail === null ? [] : detailRequests(detail)
   const named = requests.some((request) => me.includes(request.reviewer.login))
   if (!named) for (const role of roles) requests.push({ role, reviewer: { type: 'user', login: me[0] }, state: null })
@@ -260,7 +264,6 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   const labels = Array.isArray(source.labels) ? source.labels : []
   // The list row's `mergeable` can be stale (#70): gates come from the detail only.
   const { blockers, unknown } = mergeabilityOf(detail)
-  const stale = extra.stale || {}
   if (stale.gates) unknown.push('policy')
   if (stale.checks) unknown.push('checks')
   const decision = reviewDecisionOf(detail)

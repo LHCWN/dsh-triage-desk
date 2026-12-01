@@ -20,7 +20,7 @@
  *    `mergeable_state`, and their `mergeable` can be stale, #70), its
  *    pipeline runs (`/api/v8/…/actions/runs?pull_request_id=N`) and, unless
  *    its `updated_at` and comment count (`notes`) are unchanged since the
- *    last read, its comments, newest first, until the viewer's last one.
+ *    last read, its comments, newest first, until the newest one from a person.
  * No repository is enumerated.
  *
  * Gates and CI are read on every refresh: a pipeline can finish, and a
@@ -57,7 +57,7 @@ const MAX_PAGES = 4
  * organization's few requests stay found behind hundreds of newer ones.
  */
 const MAX_FILTERED_PAGES = 10
-/** Comments are read newest first, this many a page, until the viewer's last one. */
+/** Comments are read newest first, this many a page, until the newest one from a person. */
 const COMMENT_PAGE_SIZE = 20
 const MAX_COMMENT_PAGES = 3
 /** Pipeline runs of one pull request, this many a page. */
@@ -66,9 +66,18 @@ const MAX_RUN_PAGES = 2
 
 const limitWarning = (code, params, message) => ({ code, message, kind: 'limit', source: null, params })
 const lower = (value) => value.toLowerCase()
-/** A comment that only gives bots slash commands (`/lgtm`, `/compile`, #70), not feedback. */
+/**
+ * The slash commands GitCode's CI and review bots act on (`/lgtm`,
+ * `/approve`, `/compile`, #70). A comment made only of these, from anyone,
+ * is an instruction to a bot: neither feedback nor a reply.
+ */
+const BOT_COMMANDS = new Set(['lgtm', 'approve', 'retest', 'recheck', 'rebuild', 'compile', 'check', 'test', 'build', 'rerun', 'cancel',
+  'hold', 'unhold', 'assign', 'unassign', 'cc', 'uncc', 'label', 'unlabel', 'kind', 'priority', 'close', 'reopen', 'cla', 'ok-to-test', 'cherry-pick'])
 const commandsOnly = (body) => typeof body === 'string' && body.trim() !== '' &&
-  body.split(/\r?\n/).every((line) => line.trim() === '' || /^\/[\w-]+(?:\s|$)/.test(line.trim()))
+  body.split(/\r?\n/).every((line) => {
+    const command = /^\/([\w-]+)(?:\s|$)/.exec(line.trim())
+    return line.trim() === '' || (command !== null && BOT_COMMANDS.has(command[1].toLowerCase()))
+  })
 
 /** Whether `error` ends the read's requests: a 429 or the request budget. */
 const stopsRequests = (error) => error instanceof ForgeError && error.code === 'rate-limit'
@@ -275,41 +284,51 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     }
     return false
   }
+  // A token that may not read GitCode Actions is told once: no further runs are read this time.
+  let runsForbidden = false
   const readRuns = async (pull) => {
+    if (runsForbidden) return
     try {
       const runs = []
       const complete = await readPages(`${repoPath(pull.repo)}/actions/runs`, { pull_request_id: pull.number },
         { size: RUN_PAGE_SIZE, max: MAX_RUN_PAGES, api: 'v8' }, ({ body }) => {
-          if (Array.isArray(body.workflow_runs)) runs.push(...body.workflow_runs)
+          // Not "no runs": an answer of another shape says nothing about CI.
+          if (!Array.isArray(body.workflow_runs)) throw new ForgeError('server', 'GitCode answered without workflow_runs', { reason: 'bad-response' })
+          runs.push(...body.workflow_runs)
           return false
         })
       // GitCode's run order is not documented, so runs left unread may include the head's.
       if (!aborted()) pull.runs = { runs, complete }
     } catch (error) {
+      if (error instanceof ForgeError && error.code === 'forbidden') {
+        if (!runsForbidden) warnings.push(failureWarning(error, 'GitCode pipeline runs'))
+        runsForbidden = true
+        return
+      }
       failed(error, `GitCode pipeline runs of ${pull.repo.slug}#${pull.number}`)
     }
   }
-  // Newest first until the viewer's last comment, or a person's comment
-  // (that one is newer than the viewer's last), keeping the bot comments
-  // before it: a bot counted as the viewer's may have answered it. This
-  // mirrors the feedback rule in `classify.js`.
+  // Newest first until the newest comment from a person: the viewer's own
+  // (answered) or someone else's (newer than the viewer's last, so
+  // feedback). This mirrors the feedback rule in `classify.js`.
+  let unreached = 0
   const readComments = async (pull) => {
     try {
       const comments = []
-      await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/comments`, { direction: 'desc' },
+      const reached = await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/comments`, { direction: 'desc' },
         { size: COMMENT_PAGE_SIZE, max: MAX_COMMENT_PAGES, api: 'v5' }, ({ body }) => {
-          for (const row of Array.isArray(body) ? body : []) {
+          if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered comments with something other than a list', { reason: 'bad-response' })
+          for (const row of body) {
             const comment = commentFact(row)
-            if (comment === null || comment.author === null) continue
-            const own = isViewer(me, comment.author.login)
-            // Slash commands from others are instructions to bots, not feedback.
-            if (!own && commandsOnly(comment.body)) continue
+            // Bots are ignored (`classify.js`), and so are commands to them.
+            if (comment === null || comment.author === null || comment.author.isBot === true || commandsOnly(comment.body)) continue
             comments.push(comment)
-            if (own || comment.author.isBot !== true) return true
+            return true
           }
           return false
         })
       if (aborted()) return
+      if (!reached) unreached += 1
       pull.comments = comments
       cache.comments.set(pull.id, { updatedAt: pull.row.updated_at, notes: pull.row.notes, comments })
     } catch (error) {
@@ -361,7 +380,14 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     const stale = { gates: !pull.detail && detail !== null, checks: staleChecks }
     facts.push({ pull, fact: pullFact(pull.row, detail, pull.roles, me, { checks, comments, stale }) })
   }
-  for (const map of [cache.checked, cache.comments]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id)
+  // Only a complete listing says a pull request is gone; a failed or cut one keeps the cache.
+  const mineListed = SCOPES.every(({ scope }, index) => scope !== 'created_by_me' || firstPages[index].status === 'fulfilled') &&
+    morePages.every(({ scope }, index) => scope.scope !== 'created_by_me' || pageReads[index] !== null)
+  if (mineListed) for (const map of [cache.checked, cache.comments]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id)
+  if (unreached > 0) {
+    warnings.push(limitWarning('truncated-history', { comments: MAX_COMMENT_PAGES * COMMENT_PAGE_SIZE, pulls: unreached },
+      `GitCode: on ${unreached} of your pull requests, only the newest ${MAX_COMMENT_PAGES * COMMENT_PAGE_SIZE} comments were read, all from bots`))
+  }
 
   const bySource = new Map()
   for (const { pull, fact } of facts) {

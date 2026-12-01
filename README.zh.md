@@ -131,7 +131,7 @@ Toast 提示会写明智能体和终端，例如*已在 Ghostty 中打开 Codex�
 
 gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会加入**等待我审核**，你自己未关闭的 GitCode 拉取请求会加入**我的 PR 收到的反馈**（你最后一条评论之后的评论）、**可以合并**（GitCode 报告的所有合并门禁均通过）、**需要你处理**（合并冲突）和 **CI 失败**（头提交的 GitCode Actions 运行）；GitHub 照常工作。只使用 GitHub 时，除了设置中一行折叠的 GitCode 条目外，不会看到任何变化。重新审核、提及、分配的议题和新议题目前只来自 GitHub；外部机器人只通过标签或评论报告的 CI 不会读取。
 
-1. 在 GitCode（AtomGit）上创建个人访问令牌，需要读取用户、组织和拉取请求的权限（[方法](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)）。
+1. 在 GitCode（AtomGit）上创建个人访问令牌，需要读取用户、组织、拉取请求和 Actions 的权限（[方法](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)）。
 2. 用以下任一方式让 DSH 启动时能读取到它：
    - 在 shell 配置文件（如 `~/.zshrc`）中导出 `GITCODE_TOKEN`（或 `GC_TOKEN`、`ATOMGIT_TOKEN`）；即使从程序坞或开始菜单启动 DSH 也能找到；
    - 在 Windows 上执行 `setx GITCODE_TOKEN "<token>"`；
@@ -140,7 +140,7 @@ gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会�
 
 环境变量按 `GC_TOKEN`、`GITCODE_TOKEN`、`ATOMGIT_TOKEN` 的顺序查找，与 `gc` CLI 相同，因此收件箱和 `gc` 使用同一账号；卡片会显示使用的是哪一个。令牌只保留在你的电脑上：DSH 从不保存它，也只会把它发送给 GitCode API。
 
-连接后，卡片显示账号、令牌来源、组织筛选（不勾选表示所有组织）和个人仓库开关，并能区分未找到令牌、令牌被拒绝或已过期、缺少权限、请求受限以及无法连接 GitCode 这几种情况。被识别为机器人的账号发表的评论不算反馈：开启“将机器人的审核算作我的审核”时算作你的回复，否则忽略。同时有两个平台的来源时，来源标签显示为“GitCode · cann”，每行带有小的平台标记；目前还不能从 GitCode 的行启动智能体。详情与限制见[参考文档](docs/REFERENCE.md#gitcode-atomgit)。
+连接后，卡片显示账号、令牌来源、组织筛选（不勾选表示所有组织）和个人仓库开关，并能区分未找到令牌、令牌被拒绝或已过期、缺少权限、请求受限以及无法连接 GitCode 这几种情况。被识别为机器人的账号发表的评论，以及 `/retest` 之类的斜杠命令，既不算反馈，也不算回复。同时有两个平台的来源时，来源标签显示为“GitCode · cann”，每行带有小的平台标记；目前还不能从 GitCode 的行启动智能体。详情与限制见[参考文档](docs/REFERENCE.md#gitcode-atomgit)。
 
 ## 设置
 

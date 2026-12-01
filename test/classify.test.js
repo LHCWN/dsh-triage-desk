@@ -236,7 +236,7 @@ test('a team the adapter marks as mine counts even without a slug or name; displ
   assert.equal(item.mergeable, 'MERGEABLE')
 })
 
-test('a bot\'s comment on my pull request is never feedback: with bot reviews counted as mine it is my reply, else it is ignored', () => {
+test('a bot\'s comment on my pull request is neither feedback nor my reply, whatever the bot-reviews setting', () => {
   const comment = (login, at, isBot = false) => ({ author: { login, isBot }, at, body: 'text', replyTo: null })
   const mine = (number, comments) => pullFact({ number, author: person('me'), comments, mergeability: { blockers: [], unknown: ['policy'] } })
   const pulls = [
@@ -244,12 +244,12 @@ test('a bot\'s comment on my pull request is never feedback: with bot reviews co
     mine(1, [comment('me', '2026-01-06T10:00:00Z'), comment('bob', '2026-01-06T11:00:00Z')]),
     // A bot's comment after my reply (a CI notice on every push) is not.
     mine(2, [comment('me', '2026-01-06T10:00:00Z'), comment('ci-bot', '2026-01-06T11:00:00Z', true)]),
-    // A person's comment, then a bot's: with bot reviews counted as mine, the bot answered it.
-    mine(3, [comment('bob', '2026-01-06T11:00:00Z'), comment('review-bot', '2026-01-06T12:00:00Z', true)]),
+    // A person's comment, then a bot's: the CI notice does not answer the person.
+    mine(3, [comment('bob', '2026-01-06T11:00:00Z'), comment('ci-bot', '2026-01-06T12:00:00Z', true)]),
   ]
-  const off = classify(facts({ pulls }), SETTINGS, NOW)
-  assert.deepEqual(reasons(off), { feedback: ['acme/app#1 review-feedback', 'acme/app#3 review-feedback'] })
-  assert.equal(off.feedback.find((item) => item.number === 3).lastActivity.at, '2026-01-06T11:00:00Z', 'an ignored bot comment is not the last activity')
-  const on = classify(facts({ pulls }), { ...SETTINGS, includeBotReviews: true }, NOW)
-  assert.deepEqual(reasons(on), { feedback: ['acme/app#1 review-feedback'] })
+  for (const includeBotReviews of [false, true]) {
+    const sections = classify(facts({ pulls }), { ...SETTINGS, includeBotReviews }, NOW)
+    assert.deepEqual(reasons(sections), { feedback: ['acme/app#1 review-feedback', 'acme/app#3 review-feedback'] }, `includeBotReviews ${includeBotReviews}`)
+    assert.equal(sections.feedback.find((item) => item.number === 3).lastActivity.at, '2026-01-06T11:00:00Z', 'an ignored bot comment is not the last activity')
+  }
 })

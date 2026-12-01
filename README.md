@@ -254,7 +254,7 @@ assigned issues and new issues come from GitHub only for now, and CI that an
 external bot reports only through labels or comments isn't read.
 
 1. Create a personal access token on GitCode (AtomGit) with read access to
-   your user, organizations and pull requests ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).
+   your user, organizations, pull requests and Actions ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).
 2. Make it available where DSH starts, in one of these ways:
    - export `GITCODE_TOKEN` (or `GC_TOKEN`, or `ATOMGIT_TOKEN`) in your shell
      profile, such as `~/.zshrc`; DSH finds it even when started from the dock
@@ -274,8 +274,8 @@ Once connected, the card shows the account, where the token came from, an
 organization filter (none checked means every organization) and the personal
 repositories toggle. It tells a missing token, a rejected or expired token, a
 missing permission, a rate limit and an unreachable GitCode apart. Comments
-from accounts recognised as bots never count as feedback: with *Count bot
-reviews as mine* on they count as your reply, otherwise they are ignored. With
+from accounts recognised as bots, and slash commands such as `/retest`, are
+neither feedback nor a reply. With
 sources of both forges, source chips read "GitCode · cann", rows show a small
 forge mark, and agents can't yet be launched from GitCode rows. Details and
 limits: [reference](docs/REFERENCE.md#gitcode-atomgit).

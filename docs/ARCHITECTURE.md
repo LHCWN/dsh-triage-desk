@@ -176,7 +176,8 @@ files `npm pack` ships and fails on a missing one.
   list's `MAX_PULLS` cap, then one queue `CONCURRENCY` at a time: review
   requests' details, and for each of the viewer's pull requests, those
   checked longest ago first, its detail, its head commit's pipeline runs and
-  its comments newest first until the viewer's last; `createScanCache`, the
+  its comments newest first until the newest one from a person, bots and
+  bot commands skipped (a `truncated-history` limit past 60); `createScanCache`, the
   adapter's comments by `updated_at` and `notes` and its last gate check, so
   a pull request not re-checked keeps its last state with an unknown gate),
   `facts.js` (`pullFact`; `mergeabilityOf`, every `*_passed` gate but the
@@ -202,10 +203,10 @@ files `npm pack` ships and fails on a missing one.
   - Every yes/no fact (`draft`, `approved`, team `member`, `viewerMaintains`,
     an author's `isBot`) is `true`, `false` or `null`
     (unknown). Timestamps are UTC ISO strings; each adapter converts what its
-    API returns. The adapter sets the bot flag. A comment from a bot is never
-    another person's feedback: with `includeBotReviews` it counts as the
-    viewer's, like a bot's review, else it is ignored (GitHub's comments
-    carry no bot flag, so all of them count as people's).
+    API returns. The adapter sets the bot flag. A comment from a bot is
+    ignored, neither feedback nor the viewer's reply, unless the bot is one
+    of the viewer's logins (GitHub's comments carry no bot flag, so all of
+    them count as people's).
   - A pull request's `requests` each have a `role` (`reviewer`, `approver`,
     `tester`, `assignee`; GitHub's are all `reviewer`) and a `state`
     (`pending`, `accepted`, `null`). Only an accepted request is closed. A

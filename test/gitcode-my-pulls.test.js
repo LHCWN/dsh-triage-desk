@@ -12,13 +12,17 @@ import { githubForge } from '../forges/github/index.js'
 import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../forges/gitcode/index.js'
 import { normalizeSettings } from '../settings.js'
 import { createSnapshotStore, READ_DEADLINE } from '../host/snapshot.js'
-import { MAX_PULLS } from '../forges/gitcode/scan.js'
-import { FAKE_CREDENTIAL, FAKE_TOKEN, commenter, fakeGitcode, minePulls, myPulls, requestsOf, syntheticRow } from './fixtures/fake-gitcode.js'
+import { CONCURRENCY, MAX_PULLS } from '../forges/gitcode/scan.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, commenter, fakeGitcode, minePulls, myPulls, recorded, requestsOf, syntheticRow } from './fixtures/fake-gitcode.js'
 import { manualClock } from './fixtures/fake-forge.js'
 import { fakeCtx, pr } from './fixtures/fake-gh.js'
 import { fixedClock } from './helpers/forge-contract.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
+const recordedAnswer = (name) => {
+  const { status, headers, body } = recorded(name)
+  return { status, headers, body }
+}
 const credential = FAKE_CREDENTIAL
 const RULES = { includeBotReviews: false, requireGreenChecks: true }
 
@@ -157,25 +161,43 @@ test('a person\'s comment after my last one is feedback; my reply answers it; sl
     'an approval by command asks nothing of me')
 })
 
-test('with bot reviews off, a bot\'s comment after my last reply is not feedback; on, a bot\'s reply answers a person', async () => {
+test('a bot\'s comment is never feedback and never answers a person, with either bot-reviews setting', async () => {
   const mineFirst = [comment(1, 'me', '2026-11-30T10:00:00+08:00'), comment(2, 'ci-bot-a', '2026-11-30T11:00:00+08:00')]
   assert.deepEqual(await feedback(withComments(...mineFirst)), [])
   // A bot without bot in its login, told apart by its display name (#70).
   assert.deepEqual(await feedback(withComments(comment(1, 'me', '2026-11-30T10:00:00+08:00'), comment(2, 'user-bc', '2026-11-30T11:00:00+08:00', '<redacted>', 'user-bc（机器人）'))), [])
-  const answeredByBot = withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), comment(2, 'robot-c', '2026-11-30T11:00:00+08:00'))
-  assert.deepEqual(await feedback(answeredByBot), ['atomgit-cli/cli#646 review-feedback'])
-  assert.deepEqual(await feedback(answeredByBot, { includeBotReviews: true }), [])
+  // A CI notice after a person's comment does not answer it, with either setting.
+  const noticeAfter = withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), comment(2, 'robot-c', '2026-11-30T11:00:00+08:00'))
+  assert.deepEqual(await feedback(noticeAfter), ['atomgit-cli/cli#646 review-feedback'])
+  assert.deepEqual(await feedback(noticeAfter, { includeBotReviews: true }), ['atomgit-cli/cli#646 review-feedback'])
+  // A person whose login merely ends in "bot" is a person.
+  assert.deepEqual(await feedback(withComments(comment(1, 'me', '2026-11-30T10:00:00+08:00'), comment(2, 'talbot', '2026-11-30T11:00:00+08:00'))), ['atomgit-cli/cli#646 review-feedback'])
+})
+
+test('my own slash command does not answer feedback, and a comment that only starts with a path is not a command', async () => {
+  assert.deepEqual(await feedback(withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), comment(2, 'me', '2026-11-30T10:05:00+08:00', '/retest'))),
+    ['atomgit-cli/cli#646 review-feedback'])
+  assert.deepEqual(await feedback(withComments(comment(1, 'me', '2026-11-30T10:00:00+08:00'), comment(2, 'user-a', '2026-11-30T11:00:00+08:00', '/tmp fills up when this test runs'))),
+    ['atomgit-cli/cli#646 review-feedback'])
+})
+
+test('past the comment window without reaching a person or my last comment, the refresh says older comments were not read', async () => {
+  const notices = Array.from({ length: 70 }, (_, index) => comment(500 + index, 'ci-bot-a', '2026-11-30T12:00:00+08:00'))
+  const { adapter } = await setup({ fake: { requests: withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), ...notices) } })
+  const result = await adapter.fetch()
+  assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.kind]), [['truncated-history', 'limit']])
+  assert.match(result.warnings[0].message, /^GitCode: /)
 })
 
 test('a comment time without a zone is GitCode\'s +08:00 and is ordered correctly against my reply', async () => {
-  // GitCode keeps comments in time order. 20:00 at +08:00 is 12:00 UTC: a reply at 12:30 UTC answers it.
-  const answered = withComments(comment(1, 'robot-c', '2026-11-30T19:00:00'), comment(2, 'user-a', '2026-11-30T20:00:00'), comment(3, 'robot-c', '2026-11-30T12:30:00Z'))
-  const result = await (await setup({ fake: { requests: answered } })).adapter.fetch()
+  // 20:00 at +08:00 is 12:00 UTC: after my 11:30 UTC reply, before my 12:30 UTC one.
+  const after = withComments(comment(1, 'me', '2026-11-30T11:30:00Z'), comment(2, 'user-a', '2026-11-30T20:00:00'))
+  const result = await (await setup({ fake: { requests: after } })).adapter.fetch()
   const pull = result.facts.sources.flatMap((facts) => facts.pulls).find((each) => each.number === 646)
-  assert.deepEqual(pull.comments.map((each) => each.at), ['2026-11-30T12:30:00.000Z', '2026-11-30T12:00:00.000Z'])
-  assert.deepEqual(sections(result, { includeBotReviews: true }).feedback, undefined, 'my bot\'s 12:30 UTC reply is after the 12:00 UTC comment')
-  const later = withComments(comment(1, 'me', '2026-11-30T13:00:00Z'), comment(2, 'user-a', '2026-11-30 22:00:00'))
-  assert.deepEqual(await feedback(later), ['atomgit-cli/cli#646 review-feedback'])
+  assert.deepEqual(pull.comments.map((each) => each.at), ['2026-11-30T12:00:00.000Z'])
+  assert.deepEqual(sections(result).feedback, ['atomgit-cli/cli#646 review-feedback'])
+  const before = withComments(comment(1, 'user-a', '2026-11-30 20:00:00'), comment(2, 'me', '2026-11-30T12:30:00Z'))
+  assert.deepEqual(await feedback(before), [])
 })
 
 test('comments are read newest first and reading stops at my last one', async () => {
@@ -418,4 +440,66 @@ test('no email from a comment author or a pipeline run\'s actor reaches a fact o
   const text = JSON.stringify({ result, rows: classify(result.facts, { me: result.me, ...RULES }, NOW) })
   assert.ok(!text.includes('@example.com'))
   assert.ok(!text.includes(FAKE_TOKEN))
+})
+
+test('a pipeline runs answer without workflow_runs is not "no CI": the pull request is not ready', async () => {
+  const requests = myPulls()
+  const { adapter } = await setup({
+    fake: { requests, override: (path) => (path.startsWith('/v8/') ? { status: 200, headers: {}, body: { code: 0, msg: 'ok', data: [] } } : undefined) },
+  })
+  const result = await adapter.fetch()
+  assert.deepEqual(sections(result, { requireGreenChecks: false }).merge, undefined)
+  assert.ok(result.warnings.some((warning) => warning.code === 'request-failed'))
+})
+
+test('a token that may not read GitCode Actions warns once, naming the permission, and reads no more runs that refresh', async () => {
+  const { adapter, api } = await setup({
+    fake: { requests: minePulls(rowsIn('cann/ops-nn', 10)), override: (path) => (path.startsWith('/v8/') ? { ...recordedAnswer('error-forbidden') } : undefined) },
+  })
+  const result = await adapter.fetch()
+  assert.ok(api.seen.filter((entry) => entry.startsWith('/v8/')).length <= CONCURRENCY, 'only reads already in flight')
+  const forbidden = result.warnings.filter((warning) => /all_action/.test(warning.message))
+  assert.equal(forbidden.length, 1)
+  assert.deepEqual(sections(result, { requireGreenChecks: false }).merge, undefined)
+})
+
+test('a failed created_by_me listing keeps the comments and check order of the last read', async () => {
+  let failList = false
+  const requests = withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'))
+  const { adapter, api } = await setup({
+    fake: { requests, override: (path, query) => (failList && path === '/user/pulls' && query.get('scope') === 'created_by_me' ? { status: 502, headers: {}, body: null } : undefined) },
+  })
+  await adapter.fetch()
+  failList = true
+  await adapter.fetch()
+  failList = false
+  const before = api.seen.filter((entry) => entry.includes('/comments')).length
+  await adapter.fetch()
+  assert.equal(api.seen.filter((entry) => entry.includes('/comments')).length, before, 'the cached comments survived the failed listing')
+})
+
+test('when only the cached detail is left, the row\'s title, update time and draft flag come from the fresh list row', async () => {
+  let failDetail = false
+  const requests = myPulls()
+  const { adapter } = await setup({
+    fake: { requests, override: (path) => (failDetail && path === '/repos/atomgit-cli/cli/pulls/646' ? { status: 500, headers: {}, body: null } : undefined) },
+  })
+  await adapter.fetch()
+  const row = requests.rows.created_by_me.find((each) => each.number === 646)
+  Object.assign(row, { title: 'Renamed', updated_at: '2026-11-30T12:00:00+08:00' })
+  failDetail = true
+  const pull = (await adapter.fetch()).facts.sources.flatMap((facts) => facts.pulls).find((each) => each.number === 646)
+  assert.equal(pull.title, 'Renamed')
+  assert.equal(pull.updatedAt, '2026-11-30T04:00:00.000Z')
+  assert.ok(pull.mergeability.unknown.includes('policy'), 'the cached gates are marked out of date')
+})
+
+test('a workflow\'s latest run is told by start time, whatever type run_number has', async () => {
+  const requests = myPulls()
+  const [recordedRun] = requests.runs['atomgit-cli/cli#646']
+  requests.runs['atomgit-cli/cli#646'] = [
+    { ...recordedRun, workflow_run_id: 'new', status: 'COMPLETED', run_number: 637, start_time: 1794916170000 },
+    { ...recordedRun, workflow_run_id: 'old', status: 'FAILED', run_number: '640', start_time: 1794908260000 },
+  ]
+  assert.deepEqual(await ready(requests), ['atomgit-cli/cli#646 ready-to-merge'])
 })
