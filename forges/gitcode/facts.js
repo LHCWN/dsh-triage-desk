@@ -147,6 +147,9 @@ export function viewerAccepted(detail, isMe) {
 /** Whether a detail read names the viewer (`isMe(login)`) in at least one role, accepted or not. */
 export const namesViewer = (detail, isMe) => viewerRequests(detail, isMe).length > 0
 
+/** The roles a detail read names the viewer (`isMe(login)`) in, each as `role:state` (`accepted`, `pending` or `null`). */
+export const viewerRoles = (detail, isMe) => viewerRequests(detail, isMe).map((request) => `${request.role}:${request.state}`)
+
 /**
  * The state of the viewer's review of a pull request they accepted:
  * `changes-requested` when an approval of theirs reads rejected
@@ -288,15 +291,20 @@ export function commentFact(comment) {
   }
 }
 
+/** An @-mention of anyone in a comment. */
+const MENTION = /(?:^|[^\w-])@[\w-]/
+
 /**
  * A review request's comments (`rows`, any order) as `Comment`s, each thread
  * flattened: a comment's `reply` list holds the replies of its thread (#74,
  * `pull-comments-reply`), which GitCode does not list on their own. A reply
  * answers the comment before it in the thread (`replyTo`), as GitCode shows
- * a thread. A top-level comment of the pull request's `author` answers the
- * viewer: authors answer a review with a new comment rather than inside the
- * reviewer's thread (issue 84, `pull-comments-top-level-reply`), and such a
- * comment names no one it answers. The classifier counts it only when it is
+ * a thread. A top-level comment of the pull request's `author` that
+ * @-mentions no one answers the viewer: authors answer a review with a new
+ * comment rather than inside the reviewer's thread (issue 84,
+ * `pull-comments-top-level-reply`), and such a comment names no one it
+ * answers; one that mentions someone answers them (the classifier reads a
+ * mention of the viewer itself). The classifier counts it only when it is
  * newer than the viewer's last action. The viewer's logins (`isMe`) are
  * spelled as `viewer`, so the classifier knows them in any case.
  * @returns {import('../../classify.js').Comment[]}
@@ -311,7 +319,8 @@ export function threadComments(rows, isMe, viewer, author) {
   for (const row of rows) {
     const first = fact(row)
     if (first === null) continue
-    comments.push(first.author !== null && first.author.login.toLowerCase() === answering ? { ...first, replyTo: viewer } : first)
+    const answers = first.author !== null && first.author.login.toLowerCase() === answering && !MENTION.test(first.body || '')
+    comments.push(answers ? { ...first, replyTo: viewer } : first)
     const replies = (Array.isArray(row.reply) ? row.reply : []).map(fact).filter((reply) => reply !== null)
       .sort((a, b) => (a.at || '').localeCompare(b.at || ''))
     let previous = first
@@ -335,9 +344,12 @@ const ACCEPTANCE = /^\s*(?:review|approval|test) gate\s*:\s*pass\s*$/i
  * A reset of acceptances, logged by whoever caused it and naming the people
  * reset: "Reset approvers: user-a" after a push that reset an assignee's
  * acceptance (issue 84), "Reset reviewers: …" and "Reset approvers: …" after a
- * target-branch change (#74).
+ * target-branch change (#74), one entry per role list, naming logins (the
+ * recorded viewer's display name differed from their login). Which word
+ * stands for which role is not known: the reset of an assignee read
+ * "approvers".
  */
-const RESET = /^\s*reset \w+\s*:(.*)$/is
+const RESET = /^\s*reset (\w+)\s*:(.*)$/is
 /** The newest of UTC ISO times (they order as text), skipping nulls; null for none. */
 export const latestIso = (...times) => times.reduce((newest, at) => (at !== null && at !== undefined && (newest === null || at > newest) ? at : newest), null)
 
@@ -352,13 +364,15 @@ const PUSHED_COMMIT = /<li>\s*([0-9a-f]{7,40})\b/i
  * than the viewer (`isMe`), `pushedSha`, the newest commit that push named,
  * `merges`, the times of every `commit` entry by someone else (a push GitCode
  * logs only as a new virtual merge is one of these), `acceptedAt`, the
- * viewer's newest acceptance, and `resetAt`, the newest reset naming the
- * viewer. `since` is the facts of the pages read before (newer entries),
- * which these add to.
+ * viewer's newest acceptance, `resetAt`, the newest reset naming the
+ * viewer, and `resets`, every such reset as `{ at, list }` (the list word it
+ * named, lower case). `since` is the facts of the pages read before (newer
+ * entries), which these add to.
  */
-export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: null, merges: [], acceptedAt: null, resetAt: null }) {
+export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: null, merges: [], acceptedAt: null, resetAt: null, resets: [] }) {
   let { pushedAt, pushedSha, acceptedAt, resetAt } = since
   const merges = [...since.merges]
+  const resets = [...since.resets]
   for (const entry of entries) {
     if (!isObject(entry) || typeof entry.content !== 'string') continue
     const at = utcIso(entry.created_at)
@@ -374,9 +388,12 @@ export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: nul
     }
     if (entry.action === 'mr_change' && mine && ACCEPTANCE.test(entry.content)) acceptedAt = latestIso(acceptedAt, at)
     const reset = entry.action === 'mr_change' ? RESET.exec(entry.content) : null
-    if (reset !== null && reset[1].split(/[,;]/).map((name) => name.trim()).some((name) => name !== '' && isMe(name))) resetAt = latestIso(resetAt, at)
+    if (reset !== null && reset[2].split(/[,;]/).map((name) => name.trim()).some((name) => name !== '' && isMe(name))) {
+      resetAt = latestIso(resetAt, at)
+      resets.push({ at, list: reset[1].toLowerCase() })
+    }
   }
-  return { pushedAt, pushedSha, merges, acceptedAt, resetAt }
+  return { pushedAt, pushedSha, merges, acceptedAt, resetAt, resets }
 }
 
 /**

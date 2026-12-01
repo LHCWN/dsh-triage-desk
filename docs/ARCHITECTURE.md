@@ -209,13 +209,18 @@ files `npm pack` ships and fails on a missing one.
   under review; a 403 or 404 on a repository's log is
   `rereview-unavailable` for that repository); for a request still pending
   for the viewer, unless unchanged since the last read (its `updated_at`
-  once found reset, else its head), its log's first page, more only after a reset of the viewer, and its
-  comments only after a push since the acceptance (`rereviewFacts` with
-  `reset` when that push is newer than the viewer's last action);
+  once found reset, else its head, and the viewer's role states), at most
+  `MAX_PENDING_LOGS` a read, its log's first page, more only after a reset
+  of the viewer, and its comments only after a push since a logged
+  acceptance (`rereviewFacts` with `reset` when that push is newer than
+  the viewer's last action and the reset named as many role lists as the
+  viewer has roles open; a refused log decides it as not reset, warning
+  only for accepted requests);
   `createScanCache`, the
   adapter's comments by `updated_at` and `notes`, its last gate check, so
   a pull request not re-checked keeps its last state with an unknown gate,
-  and each pending request's log answer by `updated_at` and head),
+  and each pending request's log answer by `updated_at`, head and the
+  viewer's roles),
   `facts.js` (`pullFact`; `namesViewer`; `issueFact`, `mentionFact` and
   `notifiedPull`, whose kind and number come from the item's link through
   the adapter's `parseUrl`, since a notification has neither, with `plainText` for its HTML text; `mergeabilityOf`, every `*_passed` gate but the
@@ -223,10 +228,10 @@ files `npm pack` ships and fails on a missing one.
   closed; `checksOf`, each workflow's latest run on the head; `commentFact`;
   `threadComments`, a thread's nested `reply` list flattened, each reply
   answering the comment before it, and the author's top-level comments
-  answering the viewer; `logFacts`, pushes ("added N commits")
+  that @-mention no one answering the viewer; `viewerRoles`; `logFacts`, pushes ("added N commits")
   with the commit they named, other `commit` entries, the viewer's
   acceptances ("Review", "Approval" or "Test Gate : pass") and the resets
-  naming them ("Reset approvers: …") in a log; `pullFact` with `reset`
+  naming them ("Reset approvers: …", with the list word) in a log; `pullFact` with `reset`
   counts the viewer's pending roles as accepted; and
   `headTime`, the newest push, or, when the head is not the commit that push
   named, the first later `commit` entry if every one followed the viewer's

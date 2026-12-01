@@ -109,7 +109,7 @@ test('my acceptance after the reset closes the request: it is mine again, read a
   assert.deepEqual(reasons(classified), {})
 })
 
-test('a reset on the first log page is followed to my acceptance; older than the pages read, the push among them still asks for a re-review', async () => {
+test('a reset on the first log page is followed to my acceptance; with my acceptance older than the pages read, the request stays open', async () => {
   const [push, reset, accept] = recorded('pull-operate-logs-reset-push').body
   const label = acceptedLog().find((entry) => entry.action === 'label')
   const churn = (count, at) => Array.from({ length: count }, (_, index) => ({ ...label, id: Date.parse(at) + index, created_at: at }))
@@ -118,11 +118,12 @@ test('a reset on the first log page is followed to my acceptance; older than the
   const near = await found.read()
   assert.deepEqual(reasons(near.classified), { rereview: [`${ID} changes-after-my-review`] })
   assert.equal(near.seen.filter((entry) => entry.startsWith(LOGS)).length, 2)
-  // The acceptance behind three pages: the push read follows it.
+  // The acceptance behind three pages: a reset alone doesn't show I accepted, so no comments are read.
   const cut = await setup(resetRequest({ logs: [...churn(20, '2026-12-01T20:00:00+08:00'), push, reset, ...churn(150, '2026-12-01T19:00:00+08:00'), accept] }))
   const far = await cut.read()
-  assert.deepEqual(reasons(far.classified), { rereview: [`${ID} changes-after-my-review`] })
-  assert.equal(far.seen.filter((entry) => entry.startsWith(LOGS)).length, 3)
+  assert.deepEqual(reasons(far.classified), { review: [`${ID} review-requested`] })
+  assert.deepEqual(far.seen.filter((entry) => !entry.startsWith(LOGS)), [PULL])
+  assert.equal(far.seen.length, 4)
   assert.deepEqual(far.result.warnings, [])
 })
 
@@ -156,4 +157,63 @@ test('a push I made myself does not turn a reset into a re-review', async () => 
   const { read } = await setup(resetRequest({ logs: [pushLog('2026-12-01T19:16:20+08:00', 'd39eb780', 'me'), reset, accept] }))
   const { classified } = await read()
   assert.deepEqual(reasons(classified), { review: [`${ID} review-requested`] })
+})
+
+test('a reset counts only for as many open roles as it named: a role I never accepted keeps the request awaiting me', async () => {
+  const [viewer] = recorded('pull-detail-role-assignee-reset').body.assignees
+  const testers = [{ ...viewer, assignee: false }]
+  // Also named as tester, never accepted; the push reset one list.
+  const tester = await setup(resetRequest({ detail: { testers } }))
+  assert.deepEqual(reasons((await tester.read()).classified), { review: [`${ID} review-requested`] })
+  // Both roles accepted before the push, which reset both lists.
+  const [push, reset, accept] = recorded('pull-operate-logs-reset-push').body
+  const logs = [push, { ...reset, id: reset.id + 1, content: 'Reset testers: me' }, reset, { ...accept, id: accept.id + 1, content: 'Test Gate : pass' }, accept]
+  const both = await setup(resetRequest({ logs, detail: { testers } }))
+  assert.deepEqual(reasons((await both.read()).classified), { rereview: [`${ID} changes-after-my-review`] })
+})
+
+test('accepting one role again, which leaves updated_at alone, is noticed: the log is read again', async () => {
+  const [viewer] = recorded('pull-detail-role-assignee-reset').body.assignees
+  const [push, reset, accept] = recorded('pull-operate-logs-reset-push').body
+  const logs = [push, { ...reset, id: reset.id + 1, content: 'Reset testers: me' }, reset, { ...accept, id: accept.id + 1, content: 'Test Gate : pass' }, accept]
+  const requests = resetRequest({ logs, detail: { testers: [{ ...viewer, assignee: false }] } })
+  const { read } = await setup(requests)
+  assert.deepEqual(reasons((await read()).classified), { rereview: [`${ID} changes-after-my-review`] })
+  // I accept as tester again: GitCode logs it, the assignee role stays open, and updated_at doesn't move.
+  const again = { ...accept, id: accept.id + 2, content: 'Test Gate : pass', created_at: '2026-12-01T19:40:00+08:00' }
+  requests.logs[RESET] = [again, ...logs]
+  requests.details[RESET] = { ...requests.details[RESET], testers: [{ ...viewer, assignee: false, accept: true }] }
+  const after = await read()
+  assert.ok(after.seen.includes(`${LOGS}?per_page=50&page=1`))
+  assert.deepEqual(reasons(after.classified), { review: [`${ID} review-requested`] })
+})
+
+test('a log GitCode refuses for a pending request warns of nothing and is not asked again until a push; an accepted request there is still warned about', async () => {
+  const refuse = (pathname) => (pathname.endsWith('/operate_logs') ? { status: 403, headers: {}, body: recorded('error-forbidden').body } : undefined)
+  const { read } = await setup(resetRequest(), { override: refuse })
+  const first = await read()
+  assert.deepEqual(reasons(first.classified), { review: [`${ID} review-requested`] })
+  assert.deepEqual(first.result.warnings, [])
+  assert.deepEqual((await read()).seen, [PULL])
+  // A request I accepted in the same repository: re-review is off there, and the refresh says so.
+  const pending = resetRequest()
+  const link = 'https://gitcode.com/me/td-sandbox-a/merge_requests/7'
+  const requests = {
+    rows: { need_my_approve: [...pending.rows.need_my_approve, { ...pending.rows.need_my_approve[0], number: 7, html_url: link }] },
+    details: {
+      ...pending.details,
+      'me/td-sandbox-a#7': { ...pending.details[RESET], number: 7, html_url: link, assignees: pending.details[RESET].assignees.map((person) => ({ ...person, accept: true })) },
+    },
+  }
+  const mixed = await setup(requests, { override: refuse })
+  const { result } = await mixed.read()
+  assert.deepEqual(result.warnings.map((warning) => warning.code), ['rereview-unavailable'])
+})
+
+test('the author\'s top-level comment that @-mentions someone else answers them, not me', async () => {
+  const comments = [...recorded('pull-comments-top-level-reply').body]
+  comments[1] = { ...comments[1], body: '@user-cd fixed your nit' }
+  const { read } = await setup(resetRequest({ comments }))
+  const [row] = (await read()).classified.rereview
+  assert.equal(row.reasonDetail, 'new head d39eb78 committed 2026-12-01T11:16:20.000Z; your last action was 2026-12-01T10:49:40.000Z')
 })

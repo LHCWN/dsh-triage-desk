@@ -34,7 +34,8 @@
  *    that names them, its log (`…/operate_logs`, newest first until the
  *    viewer's newest acceptance) and its comments with their threads, for
  *    re-review (#74); and for each one still pending for the viewer, unless
- *    it is unchanged since the last read (below), the first log page,
+ *    it is unchanged since the last read (below), at most
+ *    `MAX_PENDING_LOGS` a read, the first log page,
  *    and only when that shows a reset of the viewer's acceptance, the rest
  *    of the log up to that acceptance and, after a push since it, the
  *    comments (issue 84: a push resets an acceptance).
@@ -59,7 +60,7 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { checksOf, commentFact, gitcodeTime, headTime, issueFact, latestIso, logFacts, loginOf, mentionFact, namesViewer, notifiedPull, pullFact, pullRepo, threadComments, utcIso, viewerAccepted, viewerReviewState } from './facts.js'
+import { checksOf, commentFact, gitcodeTime, headTime, issueFact, latestIso, logFacts, loginOf, mentionFact, namesViewer, notifiedPull, pullFact, pullRepo, threadComments, utcIso, viewerAccepted, viewerReviewState, viewerRoles } from './facts.js'
 import { parseGitcodeUrl } from './links.js'
 
 /**
@@ -100,6 +101,13 @@ export const MENTION_WINDOW_DAYS = 30
  * it. The others left over wait for the next refresh (`notified-deferred`).
  */
 export const MAX_NOTIFIED = 20
+/**
+ * The most pending review requests whose log one read reads, to see whether
+ * a push reset the viewer's acceptance. Each is read once, and again only
+ * once it changed, so after the first refresh few are; the rest wait for the
+ * next refresh, shown under review meanwhile.
+ */
+export const MAX_PENDING_LOGS = 20
 const DAY = 86_400_000
 /** Requests in flight at once: about 4 keep a typical refresh inside the 45 s read deadline and the 200-a-minute budget. */
 export const CONCURRENCY = 4
@@ -217,7 +225,7 @@ async function eachBounded(items, limit, stop, work) {
  * time it was read for (`at`, the read's time for a notification without
  * one), until that falls out of the window. `pending` keeps, for each
  * review request pending for the viewer whose log was read, the detail's
- * `updated_at` and head it was read at and what it found (`history`: the log facts
+ * `updated_at`, head and viewer's roles it was read at and what it found (`history`: the log facts
  * and comments after a push reset the viewer's acceptance, else null), while
  * the request is listed.
  */
@@ -244,12 +252,19 @@ const repoPath = (repo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURI
  * For a pending request whose acceptance a push reset (`pull.history` set,
  * `pull.accepted` false), the same facts with `reset`, but only when the
  * push is newer than the viewer's last action: one they commented on since
- * leaves the request open, as GitCode shows it, rather than hidden.
+ * leaves the request open, as GitCode shows it, rather than hidden. Nor does
+ * a reset count when it named fewer role lists than the viewer has pending
+ * roles: one of those they never accepted, and which one the log doesn't
+ * say (`RESET` in `./facts.js`).
  */
 function rereviewFacts(pull, viewer, isMe) {
   const undecided = pull.accepted ? { unconfirmed: true } : {}
   if (!pull.history) return undecided
   const { log, comments } = pull.history
+  if (!pull.accepted) {
+    const lists = new Set(log.resets.filter((reset) => reset.at > log.acceptedAt).map((reset) => reset.list))
+    if (lists.size < viewerRoles(pull.detail, isMe).filter((role) => role.endsWith(':pending')).length) return undecided
+  }
   const mine = comments.filter((comment) => comment.author !== null && comment.author.login === viewer).map((comment) => comment.at)
   const at = latestIso(acceptanceOf(log, pull.detail), ...mine)
   if (at === null) return undecided
@@ -261,8 +276,8 @@ function rereviewFacts(pull, viewer, isMe) {
 
 /**
  * When the viewer accepted, from their log facts (`logFacts`): their newest
- * acceptance, else the pull request's creation, for an acceptance older than
- * the log pages read, which hold a push.
+ * acceptance, else the pull request's creation, for an accepted request
+ * whose acceptance is older than the log pages read, which hold a push.
  */
 const acceptanceOf = (log, detail) => log.acceptedAt || utcIso(detail.created_at)
 /** Whether a head time (`headTime`) is a push after `at`. */
@@ -510,15 +525,29 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // deployment without the endpoint.
   // A pending request (not `accepted`) reads its log only while it shows a
   // reset of the viewer: its first page shows none for a request never
-  // accepted (one request), and reset with no push since the acceptance, it
-  // reads no comments. Resolves true once the request is decided (read, or
-  // found to need no more), so the scan cache can keep the answer.
+  // accepted (one request); reset with no push since the acceptance, or
+  // with the acceptance older than the pages read, it reads no comments.
+  // Resolves true once the request is decided (read, or found to need no
+  // more), so the scan cache can keep the answer. A refused log decides a
+  // pending request as not reset, and only an accepted one is warned about.
   const viewerIs = (login) => isViewer(me, login)
-  const logsUnavailable = new Set()
+  // Repositories whose log GitCode refused in this read, with its reason.
+  const logsUnavailable = new Map()
+  const warnedUnavailable = new Set()
+  const logUnavailable = (pull) => {
+    const slug = pull.repo.slug
+    if (!logsUnavailable.has(slug)) return false
+    if (pull.accepted && !warnedUnavailable.has(slug)) {
+      warnedUnavailable.add(slug)
+      warnings.push({ code: 'rereview-unavailable', message: `GitCode re-review is unavailable for ${slug}: ${logsUnavailable.get(slug)}; requests you accepted there are listed under review`, source: null })
+    }
+    return true
+  }
   let cutLogs = 0
   const readHistory = async (pull) => {
-    if (logsUnavailable.has(pull.repo.slug) || stopped || aborted()) return false
     const pending = !pull.accepted
+    if (stopped || aborted()) return false
+    if (logUnavailable(pull)) return pending
     const what = `${pull.repo.slug}#${pull.number}`
     let log = logFacts([], viewerIs)
     let complete
@@ -530,17 +559,20 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       })
     } catch (error) {
       if (error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
-        if (!logsUnavailable.has(pull.repo.slug)) {
-          warnings.push({ code: 'rereview-unavailable', message: `GitCode re-review is unavailable for ${pull.repo.slug}: ${error.message}; requests you accepted there are listed under review`, source: null })
-        }
-        logsUnavailable.add(pull.repo.slug)
-      } else failed(error, `GitCode log of ${what}`)
+        if (!logsUnavailable.has(pull.repo.slug)) logsUnavailable.set(pull.repo.slug, error.message)
+        logUnavailable(pull)
+        return pending
+      }
+      failed(error, `GitCode log of ${what}`)
       return false
     }
     if (aborted()) return false
     // Pending, and no reset of the viewer since their newest acceptance: open
     // as GitCode says, never accepted or still to accept in another role.
     if (pending && (log.resetAt === null || (log.acceptedAt !== null && log.resetAt <= log.acceptedAt))) return true
+    // Pending, reset, and the acceptance older than the pages read: a reset
+    // alone doesn't show the viewer accepted, so the request stays open.
+    if (pending && log.acceptedAt === null) return true
     // The whole log without an acceptance of the viewer: GitCode logged it in
     // a form not recognised, so when it
     // happened is unknown. Cut before the acceptance and without a push, the
@@ -551,10 +583,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       return true
     }
     // Reset with no push since the acceptance (a target-branch change): open again, nothing new to look at.
-    if (pending) {
-      const acceptedAt = acceptanceOf(log, pull.detail)
-      if (!pushedAfter(headTime(log, headOf(pull.detail), acceptedAt), acceptedAt)) return true
-    }
+    if (pending && !pushedAfter(headTime(log, headOf(pull.detail), log.acceptedAt), log.acceptedAt)) return true
     try {
       const rows = []
       await readCommentPages(pull, THREAD_PAGE_SIZE, MAX_THREAD_PAGES, (body) => {
@@ -653,6 +682,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // viewer; one closed, or naming them nowhere, is remembered as no request.
   // A failed read leaves what was known.
   const readAt = new Date(now).toISOString()
+  let pendingLogs = 0
   const readRequest = async (pull) => {
     await readDetail(pull)
     if (pull.notified) {
@@ -667,18 +697,22 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       work.push(() => readHistory(pull))
     } else if (pull.detail && namesViewer(pull.detail, viewerIs)) {
       // Pending: whether a push reset the viewer's acceptance. A push or a
-      // comment moves `updated_at`, an acceptance doesn't (issue 84). One
-      // found reset is read again once `updated_at` moves; one found not
-      // reset only once its head moves, since only a push brings something
-      // new to look at.
+      // comment moves `updated_at`, an acceptance doesn't (issue 84), so
+      // the viewer's roles are compared too. One found reset is read again
+      // once `updated_at` moves; one found not reset only once its head
+      // moves, since only a push brings something new to look at. At most
+      // `MAX_PENDING_LOGS` are read a refresh, the rest on the next.
       const updatedAt = pull.detail.updated_at
       const head = headOf(pull.detail)
+      const roles = viewerRoles(pull.detail, viewerIs).join()
       const kept = cache.pending.get(pull.id)
-      const current = kept !== undefined && (kept.history === null && head !== null ? kept.head === head : kept.updatedAt === updatedAt)
+      const current = kept !== undefined && kept.roles === roles &&
+        (kept.history === null && head !== null ? kept.head === head : kept.updatedAt === updatedAt)
       if (current) pull.history = kept.history
-      else {
+      else if (pendingLogs < MAX_PENDING_LOGS) {
+        pendingLogs += 1
         work.push(async () => {
-          if (await readHistory(pull)) cache.pending.set(pull.id, { updatedAt, head, history: pull.history || null })
+          if (await readHistory(pull)) cache.pending.set(pull.id, { updatedAt, head, roles, history: pull.history || null })
         })
       }
     }

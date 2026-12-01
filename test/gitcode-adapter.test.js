@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { classify } from '../classify.js'
 import { ForgeError } from '../forges/contract.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
-import { CONCURRENCY, MAX_PULLS } from '../forges/gitcode/scan.js'
+import { CONCURRENCY, MAX_PENDING_LOGS, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
 import { FAKE_CREDENTIAL, FAKE_TOKEN, fakeGitcode, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
@@ -100,7 +100,7 @@ test('the organization filter and the personal toggle apply before the cap, so e
   const everything = await all.adapter.fetch()
   assert.equal(review(everything).length, MAX_PULLS)
   assert.equal(all.api.seen.filter((entry) => /^\/repos\/[^?]+\/pulls\/\d+$/.test(entry)).length, MAX_PULLS, 'one detail read per shown request, no more')
-  assert.equal(all.api.seen.filter((entry) => entry.includes('/operate_logs?')).length, MAX_PULLS, 'and one log page per pending one')
+  assert.equal(all.api.seen.filter((entry) => entry.includes('/operate_logs?')).length, MAX_PENDING_LOGS, 'and one log page for each of the first MAX_PENDING_LOGS pending ones')
   assert.deepEqual(everything.warnings.map((warning) => [warning.code, warning.kind, warning.params]),
     [['prs-truncated', 'limit', { list: 'reviewRequested', read: MAX_PULLS, total: 74 }]])
 
@@ -166,8 +166,8 @@ test('the request budget stops a read under half of GitCode\'s per-user limits',
   await adapter.fetch()
   await adapter.fetch()
   const result = await adapter.fetch()
-  // The first read is 1 + 5 + 50 + 50 requests (/user, five lists, 50 details, each pending request's log),
-  // later ones 1 + 5 + 50 (the logs are kept while updated_at stays); the fixed clock never moves, so the
+  // Each read is 1 + 5 + 50 requests (/user, five lists, 50 details) plus the logs of the pending requests
+  // not read before, MAX_PENDING_LOGS (20) a read: 76, 76, then 66; the fixed clock never moves, so the
   // 200-a-minute budget runs out in the third.
   assert.equal(api.seen.length, 200)
   assert.deepEqual(result.warnings.map((warning) => warning.code), ['scan-budget'])

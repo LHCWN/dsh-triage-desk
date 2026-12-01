@@ -223,7 +223,9 @@ you or the machine.
    changes the pull request's `updated_at`, an acceptance doesn't. A request
    found reset is read again once `updated_at` changes; one found not reset
    only once its head commit changes, since only a push can bring something
-   new to look at. A refresh the
+   new to look at. At most 20 such logs are read a refresh, newest first;
+   the rest are read on the next ones and are under *Awaiting my review*
+   meanwhile. A refresh the
    budget or the read deadline cuts short leaves such requests under
    *Awaiting my review* rather than your pull requests unchecked.
 
@@ -337,10 +339,11 @@ reset:
   told, and the request is shown under *Awaiting my review*.
 - *The author replied to you*: a comment from the pull request's author after
   your last action: a reply right after yours in a thread (GitCode nests a
-  thread's replies under its first comment), one that @-mentions you, or any
-  new top-level comment of theirs, since authors answer a review that way
-  rather than inside the reviewer's thread, and such a comment doesn't say
-  whom it answers. A slash command is not a reply. As on GitHub, a reply
+  thread's replies under its first comment), one that @-mentions you, or a new
+  top-level comment of theirs that @-mentions no one, since authors answer a
+  review that way rather than inside the reviewer's thread, and such a
+  comment doesn't say whom it answers. One that @-mentions someone else
+  answers them. A slash command is not a reply. As on GitHub, a reply
   alone is shown quieter, at the end of the section.
 - *Reset by a push*: when the author pushes after your acceptance, GitCode
   resets it (logged as "Reset approvers: …" by the author, a second before
@@ -349,8 +352,12 @@ reset:
   GitHub: your acceptance before the reset is your review. A comment of
   yours after the push counts as your look at it, so the request then goes
   back to *Awaiting my review* until you accept again. So does a push you
-  made yourself. While several roles name you, the reset counts for every
-  role still open, including one you never accepted.
+  made yourself. While several roles name you, the log doesn't say which
+  role a reset was for, so a reset counts only when it named as many role
+  lists as you have roles open; otherwise you never accepted one of them,
+  and the request stays under *Awaiting my review*. Likewise when your
+  acceptance is older than the log pages read (150 entries): a reset alone
+  doesn't show you accepted.
 - *Re-requested*: GitCode has no separate re-request. When GitCode resets your
   acceptance with no push since it (logged as "Reset reviewers: …" or "Reset
   approvers: …", for example after a change of target branch) or adds you
@@ -370,7 +377,9 @@ reset:
   review*, and GitCode is marked incomplete. When GitCode refuses a
   repository's log (403) or doesn't have it (404), re-review is off for that
   repository in that refresh, with one warning (`rereview-unavailable`), and
-  its requests you accepted are listed under *Awaiting my review*.
+  its requests you accepted are listed under *Awaiting my review*. A
+  request still pending for you there isn't warned about, and its log isn't
+  asked for again until a push.
 
 **Assigned issues and mentions.** Both go to *Needs your action*, counted
 and snoozable like GitHub's. An issue and a pull request with the same
@@ -517,11 +526,11 @@ and **Check again** together. A refresh is 6 requests, plus one per review
 request, two more per request you accepted (its log and its comments, more
 for very long ones), one more per pending request that got a push since the
 last refresh (its log, and its comments once a push reset your acceptance;
-the first refresh reads every log), and two or three
+each one's log is read once at first, at most 20 a refresh), and two or three
 per pull request of yours: 37 to 47
 for 10 of each with none accepted and none pushed to, about 15 seconds (47 to
 57 on the first refresh); 47 to 57 when 5 of the requests are accepted ones.
-With 50 of each the first refresh is about 260 requests (about 210 later),
+With 50 of each the first refreshes are about 230 requests (about 210 later),
 more than the 45-second read deadline allows. Timed refreshes plan for at most 1,000
 requests an hour: when a refresh costs more than the shared cache time
 allows, GitCode's own cache time is stretched (`meta.forges.gitcode.ttlMs`,

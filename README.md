@@ -268,8 +268,9 @@ When the author pushes, GitCode resets your acceptance; the request then
 goes to **Awaiting my re-review** with the new commits as its reason, as a
 GitHub pull request does. A reset without new commits (such as a new target
 branch) sends it back to **Awaiting my review**. Authors usually answer with
-a new comment rather than inside your thread, so any comment of theirs after
-your acceptance or your last comment counts as a reply. GitCode lists requests to test in none of its pull
+a new comment rather than inside your thread, so a comment of theirs after
+your acceptance or your last comment counts as a reply unless it @-mentions
+someone else. GitCode lists requests to test in none of its pull
 request lists, so they are found through your GitCode pull request
 notifications: a request to test shows up while its notification is less
 than 30 days old.
