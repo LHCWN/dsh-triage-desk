@@ -204,3 +204,31 @@ test('the Windows executable probe keeps an agent name with any single quote ins
   assert.deepEqual(argvs[0].slice(0, 4), ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command'])
   for (const name of names) assertLiteral(argvs[0][4], name, 'probe ' + JSON.stringify(name))
 })
+
+/**
+ * The string literals of the array `$<variable>=@(...)` in a one-line
+ * script, read with the tokenizer rules of psSingleQuoted.
+ */
+function arrayLiterals(script, variable) {
+  const { code, literals } = psSingleQuoted(script)
+  const start = code.indexOf('$' + variable + '=@(')
+  assert.ok(start >= 0, '$' + variable + ' is assigned in ' + JSON.stringify(script))
+  const before = code.slice(0, start).split("''").length - 1
+  const list = code.slice(start).match(/^\$\w+=@\(((?:'',?)*)\)/)
+  assert.ok(list !== null, '$' + variable + ' holds only string literals')
+  return literals.slice(before, before + (list[1].match(/''/g) || []).length)
+}
+
+// Issue #151: Get-Command -Name reads [ ] * ? as wildcards (WildcardPattern),
+// so `agent[1]` matched `agent1` and `ag*` the first command starting `ag`.
+test('the Windows executable probe looks names with wildcard characters up literally, not through Get-Command', async () => {
+  const { ctx, argvs } = recordingSubprocess()
+  const { locateExecutables } = createProcesses({ ctx, settings: { cwd: 'C:\\' }, platform: 'win32' })
+  const wild = ['agent[1]', 'agent[1', 'agent]1', 'ag*', 'agent?', 'tools[x]\\agent', 'O\u2019Brien[1]']
+  const plain = ['claude', 'tools\\agent.cmd', 'a`b']
+  await locateExecutables([...plain, ...wild], 1000)
+  const script = argvs[0][4]
+  assert.match(script, /foreach\(\$name in \$names\)\{\$cmd=Get-Command \$name /, 'Get-Command reads $names')
+  assert.deepEqual(arrayLiterals(script, 'names'), plain)
+  assert.deepEqual(arrayLiterals(script, 'literal'), wild)
+})

@@ -167,6 +167,15 @@ export function createProcesses({ ctx, settings, platform }) {
    * Windows, which per the Get-Command docs restricts the lookup to PATH
    * executables and .ps1 scripts, never aliases or functions
    * (https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/get-command?view=powershell-5.1).
+   * Get-Command -Name reads `[ ] * ?` as wildcards and has no -LiteralPath,
+   * and escaping them does not help: a name without unescaped wildcards is
+   * searched for as written, backticks included (CommandSearcher.cs
+   * CanDoPathLookup and ConstructSearchPatternsFromName). So a name holding
+   * any of them is looked up literally instead, in Get-Command's order: each
+   * PATH folder, or the current folder for a relative path, trying the name
+   * itself when its extension is .ps1 or in PATHEXT, then the name plus .ps1,
+   * then plus each PATHEXT extension (CommandPathSearch.cs). `*` and `?`
+   * cannot be in a Windows file name, so such a name is never found.
    * `found` maps a name to `{ path }` or `{ path: null, reason }`
    * (classifyProbeAnswer); an alias target must still be executable here.
    * `seen` counts every answered name; `ok` is false when the probe failed.
@@ -178,11 +187,20 @@ export function createProcesses({ ctx, settings, platform }) {
     if (unique.length === 0) return { found, seen, ok: true }
     let argv
     if (platform === 'win32') {
-      const quoted = unique.map((name) => windowsQuote(name)).join(',')
+      const list = (values) => '@(' + values.map((name) => windowsQuote(name)).join(',') + ')'
+      const wildcard = (name) => /[[\]*?]/.test(name)
+      const answer = " '__td__\t{0}\t{1}\t' -f $name,$p};"
       const script =
-        '$names=@(' + quoted + '); foreach($name in $names){$cmd=Get-Command $name -CommandType Application,ExternalScript'
-        + " -ErrorAction SilentlyContinue | Select-Object -First 1; $p=''; if($cmd){$p=$cmd.Path};"
-        + " '__td__\t{0}\t{1}\t' -f $name,$p}"
+        '$names=' + list(unique.filter((name) => !wildcard(name))) + '; $literal=' + list(unique.filter(wildcard)) + ';'
+        + ' foreach($name in $names){$cmd=Get-Command $name -CommandType Application,ExternalScript'
+        + " -ErrorAction SilentlyContinue | Select-Object -First 1; $p=''; if($cmd){$p=$cmd.Path};" + answer
+        + " $exts=@('.ps1')+@($env:PATHEXT -split ';' | Where-Object {$_});"
+        + " foreach($name in $literal){$p=''; if($name.IndexOfAny([char[]]'\\/') -ge 0){$dirs=@($PWD.ProviderPath)}"
+        + " else{$dirs=@($env:Path -split ';' | Where-Object {$_})};"
+        + ' foreach($dir in $dirs){try{$base=[IO.Path]::Combine($dir.Trim([char]34),$name); $files=@();'
+        + ' if($exts -contains [IO.Path]::GetExtension($name)){$files+=$base}; foreach($ext in $exts){$files+=$base+$ext};'
+        + ' foreach($file in $files){if(-not $p -and [IO.File]::Exists($file)){$p=[IO.Path]::GetFullPath($file)}}}catch{}};'
+        + answer
       argv = ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script]
     } else {
       // Verified against zsh Files/Startup: .zshrc is read only by interactive

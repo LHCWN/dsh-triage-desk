@@ -488,6 +488,11 @@ await check('the Windows executable probe looks names with [ ] * ? up literally'
   }))
   const want = Object.fromEntries(Object.entries(expected).map(([name, file]) => [name, file && realpathSync.native(file)]))
   assert.deepEqual(found, want, result.stdout + result.stderr)
+  // TEMP diagnostic: does Get-Command find an escaped name?
+  const diag = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    "foreach($n in @('agent[1]','agent[1','sub[1]\\tool')){ $c=Get-Command ([WildcardPattern]::Escape($n)) -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1; 'DIAG {0} => [{1}]' -f $n,$c.Path }"],
+  { cwd, env, encoding: 'utf8', timeout: 60_000 })
+  console.log(diag.stdout + diag.stderr)
 })
 
 // Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is
