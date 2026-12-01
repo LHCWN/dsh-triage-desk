@@ -77,13 +77,13 @@ test('every section: review, rereview, feedback, merge, respond, ci and issues',
 })
 
 test('a bot\'s comment or thread comment on my pull request is no feedback', async () => {
-  // everySection: a CI notice on #6, a bot's thread comment after my reply on #8.
+  // everySection: a CI notice on PR 6, a bot's thread comment after my reply on PR 8.
   const { snapshot } = await build(everySection())
   assert.deepEqual(snapshot.sections.find((section) => section.id === 'feedback').items.map((item) => item.number), [5])
 })
 
 test('a GitHub App named in meLogins, with its [bot] suffix, replies as me', async () => {
-  // everySection's #8: my thread comment at 10:00, then lint-bot's at 11:00.
+  // everySection's PR 8: my thread comment at 10:00, then lint-bot's at 11:00.
   const { snapshot } = await build(everySection(), { meLogins: ['lint-bot[bot]'] })
   const failing = snapshot.sections.find((section) => section.id === 'ci').items.find((item) => item.number === 8)
   assert.deepEqual(failing.lastActivity, { kind: 'comment', author: null, at: '2026-01-06T11:00:00Z', mine: true })

@@ -392,7 +392,7 @@ export function everySection() {
   const conflict = own(7, { mergeable: 'CONFLICTING' })
   const failing = own(8, { mergeStateStatus: 'UNSTABLE' })
   failing.commits.nodes[0].commit.statusCheckRollup = { state: 'FAILURE' }
-  // A bot's comment is no feedback: a CI notice on #6, a bot's thread comment after my reply on #8.
+  // A bot's comment is no feedback: a CI notice on PR 6, a bot's thread comment after my reply on PR 8.
   merge.comments.nodes = [comment('ci-bot', '2026-01-06T12:00:00Z', 'Coverage report', 'Bot')]
   failing.reviewThreads.nodes = [{ comments: { nodes: [comment(ME, '2026-01-06T10:00:00Z'), comment('lint-bot', '2026-01-06T11:00:00Z', 'Style nit', 'Bot')] } }]
 
