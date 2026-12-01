@@ -85,6 +85,18 @@ test('every launch module names its forge and remote hosts as plain words the re
   }
 })
 
+test('the public config names the web hosts each forge launches from, the ones its links parse on, so a self-hosted GitCode row is told apart', () => {
+  const config = publicConfig(normalizeSettings({}), { sources: [], editable: true }, normalizeLauncherConfig({}), {})
+  assert.deepEqual(config.launchHosts, {
+    github: ['github.com', 'www.github.com'],
+    gitcode: ['gitcode.com', 'www.gitcode.com', 'atomgit.com', 'www.atomgit.com'],
+  })
+  for (const forge of [...FORGE_LAUNCH, fakeForgeLaunch]) {
+    for (const host of forge.webHosts) assert.notEqual(forge.parseUrl(`https://${host}/group/app/issues/1`), null, `${forge.id}: ${host}`)
+    assert.equal(forge.parseUrl('https://code.example.com/group/app/issues/1'), null, `${forge.id}: another host`)
+  }
+})
+
 beforeEach(() => mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-08T12:00:00.000Z') }))
 afterEach(() => mock.timers.reset())
 

@@ -12,7 +12,7 @@ import { classify } from '../classify.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { CONCURRENCY, MAX_ITEMS, MENTION_WINDOW_DAYS, scanGitcode } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_CREDENTIAL, FAKE_TOKEN, assignedIssue, fakeGitcode, mentionOf, myPulls, recorded } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, assignedIssue, fakeGitcode, lookedUp, mentionOf, myPulls, recorded } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
 import { mixedSnapshot } from './helpers/mixed-snapshot.js'
 import { tick } from './helpers/ticks.js'
@@ -29,7 +29,7 @@ function account({ issues = [], mentions = [] } = {}) {
 
 async function setup({ requests = account(), override, delay, config = {}, clock = fixedClock(NOW) } = {}) {
   const api = fakeGitcode({ requests, override, delay })
-  const gitcode = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
+  const gitcode = createGitcodeAccount({ lookup: async () => lookedUp(FAKE_CREDENTIAL), clock })
   await gitcode.refresh()
   const settings = normalizeSettings({ forges: { gitcode: config } })
   const adapter = createGitcodeAdapter({ settings, transport: api.transport, clock, account: gitcode })

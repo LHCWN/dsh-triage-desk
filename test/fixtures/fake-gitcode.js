@@ -36,6 +36,8 @@ export const recorded = (name) => JSON.parse(fs.readFileSync(path.join(DIR, `${n
 export const FAKE_TOKEN = 'fake-gitcode-token-0000'
 /** A credential the token lookup could find, holding `FAKE_TOKEN`. */
 export const FAKE_CREDENTIAL = Object.freeze({ token: FAKE_TOKEN, host: 'gitcode.com', source: { variable: 'GC_TOKEN', where: 'process' }, fingerprint: 'fp' })
+/** What the account's lookup resolves: `credential` (or null) and the host it is for. */
+export const lookedUp = (credential, host = credential === null ? 'gitcode.com' : credential.host) => ({ credential, host })
 export const API = 'https://api.gitcode.com/api/v5'
 /** The API version GitCode Actions is read from. */
 const API_V8 = 'https://api.gitcode.com/api/v8'

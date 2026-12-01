@@ -16,7 +16,7 @@ import { utcIso } from './facts.js'
  * @typedef {object} GitcodeConnection
  * @property {'no-token' | 'connected' | 'rejected' | 'forbidden' | 'rate-limited' | 'unreachable' | 'error'} state
  * @property {{ variable: string, where: string } | { file: 'gc' } | null} source  where the token came from
- * @property {string | null} host  the web host (`gitcode.com`, or a self-hosted `GC_HOST`)
+ * @property {string} host  the host, also with no token: `gitcode.com`, `atomgit.com` or a self-hosted `GC_HOST`
  * @property {boolean} selfHosted  whether `host` is a self-hosted GitCode, not one of its public hosts
  * @property {string | null} login  the account, once GitCode answered
  * @property {{ path: string, name: string }[] | null} orgs  the organizations `/users/orgs` lists
@@ -46,11 +46,11 @@ function failedConnection(error, base) {
   }
 }
 
-const empty = (credential) => ({
+const empty = (credential, host) => ({
   state: 'no-token',
   source: credential === null ? null : credential.source,
-  host: credential === null ? null : credential.host,
-  selfHosted: credential !== null && !PUBLIC_HOSTS.includes(credential.host),
+  host,
+  selfHosted: !PUBLIC_HOSTS.includes(host),
   login: null,
   orgs: null,
   expiresAt: null,
@@ -68,7 +68,7 @@ const empty = (credential) => ({
 export async function checkGitcodeConnection({ account, transport, clock, refresh = true }) {
   if (refresh) await account.refresh()
   const credential = account.current()
-  const base = empty(credential)
+  const base = empty(credential, account.host())
   if (credential === null) {
     account.setStatus(base)
     return base

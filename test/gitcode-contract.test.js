@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { ForgeError } from '../forges/contract.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_TOKEN, acceptedLog, acceptedRequest, assignedIssue, commenter, fakeGitcode, mentionOf, myPulls, pushLog, recorded } from './fixtures/fake-gitcode.js'
+import { FAKE_TOKEN, acceptedLog, acceptedRequest, assignedIssue, commenter, fakeGitcode, lookedUp, mentionOf, myPulls, pushLog, recorded } from './fixtures/fake-gitcode.js'
 import { adapterContract } from './helpers/forge-contract.js'
 
 const credential = { token: FAKE_TOKEN, host: 'gitcode.com', source: { variable: 'GITCODE_TOKEN', where: 'process' }, fingerprint: 'fp-test' }
@@ -38,7 +38,7 @@ adapterContract({
     const api = fakeGitcode(fake)
     const settings = normalizeSettings({ forges: { gitcode: config } })
     // `create` is synchronous, so the account answers the credential its lookup would find.
-    const account = { ...createGitcodeAccount({ lookup: async () => found, clock }), current: () => found }
+    const account = { ...createGitcodeAccount({ lookup: async () => lookedUp(found), clock }), current: () => found }
     const adapter = createGitcodeAdapter({ settings, transport: api.transport, clock, account })
     return { adapter, done: () => assert.deepEqual(api.errors, [], 'the fake GitCode accepted every request') }
   },

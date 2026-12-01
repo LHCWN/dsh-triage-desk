@@ -13,13 +13,13 @@ import { createSnapshotStore } from '../../host/snapshot.js'
 import { normalizeSettings } from '../../settings.js'
 import { manualClock } from '../fixtures/fake-forge.js'
 import { fakeCtx, pr } from '../fixtures/fake-gh.js'
-import { FAKE_CREDENTIAL, fakeGitcode } from '../fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, fakeGitcode, lookedUp } from '../fixtures/fake-gitcode.js'
 
 export async function mixedSnapshot({ now, gitcode, prs = [pr({ number: 7, headOid: 'h7', requested: true })], config = {} }) {
   const clock = manualClock(now)
   const github = fakeCtx({ prs: () => prs })
   const api = fakeGitcode({ requests: gitcode })
-  const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(FAKE_CREDENTIAL), clock })
   const settings = normalizeSettings({ cwd: '/work', ...config })
   const store = createSnapshotStore({
     forges: [

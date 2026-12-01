@@ -33,8 +33,8 @@ async function lookup({ platform = 'linux', env = {}, shell = {}, user = {}, mac
     if (!Object.hasOwn(files, file)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
     return files[file]
   }
-  const found = await lookupGitcodeCredential({ env, platform, runProcess, readFile, homedir: HOME, shell: '/bin/bash' })
-  return { found, argvs }
+  const { credential: found, host } = await lookupGitcodeCredential({ env, platform, runProcess, readFile, homedir: HOME, shell: '/bin/bash' })
+  return { found, host, argvs }
 }
 
 const where = (found) => found && { token: found.token, host: found.host, source: found.source }
@@ -78,11 +78,11 @@ test('a gc login is found in auth.json: GC_CONFIG_DIR, else ~/.config/gc, the ac
 
 test('nothing found is null, also when the probe fails', async () => {
   assert.equal((await lookup()).found, null)
-  const found = await lookupGitcodeCredential({
+  const { credential } = await lookupGitcodeCredential({
     env: { GC_TOKEN: 'kept' }, platform: 'linux', homedir: HOME, shell: '/bin/sh',
     runProcess: async () => { throw new Error('spawn failed') }, readFile: async () => { throw new Error('ENOENT') },
   })
-  assert.equal(found.token, 'kept')
+  assert.equal(credential.token, 'kept')
 })
 
 test('a self-hosted GC_HOST ignores the token variables and reads its own gc login, as gc does', async () => {
@@ -99,6 +99,15 @@ test('a self-hosted GC_HOST ignores the token variables and reads its own gc log
     assert.equal(none, null, `${unusable}: an unusable GC_HOST never sends the token to the public API`)
   }
   assert.equal(normalizeHost('not a host'), null)
+})
+
+test('the host GC_HOST names is reported without a token too, so Settings can name it; unset, it is gitcode.com', async () => {
+  const selfHosted = await lookup({ env: { GITCODE_TOKEN: 'public' }, shell: { GC_HOST: 'https://Code.Example.com/' } })
+  assert.deepEqual({ found: selfHosted.found, host: selfHosted.host }, { found: null, host: 'code.example.com' })
+  const unusable = await lookup({ env: { GC_TOKEN: 'public' }, shell: { GC_HOST: ' localhost:8080 ' } })
+  assert.deepEqual({ found: unusable.found, host: unusable.host }, { found: null, host: 'localhost:8080' }, 'a GC_HOST that is no host name is reported as set')
+  assert.equal((await lookup()).host, 'gitcode.com')
+  assert.equal((await lookup({ env: { GC_HOST: 'atomgit.com', GC_TOKEN: 'a' } })).host, 'atomgit.com')
 })
 
 test('the fingerprint changes with the token or its source and never contains the token', async () => {
