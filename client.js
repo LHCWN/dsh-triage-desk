@@ -3394,13 +3394,67 @@ window.__ModuleLoader__.load({
       return String(section) + ':' + String(item && item.id)
     }
 
+    const LAUNCH_MEMORY_KEY = 'triage-desk:launch-targets:v1'
+    /** The most rows whose last launch target is kept; the oldest go first. */
+    const LAUNCH_MEMORY_LIMIT = 200
+
+    /**
+     * `{ [memoryKey]: { machine, agent } }` from localStorage, oldest launch
+     * first: the Run on host ('' for this computer) and the agent (or the DSH
+     * or terminal target) a row or group heading was last launched with.
+     * Unavailable or broken storage yields {}.
+     */
+    function readLaunchMemory() {
+      const result = {}
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(LAUNCH_MEMORY_KEY) || '{}')
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          for (const [key, entry] of Object.entries(parsed)) {
+            if (typeof entry?.machine === 'string' && typeof entry.agent === 'string') result[key] = { machine: entry.machine, agent: entry.agent }
+          }
+        }
+      } catch {
+        // Storage missing, blocked or unreadable: nothing is remembered.
+      }
+      return result
+    }
+
+    /**
+     * Best effort: moves `key` to the newest entry and drops the oldest past
+     * LAUNCH_MEMORY_LIMIT. Keys are never integer-like (they hold a space), so
+     * the object keeps insertion order.
+     */
+    function rememberLaunch(key, machine, agent) {
+      const memory = readLaunchMemory()
+      delete memory[key]
+      memory[key] = { machine, agent }
+      const keys = Object.keys(memory)
+      for (const old of keys.slice(0, keys.length - LAUNCH_MEMORY_LIMIT)) delete memory[old]
+      try {
+        window.localStorage.setItem(LAUNCH_MEMORY_KEY, JSON.stringify(memory))
+      } catch {
+        // Storage missing, full or blocked: the next launch starts from the defaults.
+      }
+    }
+
+    /** The launch memory key of a row: its forge and link, shared by the sections it sits in. */
+    function rowLaunchKey(item) {
+      return forgeOf(item) + ' ' + String(item.url)
+    }
+
+    /** The launch memory key of a group heading: its section. */
+    function sectionLaunchKey(section) {
+      return 'section ' + String(section)
+    }
+
     /**
      * Launch state shared by the row and section menus: `buildRequest(scenarioId)`
      * is the launch/prompt body, `close` closes the menu after a success, and
      * `dshError(base)` maps a failed DSH draft to the error shown in the menu.
      * Retry repeats the last launch, or `fallbackScenario` when there was none.
+     * A successful launch remembers its host and agent under `memoryKey`.
      */
-    function useScenarioLaunch({ store, t, buildRequest, close, fallbackScenario, dshError }) {
+    function useScenarioLaunch({ store, t, buildRequest, close, fallbackScenario, dshError, memoryKey }) {
       const [busy, setBusy] = useState(false)
       const [lastLaunch, setLastLaunch] = useState(null)
       const [launchError, setLaunchError] = useState(null)
@@ -3419,6 +3473,7 @@ window.__ModuleLoader__.load({
         postJson(LAUNCH_URL, body)
           .then((payload) => {
             store.showToast(launchToastText(t, payload), 'ok')
+            rememberLaunch(memoryKey, sshAlias || '', agentId || '')
             close()
           })
           .catch((error) => setLaunchError(launchErrorDetail(error)))
@@ -3434,6 +3489,7 @@ window.__ModuleLoader__.load({
         prepared
           .then((payload) => {
             store.showToast(startDshDraft(t, payload), 'ok')
+            rememberLaunch(memoryKey, '', DSH_TARGET)
             close()
           })
           .catch((error) => {
@@ -3478,7 +3534,7 @@ window.__ModuleLoader__.load({
         )
       }
 
-      return { buildRequest, busy, launchError, setLaunchError, launch, launchDsh, copyPrompt, manualPrompt, setManualPrompt, retry }
+      return { buildRequest, memoryKey, busy, launchError, setLaunchError, launch, launchDsh, copyPrompt, manualPrompt, setManualPrompt, retry }
     }
 
     /**
@@ -3663,8 +3719,13 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** The SSH hosts the Run on picker offers: configured servers and `hosts`, once each. */
+    function runOnNames(servers, hosts) {
+      return new Set([...servers.map((server) => server.alias.trim()), ...hosts].filter(Boolean))
+    }
+
     function RunOnPicker({ t, servers, hosts, machine, onChange, disabled, onAdd, label = 'launch.machine' }) {
-      const names = new Set([...servers.map((server) => server.alias.trim()), ...hosts].filter(Boolean))
+      const names = runOnNames(servers, hosts)
       return h('label', { className: 'adx-run-on' }, t(label),
         h('select', { className: 'adx-select', value: machine, disabled, onChange: (event) => {
           if (event.target.value === ':add') onAdd()
@@ -3734,8 +3795,15 @@ window.__ModuleLoader__.load({
           textArea.current?.select()
         }
       }, [actions.manualPrompt])
-      const [machine, setMachine] = useState('')
-      const [choice, setChoice] = useState('')
+      const hosts = config.supportsRunOn ? configList(config, 'sshHosts') : []
+      // The row's last launch target: a host no longer offered drops both
+      // picks; an agent no longer offered falls back below (`selected`).
+      const [remembered] = useState(() => {
+        const entry = readLaunchMemory()[actions.memoryKey]
+        return entry && (entry.machine === '' || runOnNames(targets.servers, hosts).has(entry.machine)) ? entry : { machine: '', agent: '' }
+      })
+      const [machine, setMachine] = useState(remembered.machine)
+      const [choice, setChoice] = useState(remembered.agent)
       const shell = config.supportsTerminalTarget && choice === TERMINAL_TARGET
       const probe = useRemoteAgents(shell ? '' : machine, forges)
       const [draft, setDraft] = useState(null)
@@ -3789,7 +3857,7 @@ window.__ModuleLoader__.load({
       }
       return h('div', { className: 'adx-draft' },
         (config.supportsRunOn || targets.servers.length > 0) && h(RunOnPicker, { t, servers: targets.servers,
-          hosts: config.supportsRunOn ? configList(config, 'sshHosts') : [], machine, disabled: busy, onChange: (alias) => {
+          hosts, machine, disabled: busy, onChange: (alias) => {
             setMachine(alias)
             if (!shell) setChoice('')
           } }),
@@ -4074,6 +4142,7 @@ window.__ModuleLoader__.load({
         }),
         close: () => closeMenu(),
         fallbackScenario: 'link',
+        memoryKey: rowLaunchKey(item),
         // An older host has no prompt route; say so instead of a bare HTTP 405.
         dshError: (base) => {
           const staleHost = /405/.test(String(base.message || '')) || base.code === 'http-405'
@@ -4382,6 +4451,7 @@ window.__ModuleLoader__.load({
         buildRequest: (scenarioId) => ({ scenario: scenarioId, section: id, urls: batchUrls }),
         close: () => closeMenu(),
         fallbackScenario: '',
+        memoryKey: sectionLaunchKey(id),
       })
 
       const { busy, launchError, setLaunchError, retry } = actions

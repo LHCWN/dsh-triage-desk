@@ -4167,4 +4167,116 @@ const openSettings = async (harness, t = (key) => key) => {
   }
 }
 
+{
+  // The draft view remembers the Run on host and agent each row was last
+  // launched with, in this browser's storage, after a successful launch only:
+  // a GitHub row, a GitCode row and a group heading each keep their own; a
+  // row never launched, a removed host or an agent no longer offered falls
+  // back to the defaults, and the store is capped.
+  const memoryKey = 'triage-desk:launch-targets:v1'
+  const storage = memoryStorage()
+  const payload = mixedInbox({ review: [pull('review', 1), pull('review', 2), gitcodeRow('review', 17258, { title: 'GitCode PR' })] })
+  const configExtra = { ...runOnConfig, supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'] }
+  const harnessWith = async (extra = {}, agents) => {
+    const harness = settingsHarness({ snapshotPayload: payload, storage, configExtra: { ...configExtra, ...extra }, ...(agents ? { agents } : {}) })
+    harness.host.sshAgents = [{ id: 'claude', label: 'Claude Code' }, { id: 'codex', label: 'Codex' }]
+    await harness.flush()
+    return harness
+  }
+  // Escape closes an open menu the way the user does, which also clears its error.
+  const close = (harness) => { if (harness.listeners('keydown') > 0) harness.dispatch('keydown', null, { key: 'Escape' }) }
+  const openRow = async (harness, title) => {
+    close(harness)
+    harness.click(flattenTree(rowNodes(harness, title)[0].props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn'))
+    await harness.flush()
+  }
+  const openGroup = async (harness) => {
+    close(harness)
+    const section = harness.nodes().find((node) => node.props?.['data-section'] === 'review')
+    harness.click(flattenTree(section.props.children).find((node) => node.type === 'button' && node.props['aria-label'] === 'launch.sectionTitle'))
+    await harness.flush()
+  }
+  const picks = (harness) => [labeledControl(harness, 'launch.machine').props.value, labeledControl(harness, 'launch.agent').props.value]
+  const choose = async (harness, machine, agent) => {
+    harness.change(labeledControl(harness, 'launch.machine'), machine)
+    await harness.flush()
+    harness.change(labeledControl(harness, 'launch.agent'), agent)
+  }
+  const launch = async (harness) => {
+    harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.children.includes('launch.open')))
+    await harness.flush()
+    return harness.launches.at(-1)
+  }
+
+  const harness = await harnessWith()
+  await openRow(harness, 'PR 1')
+  const defaults = picks(harness)
+  assert.deepEqual(defaults, ['', 'claude'], 'a row never launched starts on this computer with the default agent')
+  await choose(harness, 'staging', 'codex')
+  assert.equal(storage.data[memoryKey], undefined, 'picking alone remembers nothing')
+  // A failed launch is not remembered.
+  harness.host.launchError = { code: 'launch-failed', message: 'no terminal' }
+  await launch(harness)
+  harness.host.launchError = null
+  await openRow(harness, 'PR 1')
+  assert.deepEqual(picks(harness), defaults, 'a failed launch leaves the defaults')
+  await choose(harness, 'staging', 'codex')
+  const sent = await launch(harness)
+  assert.equal(sent.body.sshAlias, 'staging')
+  assert.equal(sent.body.agent, 'codex')
+  await openRow(harness, 'PR 1')
+  assert.deepEqual(picks(harness), ['staging', 'codex'], 'the row reopens on the host and agent it was launched with')
+  await openRow(harness, 'PR 2')
+  assert.deepEqual(picks(harness), defaults, 'another row keeps the defaults')
+  // A local launch of a GitCode row, with a non-default agent.
+  await openRow(harness, 'GitCode PR')
+  assert.deepEqual(picks(harness), defaults)
+  harness.change(labeledControl(harness, 'launch.agent'), 'codex')
+  assert.equal((await launch(harness)).body.agent, 'codex')
+  await openRow(harness, 'GitCode PR')
+  assert.deepEqual(picks(harness), ['', 'codex'], 'a GitCode row remembers its local agent')
+  await openRow(harness, 'PR 1')
+  assert.deepEqual(picks(harness), ['staging', 'codex'], 'each row keeps its own')
+  // A group heading, on a configured SSH host with another agent than its own.
+  await openGroup(harness)
+  assert.deepEqual(picks(harness), defaults)
+  await choose(harness, 'builder', 'claude')
+  assert.equal((await launch(harness)).body.sshAlias, 'builder')
+  await openGroup(harness)
+  assert.deepEqual(picks(harness), ['builder', 'claude'], 'a group heading remembers its host and agent')
+  harness.dispose()
+
+  // Another page load reads the same storage; the staging host is gone and
+  // Codex is no longer a local agent.
+  const later = await harnessWith({ sshHosts: ['builder'] }, [state.config.agents[0]])
+  await openRow(later, 'PR 1')
+  assert.deepEqual(picks(later), defaults, 'a removed host falls back to the defaults')
+  await openRow(later, 'GitCode PR')
+  assert.deepEqual(picks(later), defaults, 'an agent no longer offered falls back to the default')
+  await openGroup(later)
+  assert.deepEqual(picks(later), ['builder', 'claude'], 'the group heading survives a reload')
+  later.dispose()
+
+  // Broken storage reads as empty.
+  const broken = settingsHarness({ snapshotPayload: payload, storage: memoryStorage({ [memoryKey]: '{not json' }), configExtra })
+  await broken.flush()
+  await openRow(broken, 'PR 1')
+  assert.deepEqual(picks(broken), defaults, 'unreadable storage keeps the defaults')
+  broken.dispose()
+
+  // The store is capped: the oldest entries go first.
+  const filler = Object.fromEntries(Array.from({ length: 250 }, (_, index) => ['github https://github.com/acme/old/pull/' + index, { machine: '', agent: 'codex' }]))
+  const full = memoryStorage({ [memoryKey]: JSON.stringify(filler) })
+  const capped = settingsHarness({ snapshotPayload: payload, storage: full, configExtra })
+  await capped.flush()
+  await openRow(capped, 'PR 2')
+  capped.change(labeledControl(capped, 'launch.agent'), 'codex')
+  await launch(capped)
+  const kept = Object.keys(JSON.parse(full.data[memoryKey]))
+  assert.equal(kept.length, 200, 'at most 200 rows are remembered')
+  assert.equal(kept.at(-1), 'github ' + payload.sections.find((section) => section.id === 'review').items[1].url, 'the latest launch is kept')
+  assert.ok(!kept.includes('github https://github.com/acme/old/pull/0'), 'the oldest entry is dropped')
+  capped.dispose()
+}
+
 console.log('render smoke OK (%d bytes of markup; settings success/202/failure/discard guard/discovery/pickers/validation, minute tick and menu interactions exercised)', html.length)
