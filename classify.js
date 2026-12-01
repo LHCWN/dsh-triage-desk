@@ -583,8 +583,10 @@ const isBot = (person) => Boolean(person && person.isBot === true)
  * viewer's logins, a bot among them), other people's, and known bots'. A
  * bot's comment is neither feedback nor a reply: CI notices on every push
  * ask nothing of me and answer nobody.
+ * @param {Comment[]} comments
+ * @param {Set<string>} me
  */
-function commentsBy(comments, me) {
+export function commentsBy(comments, me) {
   const split = { mine: [], others: [], bots: [] }
   for (const comment of comments) {
     if (!comment.author) continue

@@ -4,6 +4,7 @@
  * can carry `email`, which never reaches a fact.
  */
 
+import { namedBot } from '../bots.js'
 import { parseSlug } from './slug.js'
 
 /**
@@ -49,19 +50,8 @@ const itemId = (kind, slug, number) => `gitcode:${kind === 'pull' ? 'pr' : 'issu
 /** The login of a GitCode user object, or null. */
 export const loginOf = (user) => (user !== null && typeof user === 'object' && typeof user.login === 'string' && user.login !== '' ? user.login : null)
 
-/**
- * Whether a GitCode account is a bot. GitCode has no bot flag (#70): bot
- * logins mostly contain `bot` or `robot` as a word between separators
- * (`ci-bot-a`, `robot-c`, `cann_robot`), and some bots without one show a
- * `（机器人）` ("robot") suffix in their display name. True for those, else
- * null (unknown), never false: a person whose login merely ends in `bot`
- * (`talbot`) stays a person.
- */
-export function botFlag(user) {
-  const login = loginOf(user) || ''
-  const name = user && typeof user.name === 'string' ? user.name : ''
-  return /(?:^|[-_.])(?:ro)?bots?(?:$|[-_.\d])/i.test(login) || /[(（]\s*机器人\s*[)）]\s*$/.test(name) ? true : null
-}
+/** Whether a GitCode account is a bot, which GitCode doesn't flag (#70): `namedBot`, true or null (unknown), never false. */
+const botFlag = (user) => (namedBot(loginOf(user), user && user.name) ? true : null)
 
 /** A row author: identity only, with the bot flag GitCode lets us tell (`botFlag`). */
 function person(user) {

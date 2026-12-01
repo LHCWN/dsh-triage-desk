@@ -191,7 +191,7 @@ fragment IssueNode on Issue {
   createdAt
   updatedAt
   repository { nameWithOwner isPrivate viewerPermission }
-  author { login ... on User { name } }
+  author { __typename login ... on User { name } }
   labels(first: 10) { nodes { name color } }
   assignees(first: 5) { nodes { login } }
 }

@@ -59,6 +59,20 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
   GitCode's re-reviews come from its logs and comments, for requests you
   accepted, including those whose acceptance a push reset
   ([GitCode](#gitcode-atomgit)).
+- **Bots**: an account is a bot when GitHub reports it as a GitHub App
+  (author type `Bot`), or when its login has `bot`, `bots`, `robot` or
+  `robots` as a whole word: at the start or after a `-`, `_` or `.`, and at
+  the end or before one of those or a digit, as in `ci-bot`,
+  `release-robot`, `bot2` or GitCode's `cann_robot`. The login rule finds
+  machine users, bots that run as ordinary accounts, on both forges; no
+  login is named in advance. `bot` inside a word doesn't count: `abbott`,
+  `bottle`, `robotics`, `talbot` and `cibot` are people, while a person
+  whose login has the word, such as `bot-smith`, is read as a bot, and no
+  setting marks such a login as a person. GitCode
+  has no bot flag, so there a display name ending in `（机器人）` also marks
+  a bot. A login in `meLogins` is always yours, whether it looks like a bot
+  or not. *Count bot reviews as mine* applies to every bot, a machine user's
+  reviews included.
 - **Approvers**: a review row for a PR GitHub reports as approved names who
   approved it, and marks bots, for example `review-app (bot)`. Each reviewer's
   latest approval or change request counts; a later comment does not withdraw
@@ -66,15 +80,14 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
 - **Feedback on my PRs** includes requested changes and new comments, including
   inline replies, on your PRs and drafts. Open the PR conversation from its title or use
   the agent button to draft a reply. Requested changes also link to the files. An approval alone creates no
-  feedback task. A comment from a bot account (GitHub's `Bot` author type) is
+  feedback task. A comment from a bot account (*Bots* above) is
   neither feedback nor your reply, with either *Count bot reviews as mine*
   setting: CI notices posted on every push ask nothing of you and don't answer
-  anyone. A bot that is an ordinary user account (a machine user such as
-  `ci-bot`) still counts on GitHub. If your agent replies through a GitHub
-  App, add its login to `meLogins`, with or without the `[bot]` suffix, so
-  its replies count as yours. When the comments read are all from bots,
-  the `truncated-history` warning says so: a person's older comment wasn't
-  read. A bot's review counts like its comments while *Count bot reviews as
+  anyone. If your agent replies through a bot account, add its login to
+  `meLogins` (a GitHub App's with or without the `[bot]` suffix) so its
+  replies count as yours. When the comments read are all from bots other
+  than your own, the `truncated-history` warning says so: a person's older
+  comment wasn't read. A bot's review counts like its comments while *Count bot reviews as
   mine* is off: one that only comments is neither feedback nor your latest
   activity, while its requested changes are feedback and its approval names
   it among the approvers. With the setting on, a bot's review of any kind is
@@ -86,14 +99,14 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
   to you, and unanswered mentions. When a PR has both feedback and a conflict,
   its feedback row also shows the conflict. A GitHub mention is unanswered
   while none of its latest five comments is yours, or a person's comment is
-  newer than your last one. A comment from a bot account (GitHub's `Bot`
-  author type) is neither a person's comment nor your reply, so a bot's
+  newer than your last one. A comment from a bot account (*Bots* above)
+  is neither a person's comment nor your reply, so a bot's
   comment after your reply, such as a CI notice, doesn't bring the mention
   back. One that @-mentions you (outside code and quotes), such as a failed
   backport, asks you as a person's comment would. If your agent replies
-  through a GitHub App, add its login to `meLogins` so its comments count as
-  your reply. When the five comments read are all from bots and older ones
-  exist, the `truncated-history` warning says so: a person's older comment,
+  through a bot account, add its login to `meLogins` so its comments count as
+  your reply. When the five comments read are all from bots other than your
+  own and older ones exist, the `truncated-history` warning says so: a person's older comment,
   or your reply, wasn't read. GitCode's mentions are unread notifications
   instead ([GitCode](#gitcode-atomgit)).
 - **CI is failing**: red checks on your PRs and on branches, in personal and
@@ -358,10 +371,10 @@ refresh.
   Comments made only of slash commands for GitCode's
   bots (`/lgtm`, `/approve`, `/retest`, `/compile` and the like), yours
   included, are neither feedback nor a reply. A bot's comment is ignored as
-  on GitHub, but GitCode has no bot flag, so an account counts as a bot when
-  its login contains `bot` or `robot` as a word between separators
-  (`ci-bot-a`, `robot-c`, `cann_robot`) or its display name ends in
-  `（机器人）`. If your agent replies through a bot account, add that login to
+  on GitHub. GitCode has no bot flag, so a bot is told by its login, with the
+  same rule as on GitHub (`ci-bot-a`, `robot-c`, `cann_robot`), or by a
+  display name ending in `（机器人）` ([Inbox](#inbox), *Bots*). If your agent
+  replies through a bot account, add that login to
   `forges.gitcode.meLogins` so its replies count as yours.
   Comments are read with their threads up to 150 threads, newest first by
   when the thread started; on a longer pull request the refresh notes that
@@ -1169,7 +1182,7 @@ Fields:
 | `refreshSeconds` | `1200` | Panel auto-refresh interval, 15–3600 s (the form's **Custom…** option takes minutes, 1–60) |
 | `ttlMs` | `max(refreshSeconds, 600)` s, capped at 1 h | Host snapshot cache lifetime |
 | `requireGreenChecks` | `true` | List under "Ready to merge" only with green checks or no checks (pending/red are excluded). A GitCode pull request whose required pipeline hasn't passed (`ci_state_passed`) is excluded with either setting |
-| `includeBotReviews` | `false` | Count reviews from bot accounts as yours on the PRs your searches return. Off, a bot's review that only comments is ignored like its comments, and its approvals and requested changes count as another reviewer's. GitCode has no reviews. Comments from bot accounts are ignored with either setting |
+| `includeBotReviews` | `false` | Count reviews from bot accounts (GitHub Apps and accounts whose login names a bot, see *Bots* under [Inbox](#inbox)) as yours on the PRs your searches return. Off, a bot's review that only comments is ignored like its comments, and its approvals and requested changes count as another reviewer's. GitCode has no reviews. Comments from bot accounts are ignored with either setting |
 | `agents` | installed agents | Agent list (up to 12): `{ id, label, command }`; an empty `command` on a known agent id means its current default; otherwise `command` contains exactly one unquoted `{prompt}` after the executable, as its own word or after `--flag=` (see [Agents](#agents)). Unset, the menu shows the known CLIs that are installed; editing the list in Settings saves it |
 | `defaultAgent` | `dsh` | What a launch opens unless another target is picked: `dsh` (a new DSH chat) or an agent id. An agent that cannot start opens a DSH chat instead, and Settings says so. Launches the host runs (the agent tool) cannot open DSH and use the first installed agent |
 | `terminal` | `auto` | Terminal for launches: `auto` or one of `terminal`, `iterm`, `ghostty`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `alacritty`, `xterm`, `windows-terminal`, `console` (see [Choosing a terminal](#choosing-a-terminal)) |

@@ -2,6 +2,7 @@
  * Triage Desk — GitHub GraphQL nodes to the classifier's forge-neutral facts
  * (shapes in `../../classify.js`).
  */
+import { namedBot } from '../bots.js'
 
 function iso(value) {
   return typeof value === 'string' && value.length > 0 ? value : null
@@ -54,12 +55,19 @@ function assigneesOf(node) {
   return assignees.map((entry) => entry && entry.login).filter(Boolean)
 }
 
+/**
+ * Whether an actor is a bot: a GitHub App's (`Bot`), or a machine user, which
+ * GitHub calls a `User`, whose login names a bot (`namedBot`). Logins only:
+ * comment and review authors carry no display name.
+ */
+const isBotActor = (actor) => actor.__typename === 'Bot' || (actor.__typename === 'User' && namedBot(actor.login))
+
 function authorOf(actor) {
   if (actor === null || actor === undefined) return { login: 'ghost', name: null, isBot: false, avatarUrl: null }
   return {
     login: actor.login || 'ghost',
     name: actor.name || null,
-    isBot: actor.__typename === 'Bot',
+    isBot: isBotActor(actor),
     avatarUrl: actor.avatarUrl || null,
   }
 }
@@ -86,7 +94,7 @@ function actorOf(actor) {
   if (actor === null || actor === undefined) return null
   return {
     login: actor.login || null,
-    isBot: typeof actor.__typename === 'string' ? actor.__typename === 'Bot' : null,
+    isBot: typeof actor.__typename === 'string' ? isBotActor(actor) : null,
   }
 }
 
@@ -138,10 +146,10 @@ function mergeabilityOf(pr) {
 /** GitHub's review decision as the review verdict: no decision (no review required) is not an approval. */
 const approvedOf = (pr) => pr.reviewDecision === 'APPROVED'
 
-/** True when a comment window read some comments, every one a bot's. */
-function onlyBots(connection) {
+/** True when a comment window read some comments, every one a bot's that isn't one of the viewer's logins (`me`). */
+function onlyBots(connection, me) {
   const read = nodesOf(connection)
-  return read.length > 0 && read.every((comment) => comment.author && comment.author.__typename === 'Bot')
+  return read.length > 0 && read.every((comment) => comment.author && isBotActor(comment.author) && !me.has(comment.author.login))
 }
 
 /**
@@ -150,9 +158,9 @@ function onlyBots(connection) {
  * comment, or the viewer's reply, goes unseen. A window with a person's
  * comment decides as it is, so a busy item does not warn.
  */
-export function countMentionTruncated(node, truncated) {
+export function countMentionTruncated(node, truncated, me) {
   const total = node.comments && node.comments.totalCount
-  if (typeof total === 'number' && total > nodesOf(node.comments).length && onlyBots(node.comments)) truncated.mentionBotComments += 1
+  if (typeof total === 'number' && total > nodesOf(node.comments).length && onlyBots(node.comments, me)) truncated.mentionBotComments += 1
 }
 
 /**
@@ -160,11 +168,11 @@ export function countMentionTruncated(node, truncated) {
  * unread, and the comment windows that held only bots' comments: the
  * classifier ignores those, so a person's older comment there goes unseen.
  */
-export function countTruncated(pr, truncated) {
+export function countTruncated(pr, truncated, me) {
   if (hasOlder(pr.reviews)) truncated.reviews += 1
   if (hasOlder(pr.comments)) {
     truncated.comments += 1
-    if (onlyBots(pr.comments)) truncated.botComments += 1
+    if (onlyBots(pr.comments, me)) truncated.botComments += 1
   }
   if (hasOlder(pr.reviewThreads)) truncated.threads += 1
   for (const thread of nodesOf(pr.reviewThreads)) {

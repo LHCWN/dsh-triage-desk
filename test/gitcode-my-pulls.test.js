@@ -172,8 +172,17 @@ test('a bot\'s comment is never feedback and never answers a person, with either
   const noticeAfter = withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), comment(2, 'robot-c', '2026-11-30T11:00:00+08:00'))
   assert.deepEqual(await feedback(noticeAfter), ['atomgit-cli/cli#646 review-feedback'])
   assert.deepEqual(await feedback(noticeAfter, { includeBotReviews: true }), ['atomgit-cli/cli#646 review-feedback'])
-  // A person whose login merely ends in "bot" is a person.
-  assert.deepEqual(await feedback(withComments(comment(1, 'me', '2026-11-30T10:00:00+08:00'), comment(2, 'talbot', '2026-11-30T11:00:00+08:00'))), ['atomgit-cli/cli#646 review-feedback'])
+})
+
+test('a login is a bot\'s when bot or robot is a word of it, between separators; inside a word it is a person\'s', async () => {
+  const after = (login) => feedback(withComments(comment(1, 'me', '2026-11-30T10:00:00+08:00'), comment(2, login, '2026-11-30T11:00:00+08:00')))
+  for (const login of ['cann_robot', 'ci.bot']) assert.deepEqual(await after(login), [], login)
+  for (const login of ['talbot', 'bottle']) assert.deepEqual(await after(login), ['atomgit-cli/cli#646 review-feedback'], login)
+})
+
+test('a person\'s comment in the same second as my reply is answered, as the classifier counts a tie', async () => {
+  assert.deepEqual(await feedback(withComments(comment(1, 'user-a', '2026-11-30T10:00:00+08:00'), comment(2, 'me', '2026-11-30T10:00:00+08:00'))), [])
+  assert.deepEqual(await feedback(withComments(comment(1, 'me', '2026-11-30T10:00:00+08:00'), comment(2, 'user-a', '2026-11-30T10:00:00+08:00'))), [])
 })
 
 test('my own slash command does not answer feedback, and a comment that only starts with a path is not a command', async () => {
