@@ -341,6 +341,8 @@ window.__ModuleLoader__.load({
       'settings.manageAgents': 'Configure local agents',
       'settings.ssh.connected': 'Connected. Available agents: {agents}',
       'settings.ssh.none': 'None found',
+      'settings.ssh.gitcodePresent': 'A GitCode token was found on this host, so agents launched here can call the GitCode API.',
+      'settings.ssh.gitcodeMissing': 'No GitCode token on this host (GC_TOKEN, GITCODE_TOKEN, ATOMGIT_TOKEN or a gc login), so agents launched here can\'t call the GitCode API.',
       'settings.ssh.folderError': 'Line {n}: enter an absolute path or ~/projects.',
       'settings.ssh.folderLimit': 'Enter up to eight folders.',
       'launch.prepare': 'Prepare draft',
@@ -483,6 +485,7 @@ window.__ModuleLoader__.load({
       'settings.scenarioEnabled': 'Enabled',
       'settings.scenarioProtected': '"Just the link" cannot be removed or disabled and must contain {url}.',
       'settings.scenarioPreview': 'Prompt preview',
+      'settings.scenarioPreviewGitcode': 'The preview shows a GitHub row. On a GitCode row an unedited built-in template uses GitCode\'s own text (curl and git instead of gh), and an edited template gets a short GitCode note at the end.',
       'settings.scenarioDefault': 'Default scenario',
       'settings.invalidScenarios': 'Check the scenarios: ids, labels, sections, prompts, and agents.',
     }
@@ -767,6 +770,8 @@ window.__ModuleLoader__.load({
       'settings.manageAgents': '配置本机智能体',
       'settings.ssh.connected': '已连接。可用智能体：{agents}',
       'settings.ssh.none': '未找到',
+      'settings.ssh.gitcodePresent': '此主机上有 GitCode 令牌，在这里启动的智能体可以调用 GitCode API。',
+      'settings.ssh.gitcodeMissing': '此主机上没有 GitCode 令牌（GC_TOKEN、GITCODE_TOKEN、ATOMGIT_TOKEN 或 gc 登录），在这里启动的智能体无法调用 GitCode API。',
       'settings.ssh.folderError': '第 {n} 行：请输入绝对路径或 ~/projects。',
       'settings.ssh.folderLimit': '最多可输入八个文件夹。',
       'launch.prepare': '准备草稿',
@@ -909,6 +914,7 @@ window.__ModuleLoader__.load({
       'settings.scenarioEnabled': '启用',
       'settings.scenarioProtected': '“仅链接”不可删除或禁用，且必须包含 {url}。',
       'settings.scenarioPreview': '提示预览',
+      'settings.scenarioPreviewGitcode': '预览显示的是 GitHub 条目。对于 GitCode 条目，未修改的内置模板使用 GitCode 专用文本（用 curl 和 git 代替 gh），修改过的模板会在末尾附上一段简短的 GitCode 说明。',
       'settings.scenarioDefault': '默认场景',
       'settings.invalidScenarios': '请检查场景：ID、名称、分类、提示和智能体。',
     }
@@ -3405,8 +3411,8 @@ window.__ModuleLoader__.load({
         setResult(null)
         if (!alias) return undefined
         let current = true
-        postJson('/triage-desk/ssh/check', { alias }).then(({ agents }) => {
-          if (current) setResult({ alias, attempt, agents })
+        postJson('/triage-desk/ssh/check', { alias }).then(({ agents, credentials }) => {
+          if (current) setResult({ alias, attempt, agents, credentials })
         }).catch((failure) => {
           if (current) setResult({ alias, attempt, error: failure.message })
         })
@@ -3416,15 +3422,30 @@ window.__ModuleLoader__.load({
         scan: () => setAttempt((value) => value + 1) }
     }
 
-    function RemoteScan({ t, probe }) {
-      const { result, scan } = probe
-      return h('div', { className: 'adx-run-on-status' },
-        h('span', { role: 'status' }, result?.error ? t('settings.manualSshAgent', { error: result.error }) : (result
-          ? t('settings.foundAgents', { n: result.agents.length }) : t('settings.connectionChecking'))),
-        result && outlineButton(t(result.error ? 'launch.retry' : 'settings.scanAgain'), scan))
+    /**
+     * What the SSH host check says about the host's GitCode token, from a host
+     * that reports `credentials`: found or missing (never a value), only while
+     * GitCode is in use (`gitcodeInUse`: a GitCode launch, or GitCode set up
+     * here), so a GitHub-only setup is not told about GitCode.
+     */
+    function sshGitcodeNote(t, credentials, gitcodeInUse) {
+      const state = gitcodeInUse && credentials ? credentials.gitcode : undefined
+      return state === 'present' ? t('settings.ssh.gitcodePresent') : state === 'missing' ? t('settings.ssh.gitcodeMissing') : ''
     }
 
-    function DraftEditor({ t, config, actions, targets, count, group }) {
+    function RemoteScan({ t, probe, gitcodeInUse }) {
+      const { result, scan } = probe
+      const gitcode = result && !result.error ? sshGitcodeNote(t, result.credentials, gitcodeInUse) : ''
+      return [
+        h('div', { key: 'agents', className: 'adx-run-on-status' },
+          h('span', { role: 'status' }, result?.error ? t('settings.manualSshAgent', { error: result.error }) : (result
+            ? t('settings.foundAgents', { n: result.agents.length }) : t('settings.connectionChecking'))),
+          result && outlineButton(t(result.error ? 'launch.retry' : 'settings.scanAgain'), scan)),
+        gitcode ? h('p', { key: 'gitcode', className: 'adx-form-note', role: 'status' }, gitcode) : null,
+      ]
+    }
+
+    function DraftEditor({ t, config, actions, targets, count, group, gitcode }) {
       const textArea = useRef(null)
       useEffect(() => {
         if (actions.manualPrompt !== null) {
@@ -3494,7 +3515,7 @@ window.__ModuleLoader__.load({
         h('label', null, t('launch.agent'), h('select', { className: 'adx-select', value: selected, disabled: busy,
           onChange: (event) => setChoice(event.target.value) },
           !selected && h('option', { value: '', disabled: true }, t('launch.chooseAgent')), options)),
-        !shell && machine && h(RemoteScan, { t, probe }),
+        !shell && machine && h(RemoteScan, { t, probe, gitcodeInUse: gitcode === true }),
         !shell && group && draft && h('span', { className: 'adx-form-note' }, batchActionLabel(t, template || draft.scenario, group, count)),
         !shell && h('label', null, t('launch.prompt'), h('textarea', { className: 'adx-textarea', rows: 6, ref: textArea,
           value: draft?.identity === identity ? draft.prompt : '', disabled: busy || draft?.identity !== identity,
@@ -3860,7 +3881,7 @@ window.__ModuleLoader__.load({
                   launchTargetPicker(t, targets, busy, setMenuAgent),
                   launchVia(t, config, targets),
                 ],
-            config?.supportsEditablePrompt ? h(DraftEditor, { t, config, actions, targets }) :
+            config?.supportsEditablePrompt ? h(DraftEditor, { t, config, actions, targets, gitcode: forgeOf(item) === 'gitcode' }) :
             h(ScenarioActions, { t, config, targets, actions, scenarios: itemScenarios, preferred: taskScenario(section, item) }),
           )
 
@@ -4032,6 +4053,7 @@ window.__ModuleLoader__.load({
       const menuScenarios = sectionScenarios(config, 'section', id)
       const chosen = selected || {}
       const batchUrls = []
+      let batchGitcode = false
       const seen = new Set()
       if (!snoozedView) {
         for (const item of items) {
@@ -4041,6 +4063,7 @@ window.__ModuleLoader__.load({
           if (!launchableForge(config, item, true)) continue
           seen.add(item.id)
           batchUrls.push(item.url)
+          if (forgeOf(item) === 'gitcode') batchGitcode = true
         }
       }
 
@@ -4166,7 +4189,7 @@ window.__ModuleLoader__.load({
             !selectMode && !snoozedView && items.some((item) => optionalReview(id, item))
               ? h('p', { className: 'adx-launch-hint' }, t('launch.optionalHint'))
               : null,
-            config?.supportsEditablePrompt ? h(DraftEditor, { t, config, actions, targets, count: batchUrls.length, group: id }) :
+            config?.supportsEditablePrompt ? h(DraftEditor, { t, config, actions, targets, count: batchUrls.length, group: id, gitcode: batchGitcode }) :
             h(ScenarioActions, { t, config, targets, actions, scenarios: menuScenarios, group: id, count: batchUrls.length }),
           )
       return h(
@@ -4645,19 +4668,24 @@ window.__ModuleLoader__.load({
       return index < 0 ? '' : t('settings.ssh.folderError', { n: index + 1 })
     }
 
-    function SshCheck({ t, alias }) {
+    /** The SSH host check of an older settings layout: the agents found and the GitCode note (`sshGitcodeNote`). */
+    function SshCheck({ t, alias, gitcodeInUse }) {
       const [result, setResult] = useState(null)
       const check = async () => {
         setResult({ loading: true })
         try {
-          const { agents } = await postJson('/triage-desk/ssh/check', { alias })
-          setResult({ text: t('settings.ssh.connected', { agents: agents.map(({ label }) => label).join(', ') || t('settings.ssh.none') }) })
+          const { agents, credentials } = await postJson('/triage-desk/ssh/check', { alias })
+          setResult({
+            text: t('settings.ssh.connected', { agents: agents.map(({ label }) => label).join(', ') || t('settings.ssh.none') }),
+            gitcode: sshGitcodeNote(t, credentials, gitcodeInUse),
+          })
         } catch (error) { setResult({ text: error.message }) }
       }
       return h('div', { className: 'adx-scan' },
         h('button', { className: 'adx-btn adx-btn--outline', type: 'button', onClick: check,
           disabled: !alias || result?.loading }, t(result?.loading ? 'settings.connectionChecking' : 'settings.connectionCheck')),
-        result?.text && h('span', { role: 'status' }, result.text))
+        result?.text && h('span', { role: 'status' }, result.text),
+        result?.gitcode && h('span', { role: 'status' }, result.gitcode))
     }
 
     function RepositoryScan({ t, alias, disabled }) {
@@ -5565,6 +5593,9 @@ window.__ModuleLoader__.load({
                   { className: 'adx-scenario-preview' },
                   h('summary', null, t('settings.scenarioPreview')),
                   h('pre', null, scenarioPreviewText(scenario, configValue(config, 'labels'))),
+                  // The preview is a GitHub row's; a host that launches GitCode rows renders them its own way.
+                  configList(config, 'launchForges').includes('gitcode')
+                    ? h('p', { className: 'adx-form-note' }, t('settings.scenarioPreviewGitcode')) : null,
                 ),
                 h(
                   'div',
@@ -5770,7 +5801,7 @@ window.__ModuleLoader__.load({
               absent && h('option', { value: preference, disabled: true }, probe.result?.agents
                 ? savedLabel + ' · ' + t('launch.notInstalled') : savedLabel),
               found.map(({ id, label }) => h('option', { key: id, value: id }, label)))),
-          h(RemoteScan, { t, probe }),
+          h(RemoteScan, { t, probe, gitcodeInUse: Boolean(state.gitcode && state.gitcode.state !== 'no-token') }),
           server && h('details', { className: 'adx-advanced' },
             h('summary', { className: 'adx-advanced-summary' }, t('settings.ssh.alternatives')),
             remoteCatalog.filter(({ id }) => id !== preference && (server.alternatives.includes(id) ||
@@ -5838,7 +5869,8 @@ window.__ModuleLoader__.load({
             ...(foldersEnabled ? ['alias'] : ['alias', 'cwd']).map((key) => h('label', { key, className: 'adx-launch-agent' },
               t('settings.ssh.' + key),
               h('input', { className: 'adx-input', spellCheck: false, list: key === 'alias' ? 'adx-ssh-hosts' : undefined, value: row[key], onChange: (event) => edit(index, { [key]: event.target.value }) }))),
-            config.supportsEditablePrompt && h(SshCheck, { t, alias: row.alias.trim(), key: row.alias }),
+            config.supportsEditablePrompt && h(SshCheck, { t, alias: row.alias.trim(), key: row.alias,
+              gitcodeInUse: Boolean(state.gitcode && state.gitcode.state !== 'no-token') }),
             foldersEnabled && h('label', { className: 'adx-launch-agent' }, t('settings.ssh.folders'),
               h('textarea', { className: 'adx-textarea', value: row.folders, rows: 2, placeholder: '~/projects', spellCheck: false,
                 'aria-invalid': Boolean(folderError(t, row.folders)), 'aria-describedby': 'adx-folder-error-' + index,

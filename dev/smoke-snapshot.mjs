@@ -1503,6 +1503,14 @@ await check('the tool text names the forge of each source when sources span two 
   }), null, toolNow)
   assert.ok(text.startsWith('Triage Desk — GitHub acme + Fake acme — '), text)
   assert.ok(text.includes('- [Fake acme] group/sub/app #5 — Ready'), text)
+  // Sources of one forge only, even GitCode's: no forge names.
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann', label: 'cann' }
+  const single = formatToolText(toolSnapshot({
+    sources: [cann],
+    sections: [{ id: 'review', items: [{ kind: 'pull', forge: 'gitcode', source: cann, repo: 'cann/ops-nn', number: 7, title: 'Op', reason: 'review-requested', url: 'https://gitcode.com/cann/ops-nn/merge_requests/7' }] }],
+    meta: { forges: { github: { label: 'GitHub' }, gitcode: { label: 'GitCode' } } },
+  }), null, toolNow)
+  assert.ok(single.startsWith('Triage Desk — cann — ') && single.includes('- [cann] cann/ops-nn #7 — Op'), single)
 })
 
 const failed = checks.filter((entry) => entry.ok === false)

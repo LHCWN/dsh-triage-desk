@@ -667,7 +667,7 @@ export function apply(ctx, config = {}) {
       + 'issues in their repositories. Call this before answering '
       + 'questions like "what needs my attention", "what should I review", "can I merge", or '
       + '"what is waiting on me". '
-      + 'Use action "launch" when explicitly asked to open a terminal or coding agent for a GitHub pull request or issue. '
+      + 'Use action "launch" when explicitly asked to open a terminal or coding agent for a GitHub or GitCode pull request or issue. '
       + 'Use target "terminal" for a plain interactive shell. For a coding agent, omit target and optionally provide its agent id. '
       + 'Both open in the local working copy when available, otherwise in the workspace.',
     parameters: {
@@ -678,7 +678,7 @@ export function apply(ctx, config = {}) {
           enum: ['report', 'launch'],
           description: 'What to do: build the triage report (default) or open a terminal for one URL.',
         },
-        url: { type: 'string', description: 'Required with action "launch": the GitHub pull request or issue URL.' },
+        url: { type: 'string', description: 'Required with action "launch": the GitHub or GitCode pull request or issue URL.' },
         target: { type: 'string', enum: ['terminal'], description: 'Set for a plain terminal without a coding agent.' },
         agent: {
           type: 'string',

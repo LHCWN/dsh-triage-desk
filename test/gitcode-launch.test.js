@@ -6,9 +6,12 @@
  * passing through the host.
  */
 import assert from 'node:assert/strict'
-import { afterEach, beforeEach, mock, test } from 'node:test'
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { after, afterEach, beforeEach, mock, test } from 'node:test'
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
-import { BUILTIN_SCENARIOS, FORGE_LAUNCH, parseForgeUrl } from '../launcher.js'
+import { BUILTIN_SCENARIOS, FORGE_LAUNCH, chooseCloneRepo, matchClone, parseForgeUrl, parseSshConfigHosts, remoteToRepo, scanCloneDirs } from '../launcher.js'
 import { launchFor } from './helpers/launch.js'
 import { assertPinned } from './helpers/pinned.js'
 
@@ -244,4 +247,55 @@ test('a GitCode launch script looks the credential up where the agent runs; the 
   assert.ok(!github.scripts.join('\n').includes('td_gc'), 'a GitHub launch has no GitCode lines')
   const githubTerminal = await capturedLaunch({ platform: 'win32', body: { url: GH_PR, target: 'terminal' } })
   assert.ok(!githubTerminal.scripts.join('\n').includes('tdGc'), 'nor a GitHub terminal')
+})
+
+test('GitCode remotes and SSH aliases on gitcode.com and atomgit.com name GitCode repositories', () => {
+  const aliases = parseSshConfigHosts('Host gc-work\n  HostName gitcode.com\nHost ag\n  HostName atomgit.com\nHost gh-work\n  HostName github.com\n')
+  const repo = (url) => {
+    const found = remoteToRepo(url, aliases)
+    return found === null ? null : found.forge + ' ' + found.slug
+  }
+  assert.equal(repo('git@gitcode.com:cann/ops-nn.git'), 'gitcode cann/ops-nn')
+  assert.equal(repo('https://gitcode.com/cann/ops-nn.git'), 'gitcode cann/ops-nn')
+  assert.equal(repo('https://atomgit.com/hf_mirrors/Qwen/Qwen3-0.6B.git'), 'gitcode hf_mirrors/Qwen/Qwen3-0.6B', 'a nested owner')
+  assert.equal(repo('ssh://git@atomgit.com/cann/ops-nn.git'), 'gitcode cann/ops-nn')
+  assert.equal(repo('git@gc-work:cann/ops-nn.git'), 'gitcode cann/ops-nn', 'an alias of gitcode.com')
+  assert.equal(repo('ag:cann/ops-nn'), 'gitcode cann/ops-nn', 'an alias of atomgit.com without a user')
+  assert.equal(repo('git@gh-work:acme/app.git'), 'github acme/app')
+  assert.equal(chooseCloneRepo([{ name: 'origin', url: 'git@gitcode.com:acme/app.git' }], aliases), 'gitcode:acme/app', 'the clone picker answers a GitCode key')
+})
+
+const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'triage-desk-gitcode-clones-'))
+after(() => fs.rm(fixture, { recursive: true, force: true }))
+
+async function checkout(name, remotes) {
+  const dir = path.join(fixture, name)
+  await fs.mkdir(path.join(dir, '.git'), { recursive: true })
+  await fs.writeFile(path.join(dir, '.git', 'config'), Object.entries(remotes).map(([remote, url]) => `[remote "${remote}"]\n\turl = ${url}\n`).join(''))
+  return dir
+}
+
+test('with the same owner/repo on both forges each row opens its own forge\'s clone; a mirror whose origin is GitHub serves GitCode rows', async () => {
+  const githubCopy = await checkout('gh-app', { origin: 'https://github.com/acme/app.git' })
+  const gitcodeCopy = await checkout('gc-app', { origin: 'git@gitcode.com:acme/app.git' })
+  const mirror = await checkout('mirror', { origin: 'git@github.com:acme/mirror.git', gitcode: 'https://atomgit.com/acme/mirror.git' })
+  const { clones } = await scanCloneDirs([fixture])
+  assert.equal(matchClone(clones, 'acme/app')?.path, githubCopy)
+  assert.equal(matchClone(clones, 'gitcode:acme/app')?.path, gitcodeCopy)
+  assert.equal(matchClone(clones, 'acme/mirror')?.path, mirror)
+  assert.equal(matchClone(clones, 'gitcode:acme/mirror')?.path, mirror)
+  const { renderScenarioPrompt } = launchFor({ rows: [] })
+  assert.equal(renderScenarioPrompt({ url: 'https://gitcode.com/acme/app/merge_requests/3' }).repo, 'gitcode:acme/app', 'a GitCode row asks for the GitCode key')
+  // The prompt picks the remote by URL, so the mirror's GitCode remote is used, not origin.
+  assert.match(renderScenarioPrompt({ url: 'https://gitcode.com/acme/mirror/merge_requests/3' }).prompt,
+    /remote whose URL is acme\/mirror on gitcode\.com or atomgit\.com \(`git remote -v`; don't assume `origin`\)/)
+})
+
+test('a row of a self-hosted GitCode (GC_HOST) is refused with the reason, not as an unknown link', async () => {
+  const url = 'https://git.example.com/team/app/merge_requests/4'
+  const rows = [{ section: 'review', item: { id: 'gitcode:pr:team/app#4', forge: 'gitcode', kind: 'pull', repo: 'team/app', number: 4, title: 'Self-hosted', url } }]
+  const { renderScenarioPrompt } = launchFor({ rows })
+  assert.throws(() => renderScenarioPrompt({ url }), (error) => error.code === 'unsupported-host' &&
+    /GitCode on git\.example\.com/.test(error.message) && /gitcode\.com and atomgit\.com/.test(error.message))
+  assert.throws(() => launchFor({ rows: [] }).renderScenarioPrompt({ url }), (error) => error.code === 'bad-url', 'a bare unknown link stays unknown')
 })

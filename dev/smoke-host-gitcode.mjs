@@ -6,8 +6,14 @@
  * requests, its assigned issues and its unread mentions once and prints a
  * summary.
  *
+ * Then, on macOS and Linux, it runs the read commands the built-in GitCode
+ * prompts give an agent (`gitcodeReadCommand`, curl with the header on
+ * stdin and the token in the child's environment only) for each endpoint
+ * they name, on a public repository's pull request and issue, and checks
+ * that `git fetch`'s `refs/merge-requests/<N>/head` is the API's `head.sha`.
+ *
  * GET requests only, about 3 + 6, plus one per review request and two or
- * three per pull request of the account's. It prints where
+ * three per pull request of the account's, plus about 10 for the prompts' commands. It prints where
  * the token came from but never the token, the account's login or any email.
  * Requires a GitCode token and network access. Run with
  * `npm run smoke:host:gitcode`; never part of `npm run check` or CI.
@@ -21,6 +27,7 @@ import { checkGitcodeConnection } from '../forges/gitcode/connection.js'
 import { lookupGitcodeCredential } from '../forges/gitcode/credential.js'
 import { createFetchTransport } from '../forges/gitcode/http.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
+import { GITCODE_API, gitcodeReadCommand } from '../forges/gitcode/prompts.js'
 import { loginShellFor } from '../host/processes.js'
 import { normalizeSettings } from '../settings.js'
 import { classify } from '../classify.js'
@@ -78,3 +85,48 @@ if (connection.state !== 'connected') {
   if (/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.test(people) || people.includes('"email"')) throw new Error('an email reached the facts')
   console.log('privacy: no token and no email in the result')
 }
+
+/**
+ * The prompts' read commands on a public pull request and issue: each must
+ * answer JSON that is not one of GitCode's error shapes.
+ */
+async function promptCommands(token) {
+  if (process.platform === 'win32') {
+    console.log('prompt commands: skipped on Windows (the PowerShell form is checked by npm run smoke:gitcode)')
+    return
+  }
+  const [repo, number] = ['atomgit-cli/cli', 646]
+  const read = (pathAndQuery) => {
+    const command = gitcodeReadCommand('posix').replace(`${GITCODE_API}/<path>`, `${GITCODE_API}/${pathAndQuery}`)
+    const result = spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, GITCODE_TOKEN: token, GC_TOKEN: '' } })
+    let body = null
+    try { body = JSON.parse(result.stdout) } catch { /* reported below */ }
+    const failed = body === null || (body && !Array.isArray(body) && (body.error_code || body.error_message || body.status >= 400 || body.message))
+    console.log('  GET %s: %s', pathAndQuery.replace(/\?.*/, ''), failed ? 'FAILED ' + String(result.stdout).slice(0, 160) : Array.isArray(body) ? `${body.length} entries` : 'object')
+    if (failed) process.exitCode = 1
+    return body
+  }
+  console.log('prompt commands (POSIX, %s):', repo)
+  const pull = read(`repos/${repo}/pulls/${number}`)
+  read(`repos/${repo}/pulls/${number}/files`)
+  read(`repos/${repo}/pulls/${number}/comments?direction=desc&per_page=2`)
+  read(`repos/${repo}/pulls/${number}/operate_logs?per_page=2`)
+  read(`repos/${repo}/labels`)
+  const issues = read(`repos/${repo}/issues?state=open&per_page=2`)
+  const issue = Array.isArray(issues) && issues[0] ? issues[0].number : null
+  if (issue !== null) {
+    read(`repos/${repo}/issues/${issue}`)
+    read(`repos/${repo}/issues/${issue}/comments`)
+  }
+  const runs = gitcodeReadCommand('posix').replace(`${GITCODE_API}/<path>`, `https://api.gitcode.com/api/v8/repos/${repo}/actions/runs?pull_request_id=${number}`)
+  const ran = spawnSync('/bin/sh', ['-c', runs], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, GITCODE_TOKEN: token, GC_TOKEN: '' } })
+  console.log('  GET (v8) actions/runs: %s', /"workflow_runs"/.test(ran.stdout) ? 'object' : 'FAILED ' + ran.stdout.slice(0, 160))
+  // The checkout step: the head ref, anonymously, as the agent's git would fetch it.
+  const remote = spawnSync('git', ['ls-remote', `https://gitcode.com/${repo}.git`, `refs/merge-requests/${number}/head`], { encoding: 'utf8', timeout: 60_000 })
+  const advertised = remote.stdout.split(/\s+/)[0] || ''
+  const head = pull && pull.head ? pull.head.sha : ''
+  console.log('  refs/merge-requests/%d/head %s head.sha', number, advertised !== '' && advertised === head ? 'equals' : 'DIFFERS FROM')
+  if (advertised === '' || advertised !== head) process.exitCode = 1
+}
+
+if (connection.state === 'connected' && credential !== null) await promptCommands(credential.token)

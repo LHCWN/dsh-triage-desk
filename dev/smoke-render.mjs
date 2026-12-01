@@ -623,7 +623,7 @@ function settingsHarness({
       if (url === '/triage-desk/ssh/check') {
         (host.probed ??= []).push(JSON.parse(options.body).alias)
         return Promise.resolve(host.sshError ? response(502, { error: { message: host.sshError } }) :
-          response(200, { ok: true, agents: host.sshAgents ?? [{ id: 'claude', label: 'Claude Code' }] }))
+          response(200, { ok: true, agents: host.sshAgents ?? [{ id: 'claude', label: 'Claude Code' }], ...(host.sshCredentials ? { credentials: host.sshCredentials } : {}) }))
       }
       if (url === '/triage-desk/clones?refresh=1&sshAlias=old') {
         return Promise.resolve(response(200, { ok: true, clones: [{ repo: 'acme/widgets', path: '/original/fork' }] }))
@@ -3071,7 +3071,8 @@ const openSettings = async (harness) => {
 {
   // GitHub and GitCode together: chips and row tags name the forge, rows
   // carry a forge mark, and a GitCode row cannot launch on a host that lists
-  // only GitHub; the section group leaves it out.
+  // only GitHub (one from before GitCode could launch); the section group
+  // leaves it out.
   const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
   const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
   const gitcodeRow = {
@@ -3250,8 +3251,8 @@ const openSettings = async (harness) => {
   // GitCode's re-reviews next to GitHub's, read with the real EN and ZH
   // dictionaries: each GitCode row carries its forge mark and source tag and
   // the same reason text as a GitHub row (new commits, the author's reply,
-  // the reply muted), its exact reason in the tooltip; GitCode rows can't
-  // launch, and the section group leaves them out.
+  // the reply muted), its exact reason in the tooltip; GitCode rows launch
+  // like GitHub's, and the section group includes them.
   const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
   const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
   const onGitcode = (number, extra) => ({
@@ -3276,7 +3277,7 @@ const openSettings = async (harness) => {
   }
   for (const lang of ['en', 'zh']) {
     const tr = dictionaryT(lang)
-    const harness = settingsHarness({ snapshotPayload: mixed, scenarios: defaultScenarios(), t: tr, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+    const harness = settingsHarness({ snapshotPayload: mixed, scenarios: defaultScenarios(), t: tr, configExtra: { supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'] } })
     await harness.flush()
     const rowNode = (title) => rowNodes(harness, title)[0]
     const rowText = (title) => flattenTree(rowNode(title).props.children)
@@ -3291,8 +3292,8 @@ const openSettings = async (harness) => {
     for (const title of ['GitCode re-review 41', 'GitCode re-review 42']) {
       assert.equal(rowText(title).find((node) => node?.props?.className === 'adx-forge-mark').props['aria-label'], tr('row.forge', { forge: 'GitCode' }), title + ' names GitCode')
       const launch = rowText(title).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn')
-      assert.equal(launch.props.disabled, true, title + ' cannot launch yet (#75)')
-      assert.equal(launch.props.title, tr('launch.forgeUnavailable', { forge: 'GitCode' }))
+      assert.equal(launch.props.disabled, false, title + ' launches')
+      assert.equal(launch.props.title, tr('launch.title'))
     }
     assert.deepEqual(inboxView(harness).rows.filter((title) => title.includes('re-review')), ['GitHub re-review 8', 'GitCode re-review 41', 'GitCode re-review 42'])
     // A log too long to decide is a limit of GitCode's refresh, in words.
@@ -3304,10 +3305,11 @@ const openSettings = async (harness) => {
     const section = harness.nodes().find((node) => node.props?.['data-section'] === 'rereview')
     harness.click(flattenTree(section.props.children).find((node) => node.type === 'button' && node.props['aria-label'] === tr('launch.sectionTitle')))
     const options = flattenTree(scenarioPicker(harness).props.children).filter((child) => typeof child === 'string')
-    assert.ok(options.some((option) => option.startsWith(tr('launch.rereviewOne', { n: 1 }))), lang + ': the group counts only the GitHub row: ' + options.join(' | '))
+    assert.ok(options.some((option) => option.startsWith(tr('launch.rereview', { n: 3 }))), lang + ': the group counts the GitCode rows too: ' + options.join(' | '))
     harness.click(menuAction(harness, tr('launch.prepare')))
     await harness.flush()
-    assert.deepEqual(harness.launches.at(-1).body.urls, ['https://github.com/acme/app/pull/8'], lang + ': the group leaves the GitCode rows out')
+    assert.deepEqual(harness.launches.at(-1).body.urls, ['https://github.com/acme/app/pull/8', 'https://gitcode.com/cann/ops-nn/merge_requests/41', 'https://gitcode.com/cann/ops-nn/merge_requests/42'],
+      lang + ': one request for a group spanning forges; the host renders a heading per forge')
     harness.dispose()
   }
 }
@@ -3322,6 +3324,139 @@ const openSettings = async (harness) => {
     assert.ok(!text.some((node) => typeof node === 'string' && node.startsWith('source.onForge')), title + ' has no forge tag')
   }
   harness.dispose()
+}
+
+{
+  // GitCode rows launch on a host that lists GitCode (#75), read with the real
+  // EN and ZH dictionaries: the row's launch button and its menu, the prompt
+  // preview the host renders for the row (POSIX for an SSH host), a plain
+  // terminal, a mixed group as one request, and a GitHub-only inbox unchanged.
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
+  const gitcodeUrl = 'https://gitcode.com/cann/ops-nn/merge_requests/17258'
+  const gitcodeRow = {
+    ...pull('review', 17258), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#17258',
+    title: 'GitCode PR', url: gitcodeUrl, reasonDetail: 'direct approval request',
+  }
+  const mixed = {
+    ...inbox({ review: [pull('review', 1), gitcodeRow] }),
+    sources: [tester, acme, gitcodeMe, cann],
+    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
+  }
+  // On Windows the local draft is PowerShell and an SSH host's POSIX: switching renders the GitCode row again.
+  const configExtra = { ...runOnConfig, platform: 'win32', supportsTerminalTarget: true, supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'] }
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    const harness = settingsHarness({ snapshotPayload: mixed, scenarios: defaultScenarios(), t: tr, prompt: 'Review GitCode pull request ' + gitcodeUrl, configExtra })
+    await harness.flush()
+    const launchButton = (title) => flattenTree(rowNodes(harness, title)[0].props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn')
+    for (const title of ['GitCode PR', 'PR 1']) {
+      assert.equal(launchButton(title).props.disabled, false, lang + ': ' + title + ' launches')
+      assert.equal(launchButton(title).props.title, tr('launch.title'))
+    }
+    harness.click(launchButton('GitCode PR'))
+    await harness.flush()
+    const prompts = () => harness.launches.filter((request) => request.url === '/triage-desk/prompt')
+    assert.equal(prompts().at(-1).body.url, gitcodeUrl, lang + ': the preview is rendered for the GitCode row')
+    assert.equal(prompts().at(-1).body.sshAlias, undefined)
+    assert.equal(labeledControl(harness, tr('launch.prompt'), 'textarea').props.value, 'Review GitCode pull request ' + gitcodeUrl, lang + ': the host\'s text is previewed')
+    assert.ok(harness.text().includes(tr('launch.open')) && harness.text().includes(tr('launch.copyPrompt')), lang)
+    harness.change(labeledControl(harness, tr('launch.machine')), 'builder')
+    await harness.flush()
+    assert.equal(prompts().at(-1).body.sshAlias, 'builder', lang + ': an SSH host gets its own (POSIX) rendering')
+    assert.equal(prompts().at(-1).body.url, gitcodeUrl)
+    harness.change(labeledControl(harness, tr('launch.machine')), '')
+    await harness.flush()
+    harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.children.includes(tr('launch.open'))))
+    await harness.flush()
+    let request = harness.launches.at(-1)
+    assert.equal(request.url, '/triage-desk/launch')
+    assert.equal(request.body.url, gitcodeUrl, lang + ': the launch names the GitCode row; the host knows its forge')
+    assert.equal(request.body.section, 'review')
+    // A plain terminal for the GitCode row.
+    harness.store.set({ openMenu: null })
+    await harness.flush()
+    harness.click(launchButton('GitCode PR'))
+    await harness.flush()
+    const terminal = flattenTree(labeledControl(harness, tr('launch.agent')).props.children).find((node) => node.type === 'option' && node.props.children.includes(tr('launch.terminalTarget')))
+    harness.change(labeledControl(harness, tr('launch.agent')), terminal.props.value)
+    harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.children.includes(tr('launch.open'))))
+    await harness.flush()
+    request = harness.launches.at(-1)
+    assert.equal(request.body.target, 'terminal', lang)
+    assert.equal(request.body.url, gitcodeUrl, lang)
+    // The group spans both forges: one request with both rows.
+    harness.store.set({ openMenu: null })
+    await harness.flush()
+    const section = harness.nodes().find((node) => node.props?.['data-section'] === 'review')
+    harness.click(flattenTree(section.props.children).find((node) => node.type === 'button' && node.props['aria-label'] === tr('launch.sectionTitle')))
+    await harness.flush()
+    assert.deepEqual(prompts().at(-1).body.urls, ['https://github.com/acme/app/pull/1', gitcodeUrl], lang + ': the group preview includes the GitCode row')
+    harness.dispose()
+  }
+  // The scenario editor says GitCode rows render their own text, only on a host that launches them.
+  for (const [launchForges, shown] of [[['github', 'gitcode'], true], [['github'], false]]) {
+    const harness = settingsHarness({ snapshotPayload: inbox(), scenarios: defaultScenarios(), t: dictionaryT('zh'), configExtra: { supportsGitcodeConnection: true, launchForges } })
+    await harness.flush()
+    harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === dictionaryT('zh')('page.settings')))
+    await harness.flush()
+    harness.click(harness.nodes().find((node) => node.type === 'button' && node.props.className === 'adx-scenario-toggle'))
+    assert.equal(harness.text().includes(dictionaryT('zh')('settings.scenarioPreviewGitcode')), shown, String(launchForges))
+    harness.dispose()
+  }
+  assert.ok(dictionaryT('zh')('settings.scenarioPreviewGitcode').includes('GitCode') && !dictionaryT('zh')('settings.scenarioPreviewGitcode').startsWith('settings.'))
+}
+
+{
+  // The SSH host check names the host's GitCode token only as found or missing
+  // (never a value), and only while GitCode is in use: in Settings while
+  // GitCode is set up here, in a launch menu for a GitCode row.
+  const ssh = { ...runOnConfig, supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'] }
+  // The agents line, then the GitCode note in its own line.
+  const status = (harness) => {
+    const lines = harness.nodes().filter((node) => node.props?.role === 'status').map((node) => flattenTree(node.props.children).join(''))
+    const at = lines.findIndex((line) => line.startsWith('settings.foundAgents'))
+    assert.notEqual(at, -1, 'the agents line is shown')
+    return lines.slice(at, at + 2).join(' | ')
+  }
+  for (const [credentials, connection, expected] of [
+    [{ gitcode: 'present' }, 'connected', 'settings.ssh.gitcodePresent'],
+    [{ gitcode: 'missing' }, 'connected', 'settings.ssh.gitcodeMissing'],
+    [{ gitcode: 'missing' }, 'no-token', null],
+    [undefined, 'connected', null],
+  ]) {
+    const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: ssh })
+    harness.host.gitcode = { state: connection, source: null, host: 'gitcode.com', login: connection === 'connected' ? 'gc-user' : null, orgs: [] }
+    harness.host.sshCredentials = credentials
+    await harness.flush()
+    harness.click(harness.nodes().find((node) => node.props?.['aria-label'] === 'page.settings'))
+    await harness.flush()
+    harness.change(labeledControl(harness, 'launch.machine'), 'builder')
+    await harness.flush()
+    const text = status(harness)
+    if (expected === null) assert.ok(!text.includes('settings.ssh.gitcode'), text)
+    else assert.ok(text.endsWith(' | ' + expected), text)
+    harness.dispose()
+  }
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeRow = { ...pull('review', 7), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#7', title: 'GitCode PR', url: 'https://gitcode.com/cann/ops-nn/merge_requests/7' }
+  for (const [title, expected] of [['GitCode PR', 'settings.ssh.gitcodeMissing'], ['PR 1', null]]) {
+    const harness = settingsHarness({ snapshotPayload: { ...inbox({ review: [pull('review', 1), gitcodeRow] }), sources: [tester, cann] }, configExtra: ssh })
+    harness.host.sshCredentials = { gitcode: 'missing' }
+    await harness.flush()
+    harness.click(flattenTree(rowNodes(harness, title)[0].props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn'))
+    await harness.flush()
+    harness.change(labeledControl(harness, 'launch.machine'), 'builder')
+    await harness.flush()
+    const text = status(harness)
+    if (expected === null) assert.ok(!text.includes('settings.ssh.gitcode'), title + ': a GitHub row is not told about GitCode: ' + text)
+    else assert.ok(text.endsWith(' | ' + expected), title + ': ' + text)
+    harness.dispose()
+  }
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    for (const key of ['settings.ssh.gitcodePresent', 'settings.ssh.gitcodeMissing', 'settings.scenarioPreviewGitcode']) assert.notEqual(tr(key), key, lang + ': ' + key)
+  }
 }
 
 console.log('render smoke OK (%d bytes of markup; settings success/202/failure/discard guard/discovery/pickers/validation, minute tick and menu interactions exercised)', html.length)

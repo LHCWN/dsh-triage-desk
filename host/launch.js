@@ -108,6 +108,24 @@ export function createLaunch({
     return { link, entry }
   }
 
+  /**
+   * A row the snapshot lists whose link its forge's launcher does not parse,
+   * such as a self-hosted GitCode's (GC_HOST): refused with the reason.
+   */
+  const unsupportedHost = (url, entry) => {
+    const forge = forgeLaunch(entry.item.forge || GITHUB, forges)
+    let host = ''
+    try {
+      host = new URL(url).hostname
+    } catch {
+      // not a URL: the generic answer below
+    }
+    if (forge === null || host === '') return null
+    const hosts = forge.remoteHosts.any.filter((name) => !name.startsWith('www.'))
+    const list = hosts.length > 1 ? hosts.slice(0, -1).join(', ') + ' and ' + hosts.at(-1) : hosts[0]
+    return new LaunchError('unsupported-host', `launching from ${forge.label} on ${host} is not supported: agents launch only from rows on ${list}`)
+  }
+
   const resolveScenario = (body, context) => {
     const requested = typeof body.scenario === 'string' ? body.scenario.trim() : ''
     if (requested !== '') {
@@ -171,6 +189,10 @@ export function createLaunch({
    */
   const itemLaunchContext = (body, url) => {
     const { link, entry: snapshotEntry } = lookupLink(url)
+    if (link === null && snapshotEntry !== null) {
+      const refused = unsupportedHost(url, snapshotEntry)
+      if (refused !== null) throw refused
+    }
     if (link === null) return null
     const item = { url, forge: link.forge }
     if (snapshotEntry !== null) {
@@ -310,7 +332,10 @@ export function createLaunch({
 
   const launchShell = async (body, signal) => {
     const urls = Array.isArray(body.urls) ? body.urls : [body.url]
-    const links = urls.map((url) => (typeof url === 'string' ? lookupLink(url.trim()).link : null))
+    const looked = urls.map((url) => (typeof url === 'string' ? { url: url.trim(), ...lookupLink(url.trim()) } : null))
+    const refused = looked.find((entry) => entry !== null && entry.link === null && entry.entry !== null)
+    if (refused) throw unsupportedHost(refused.url, refused.entry) ?? new LaunchError('bad-url', 'choose a pull request or issue of a known forge')
+    const links = looked.map((entry) => entry?.link ?? null)
     if (!links.length || links.includes(null)) throw new LaunchError('bad-url', 'choose a pull request or issue of a known forge')
     const keys = links.map((link) => repoKey(link.forge, link.slug))
     const repo = keys.every((key) => sameRepoKey(key, keys[0])) ? keys[0] : ''
