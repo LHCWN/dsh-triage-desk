@@ -1233,8 +1233,7 @@ Development needs Node 22 (the CI version) or later. The pre-commit hook runs `n
 (`git config core.hooksPath .githooks`). CI (`.github/workflows/check.yml`) runs
 the same command with `npm ci` on ubuntu and Windows (`check` and
 `check (windows-latest)`, which include `smoke:paste`, `smoke:windows` and
-`smoke:gitcode`), and runs `smoke:paste` and `smoke:gitcode` on macOS as
-`paste (macos-latest)`.
+`smoke:gitcode`), and runs `smoke:paste` on macOS as `paste (macos-latest)`.
 Checks that need a POSIX shell, macOS, or symlink rights run only where those
 exist; each such skip is commented in the smoke. Pull requests from organization members also get an automated review
 from the DeepSeek review bot (`.github/workflows/deepseek-review.yml`); it reads
