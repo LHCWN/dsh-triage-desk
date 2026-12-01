@@ -304,8 +304,9 @@ approver (`approval_reviewers`) and tester (`testers`), each with an `accept`
 flag. A pull request where you already accepted every role that names you is
 not awaiting you; the row's reason names the role ("direct approval
 request"). A pull request closed or merged since it was listed is dropped. A
-row whose detail read failed is still shown, with the role of the list it came
-from, and the refresh is marked incomplete. `need_my_review` lists the pull
+listed row whose detail read failed, or names you in no role, is still shown,
+with the role of the list it came from; a failed read also marks the refresh
+incomplete. `need_my_review` lists the pull
 requests naming you as approver, `need_my_approve` those naming you as
 reviewer, and both keep a request you accepted. `assigned_to_me` isn't read:
 it lists pull requests that name you in no role.
@@ -325,9 +326,6 @@ read on the next refresh (`notified-deferred`, shown as a limit). Limits: a
 request to test is found only while its notification is less than 30 days
 old (notifications older than that are ignored even if GitCode sends them),
 and only if GitCode sent one.
-
-Where the detail read doesn't name you in any role, the row is shown rather
-than dropped.
 
 *To be confirmed from real use* ([#84](https://github.com/LHCWN/dsh-triage-desk/issues/84)):
 whether GitCode notifies a tester added after the pull request was opened.

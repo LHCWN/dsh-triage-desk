@@ -362,8 +362,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     })),
     {
       // `state=open` is every issue nobody closed, one in a "done" workflow
-      // state included: these rows carry no `issue_state`, and ordinary
-      // repositories have no workflow states (issue 94). `state=progressing`
+      // state included: these rows carry no `issue_state` (issue 94), so
+      // that can't be told without a read per issue. `state=progressing`
       // is rejected with a 400 although documented (#70).
       list: 'assignedIssues',
       path: '/user/issues',
