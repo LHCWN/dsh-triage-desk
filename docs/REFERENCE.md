@@ -237,7 +237,8 @@ same account. They are looked for in:
 `git.example.com:8443`, is kept, and links must be on the same port, a link
 without one being on 443 for https); as in `gc`, the
 token variables then don't count and the token comes from the `gc` login for
-that host. A `GC_HOST` that is not a host name (such as `localhost:8080`)
+that host. A `GC_HOST` that is not a host name with a dot (such as
+`localhost:8080`, rejected for having no dot, not for its port)
 finds no token at all, so a self-hosted token never reaches the public API.
 The Settings card shows which variable was used (or "the gc
 login"), never the token, and names the host `GC_HOST` sets whether or not
