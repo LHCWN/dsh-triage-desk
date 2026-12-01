@@ -402,7 +402,10 @@ links under its own heading, with GitCode's tooling note under GitCode's.
   calls `gc api <path>` (`gitcode api` on Windows, where `gc` is PowerShell's
   `Get-Content`), which signs in by itself, so no agent reads the `gc` login
   file. Commands use PowerShell 5.1 syntax (`curl.exe`, `'@-'`,
-  `$OutputEncoding` set to ASCII, `[IO.File]::WriteAllText` without a
+  `$OutputEncoding` set to ASCII, the console's UTF-8 input encoding
+  swapped for one without a byte-order mark when its code page is 65001,
+  since PowerShell 5.1 would otherwise send one in front of the header,
+  `[IO.File]::WriteAllText` without a
   byte-order mark) only for an agent on a local Windows computer, and POSIX
   syntax everywhere else, SSH hosts included, also from a Windows computer.
   A DSH chat or copied prompt on Windows gets the PowerShell form.

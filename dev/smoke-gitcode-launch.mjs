@@ -159,9 +159,14 @@ async function posixCredentialCases() {
         ['a profile stuck in a loop, without timeout(1)', 'while :; do :; done\n', true],
         ...(mac || !which('timeout') ? [] : [['a profile waiting on a command', 'sleep 30\n', false]]),
       ]
-      for (const [what, text, withoutTimeout] of stuck) {
+      // An interactive probe shell (bash or zsh -lic) ignores SIGTERM, so it must be stopped with SIGKILL.
+      if (shellName === 'bash' && !mac && awk === awks[0][1]) {
+        stuck.push(['an interactive login shell stuck in .bash_profile', 'while :; do :; done\n', false, shell, '.bash_profile'],
+          ['an interactive login shell stuck in .bash_profile, without timeout(1)', 'while :; do :; done\n', true, shell, '.bash_profile'])
+      }
+      for (const [what, text, withoutTimeout, probeShell = loginShell, file = profile] of stuck) {
         const started = Date.now()
-        out = await run(what, { files: { [profile]: text }, env: { GITCODE_TOKEN: 'env-gitcode-token' }, expect: 'env-gitcode-token', probeSeconds: 1, withoutTimeout })
+        out = await runPosix({ name: tag + ': ' + what, shell, platform, awk, loginShell: probeShell, files: { [file]: text }, env: { GITCODE_TOKEN: 'env-gitcode-token' }, expect: 'env-gitcode-token', probeSeconds: 1, withoutTimeout })
         assert.match(out, /agent: token ok/, tag + ': ' + what + out)
         assert.ok(Date.now() - started < 8000, `${tag}: ${what}: the launch went on after the probe's limit (${Date.now() - started} ms)`)
       }
@@ -366,6 +371,17 @@ async function curlCases() {
     : 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]')
   const base = `http://127.0.0.1:${read.port}/api/v5`
   const command = gitcodeReadCommand(shell).replace(`${GITCODE_API}/<path>`, `${base}/repos/acme/app/pulls/1?state=open&per_page=1`)
+  if (windows) {
+    // What the guard against a byte-order mark answers on this machine: the
+    // encodings, and what the pipe sends without it (logged, not asserted).
+    const encodings = await runAgentCommand("'console input ' + [Console]::InputEncoding.CodePage + ' (preamble ' + [Console]::InputEncoding.GetPreamble().Length + '), output ' + [Console]::OutputEncoding.CodePage + ', $OutputEncoding ' + $OutputEncoding.WebName", {})
+    console.log('PowerShell encodings: %s', encodings.output.trim())
+    const guard = /try \{ if \(\[Console\]::InputEncoding\.CodePage -eq 65001\) \{[^}]*\} \} catch \{ \}; /
+    assert.match(command, guard)
+    await runAgentCommand(command.replace(guard, ''), { GITCODE_TOKEN: TOKEN })
+    const unguarded = headerLines(read.requests.at(-1)).find((line) => /authorization/i.test(line.toString('latin1')))
+    console.log('without the guard the header line starts with: %s', unguarded ? unguarded.subarray(0, 4).toString('hex') : 'no header')
+  }
   for (const [label, env] of [['GITCODE_TOKEN', { GITCODE_TOKEN: TOKEN }], ['GC_TOKEN only', { GC_TOKEN: TOKEN }]]) {
     const before = read.requests.length
     const result = await runAgentCommand(command, env)

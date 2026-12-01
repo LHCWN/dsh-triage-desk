@@ -179,7 +179,8 @@ test('the token stays out of command arguments: stdin header, no redirects, body
       assert.ok(text.includes(`printf 'Authorization: Bearer %s\\n' "\${GITCODE_TOKEN:-$GC_TOKEN}" | curl -sS -H @- `), name)
       assert.ok(text.includes('`gc api <path>`'), name + ': the gc fallback')
     } else {
-      assert.ok(text.includes('$OutputEncoding = [Text.Encoding]::ASCII; "Authorization: Bearer $(if ($env:GITCODE_TOKEN) { $env:GITCODE_TOKEN } else { $env:GC_TOKEN })" | curl.exe -sS -H \'@-\' '), name)
+      // A UTF-8 console code page (65001) would put a byte-order mark in front of the header (measured on windows-latest).
+      assert.ok(text.includes('$OutputEncoding = [Text.Encoding]::ASCII; try { if ([Console]::InputEncoding.CodePage -eq 65001) { [Console]::InputEncoding = [Text.UTF8Encoding]::new($false) } } catch { }; "Authorization: Bearer $(if ($env:GITCODE_TOKEN) { $env:GITCODE_TOKEN } else { $env:GC_TOKEN })" | curl.exe -sS -H \'@-\' '), name)
       assert.doesNotMatch(text, /[^.]curl -|`gc /, name + ': curl.exe and gitcode in PowerShell')
       assert.ok(text.includes('`gitcode api <path>`') && text.includes('UTF8Encoding]::new($false)'), name)
     }

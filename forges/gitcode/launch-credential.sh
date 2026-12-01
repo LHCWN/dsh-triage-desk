@@ -99,20 +99,25 @@ END {
   print "the gc login"; print v
 }'
 
-# Runs a command for at most td_gc_timeout seconds, so a login shell stuck in
-# its rc files can't hold a launch or the SSH host check up. GNU and busybox
-# timeout(1) stop the command's whole process group, so a command the rc file
-# started can't keep the output pipe open; without timeout (macOS) a watchdog
-# stops the shell itself, and a command it started may still keep the pipe
-# open until it ends. dev/smoke-gitcode-launch.mjs checks both kinds of stall.
+# Runs a command for at most td_gc_timeout seconds (one more to die), so a
+# login shell stuck in its rc files can't hold a launch or the SSH host check
+# up. timeout(1) sends SIGTERM to the command's process group, which stops a
+# command an rc file started (it would keep the output pipe open), then
+# SIGKILL a second later (`-k 1`), because an interactive bash or zsh (the
+# -lic probe) ignores SIGTERM (bash(1) and zshmisc(1), SIGNALS); measured with
+# uutils timeout 0.10 for a profile running `sleep 30` and for an interactive
+# shell looping in its profile. A timeout(1) without -k (an old busybox) is
+# not used. Without one (macOS) a watchdog stops the shell the same way, and a
+# command it started may keep the pipe open until it ends.
+# dev/smoke-gitcode-launch.mjs checks each case.
 td_gc_run() {
-  if command -v timeout >/dev/null 2>&1; then
-    timeout "$td_gc_timeout" "$@"
+  if command -v timeout >/dev/null 2>&1 && timeout -k 1 1 true 2>/dev/null; then
+    timeout -k 1 "$td_gc_timeout" "$@"
     return
   fi
   "$@" &
   td_gc_pid=$!
-  { sleep "$td_gc_timeout"; kill "$td_gc_pid" 2>/dev/null; } </dev/null >/dev/null 2>&1 &
+  { sleep "$td_gc_timeout"; kill "$td_gc_pid" 2>/dev/null; sleep 1; kill -9 "$td_gc_pid" 2>/dev/null; } </dev/null >/dev/null 2>&1 &
   td_gc_watch=$!
   wait "$td_gc_pid" 2>/dev/null || :
   kill "$td_gc_watch" 2>/dev/null || :

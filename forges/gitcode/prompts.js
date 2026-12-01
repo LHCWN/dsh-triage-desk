@@ -37,11 +37,18 @@
  *   (about_Aliases), so the command names `curl.exe`; `@-` is quoted because
  *   a bare `@` begins splatting (about_Splatting). Piping a string to a
  *   native program encodes it with `$OutputEncoding` and ends it with a line
- *   break (about_Character_Encoding, 5.1); the command sets ASCII, which has
- *   no byte-order mark. curl reads the header file in text mode
- *   (`FOPEN_READTEXT`, and stdin is not switched to binary for `-H`), so the
- *   C runtime turns the CRLF into LF; the Windows run of the same smoke
- *   records the bytes curl.exe actually sends. `Out-File` and
+ *   break (about_Character_Encoding, 5.1); the command sets ASCII. Measured
+ *   on windows-latest (PowerShell 5.1, curl 8.21): the CRLF arrives as LF
+ *   (curl reads the header file in text mode, `FOPEN_READTEXT`), but a UTF-8
+ *   byte-order mark came first even with `$OutputEncoding` ASCII. .NET
+ *   Framework opens a child's stdin writer with `Console.InputEncoding` and
+ *   flushes it at once (`AutoFlush`), which writes the encoding's preamble:
+ *   with console code page 65001 (Windows' "UTF-8 for worldwide language
+ *   support" option, `chcp 65001`) that is a BOM. So the command swaps that
+ *   encoding for a UTF-8 one without a preamble when the code page is 65001
+ *   (the same code page, so the console is unchanged), and ignores a host
+ *   without a console. The Windows run of the same smoke records the bytes
+ *   curl.exe sends. `Out-File` and
  *   `Set-Content -Encoding UTF8` write a byte-order mark in 5.1, so body files
  *   are written with `[IO.File]::WriteAllText` and a `UTF8Encoding` without one.
  */
@@ -56,7 +63,8 @@ export const GITCODE_API = 'https://api.gitcode.com/api/v5'
 function curlCommand(shell, extra) {
   const args = extra === '' ? '' : ' ' + extra
   if (shell === 'powershell') {
-    return '$OutputEncoding = [Text.Encoding]::ASCII; "Authorization: Bearer $(if ($env:GITCODE_TOKEN) { $env:GITCODE_TOKEN } else { $env:GC_TOKEN })" | ' +
+    return '$OutputEncoding = [Text.Encoding]::ASCII; try { if ([Console]::InputEncoding.CodePage -eq 65001) { [Console]::InputEncoding = [Text.UTF8Encoding]::new($false) } } catch { }; ' +
+      '"Authorization: Bearer $(if ($env:GITCODE_TOKEN) { $env:GITCODE_TOKEN } else { $env:GC_TOKEN })" | ' +
       `curl.exe -sS -H '@-'${args} '${GITCODE_API}/<path>'`
   }
   return `printf 'Authorization: Bearer %s\\n' "\${GITCODE_TOKEN:-$GC_TOKEN}" | curl -sS -H @-${args} "${GITCODE_API}/<path>"`

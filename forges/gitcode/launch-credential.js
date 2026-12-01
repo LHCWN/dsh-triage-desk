@@ -23,7 +23,11 @@ const quote = (value) => "'" + String(value).split("'").join("'\\''") + "'"
 /** A PowerShell list of single-quoted strings. */
 const psList = (values) => values.map((value) => "'" + value + "'").join(', ')
 
-/** The lookup's constants, from credential.js, so the scripts follow the host's lookup. */
+/**
+ * The lookup's constants, from credential.js, so the scripts follow the
+ * host's lookup, then the script's lines; a CRLF checkout (`.gitattributes`
+ * asks for LF) still gives single lines.
+ */
 const POSIX_LINES = Object.freeze([
   'td_gc_vars=' + quote(VARIABLES.join(' ')),
   'td_gc_tokens=' + TOKEN_VARIABLES.length,
@@ -31,13 +35,13 @@ const POSIX_LINES = Object.freeze([
   'td_gc_marker=' + quote(MARKER),
   'td_gc_printf=' + quote(probePrintf()),
   'td_gc_timeout=' + LOOKUP_TIMEOUT_MS / 1000,
-  ...readFileSync(new URL('./launch-credential.sh', import.meta.url), 'utf8').trimEnd().split('\n'),
+  ...readFileSync(new URL('./launch-credential.sh', import.meta.url), 'utf8').trimEnd().split(/\r?\n/),
 ])
 const POWERSHELL_LINES = Object.freeze([
   '$tdGcNames = ' + psList(VARIABLES),
   '$tdGcTokens = ' + psList(TOKEN_VARIABLES),
   '$tdGcPublic = ' + psList(PUBLIC_HOSTS),
-  ...readFileSync(new URL('./launch-credential.ps1', import.meta.url), 'utf8').trimEnd().split('\n'),
+  ...readFileSync(new URL('./launch-credential.ps1', import.meta.url), 'utf8').trimEnd().split(/\r?\n/),
 ])
 
 /**
