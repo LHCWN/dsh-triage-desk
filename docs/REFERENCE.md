@@ -1113,6 +1113,12 @@ configured commands, because the DSH app often starts with a minimal `PATH`:
   otherwise `/bin/sh`; bash is asked as an interactive login shell (`-lic`,
   `type -P`), so PATH setup in `~/.bashrc` (such as nvm) counts.
 - **Windows**: PowerShell `Get-Command`, limited to applications and scripts.
+  A command name with `[`, `]`, `*` or `?` is looked up literally in the same
+  order instead (each `PATH` folder, the name as written when it has an
+  extension, then with `.ps1` and each `PATHEXT` extension, then a name
+  without an extension as written),
+  because `Get-Command` reads those characters as wildcards. Windows file names
+  can't hold `*` or `?`, so a name with them is *not installed*.
 
 Only absolute paths count. An alias whose value is one absolute executable
 resolves to that executable; any other alias or a shell function is reported as
@@ -1576,7 +1582,9 @@ Checks:
 - `npm run smoke:windows`: runs the generated PowerShell 5.1 launchers on
   Windows with a recording agent and checks the exact arguments and working
   directory it receives, and that each launcher removes its per-launch
-  directory; skipped on other platforms.
+  directory, and runs the agent detection probe on names and relative paths
+  with `[`, `]`, `*` and `?`, each next to a file its wildcard reading would
+  match; skipped on other platforms.
 - `npm run smoke:gitcode`: launching from GitCode rows on the machine it runs
   on: a GitCode launch script's credential lookup under each shell and `awk`
   found (POSIX) or PowerShell 5.1 (Windows), in the host's order, never

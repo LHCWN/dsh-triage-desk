@@ -1160,9 +1160,11 @@ binding persist.
     probe and the PowerShell window opener, checked by a port of its
     single-quoted string and `--%` scanning: `'` and U+2018–U+201B stay
     inside one literal, a `|` stays on a `--%` line, and the opener never
-    hands the script path to `cmd.exe`; plus the refusal of a launch request
-    whose `number` isn't digits. `dev/smoke-windows.mjs` runs the same values
-    through the real PowerShell 5.1 on `windows-latest`.
+    hands the script path to `cmd.exe`; that the probe gives `Get-Command`
+    no name with `[ ] * ?` and looks those up literally; plus the refusal of
+    a launch request whose `number` isn't digits. `dev/smoke-windows.mjs` runs
+    the same values, and the probe on such names beside decoy files, through
+    the real PowerShell 5.1 on `windows-latest`.
   - `test/bots.test.js` — the name rule (`namedBot`): the logins and
     display names that name a bot, and `bot` inside a word, which doesn't.
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written
