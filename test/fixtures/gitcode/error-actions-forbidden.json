@@ -1,0 +1,11 @@
+{
+  "request": "GET /api/v8/repos/me/td-sandbox-a/actions/runs?pull_request_id=6&per_page=20&page=1",
+  "status": 403,
+  "headers": {},
+  "body": {
+    "error_code": 403,
+    "error_code_name": "FORBIDDEN",
+    "error_message": "Forbidden",
+    "trace_id": "5dbdc223e14993410e4e508c5fa53034"
+  }
+}

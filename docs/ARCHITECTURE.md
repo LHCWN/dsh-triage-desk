@@ -186,7 +186,8 @@ files `npm pack` ships and fails on a missing one.
   (`createGitcodeClient`, whose `get(path, query, { api })` reads `v5` or
   GitCode Actions' `v8`; `createRequestLimiter` under half of the documented
   per-user limits, with `usedThisHour()`; `gitcodeError` over GitCode's error shapes,
-  `Retry-After`), `scan.js` (`scanGitcode`, every request `CONCURRENCY` at
+  `Retry-After`, and a 403's missing scope, taken from GitCode's "requested
+  scope:… is not covered" or else from the endpoint), `scan.js` (`scanGitcode`, every request `CONCURRENCY` at
   a time: `/user` and six lists, the two review scopes and `created_by_me`
   of `/user/pulls` (`need_my_review` lists approvers, `need_my_approve`
   assignees), `/user/issues?filter=assigned&state=open`, unread
@@ -217,7 +218,9 @@ files `npm pack` ships and fails on a missing one.
   unread, a log without the viewer's acceptance, or one too long to decide
   (`rereview-log-truncated`) makes the acceptance unknown, so the row is
   under review; a 403 or 404 on a repository's log is
-  `rereview-unavailable` for that repository); for a request still pending
+  `rereview-unavailable` for that repository, and a 403 naming the
+  `read_note` scope, on a log or on comments, is one `notes-unavailable`
+  that stops every log and comment read of that refresh); for a request still pending
   for the viewer, unless unchanged since the last read (its `updated_at`
   once found reset, else its head, and the viewer's role states), at most
   `MAX_PENDING_LOGS` a read, its log the same way (to its end, at most

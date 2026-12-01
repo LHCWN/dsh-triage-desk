@@ -182,6 +182,23 @@ finds no token at all, so a self-hosted token never reaches the public API.
 The Settings card shows which variable was used (or "the gc
 login"), never the token.
 
+**Token permissions.** The inbox only reads. On GitCode's token page it needs:
+
+| Permission | Scope | Read |
+|---|---|---|
+| **Users**: Read-only | `read_user` | `/user`, and notifications (no further scope) |
+| **Organizations**: Read-only | `read_groups` | `/users/orgs`, for the organization filter |
+| Pull requests: Read-only | `read_pr` | Pull request lists and details |
+| Issues: Read-only | `read_issue` | Issues assigned to you |
+| Notes: Read-only | `read_note` | Pull request comments and logs (feedback, re-review) |
+| GitCode Actions: read | unconfirmed | Pipeline runs. GitCode's 403 is a bare `FORBIDDEN` that names no scope, and a token with every permission lists Actions as `all_action`, so the read-only item is not confirmed: allow Actions on the token page if the inbox warns |
+
+These were measured with a token that had only **Users** set to Read-only:
+GitCode's 403 names the scope it lacks ("requested scope:read_pr is not
+covered"). **Users** and **Organizations** are sections of the token page; for
+the other rows the scope is the one GitCode's 403 names, described by what it
+covers.
+
 **Where the token goes.** Only to the GitCode API, in an `Authorization:
 Bearer` header, never in a URL or a command argument. A redirect is refused
 rather than followed, so the token is never sent to another host. It is never
@@ -279,9 +296,8 @@ Where the detail read doesn't name you in any role, the row is shown rather
 than dropped. For your pull requests: what `ci_state_passed` says for a
 failing pipeline the repository doesn't require, and which events besides a
 push, a comment and a reply change `updated_at` and the comment count. For issues and mentions: that an issue
-"in progress" is listed (it should be: see below), what a real mention's
-link and text look like, and
-which token permission `/notifications` needs. For re-review: whether a
+"in progress" is listed (it should be: see below), and what a real mention's
+link and text look like. For re-review: whether a
 rejected approval keeps `accept` true,
 whether every repository logs acceptances and resets as the public ones do,
 and whether a push resets an approver's or a tester's acceptance as it does a
@@ -397,7 +413,10 @@ reset:
   repository in that refresh, with one warning (`rereview-unavailable`), and
   its requests you accepted are listed under *Awaiting my review*. A
   request still pending for you there isn't warned about, and its log isn't
-  asked for again until a push.
+  asked for again until a push. When GitCode's 403 names the notes scope
+  (`read_note`), the token can read no log or comment anywhere: one warning
+  (`notes-unavailable`), no further log or comment read that refresh, and
+  requests you accepted are listed under *Awaiting my review*.
 
 **Assigned issues and mentions.** Both go to *Needs your action*, counted
 and snoozable like GitHub's. An issue and a pull request with the same
@@ -574,7 +593,7 @@ It tells these states apart, and opens itself for all but the first:
 |---|---|
 | Not connected | No token was found |
 | Token rejected | GitCode answered 401: the token expired, was revoked or is wrong |
-| Permission missing | GitCode answered 403; the card names the permission (`all_pr`, `all_user` or `all_groups`). The fewest permissions that work are to be confirmed from real use. A token that may not read GitCode Actions (`all_action`) still connects; each refresh then warns once and shows no CI for your pull requests, so none is ready to merge. Likewise a token that may not read issues (`all_issue`) or notifications still connects, and each refresh warns and shows no assigned issues or no mentions |
+| Permission missing | GitCode answered 403; the card names the missing permission as the token page does: **Users** or **Organizations** set to Read-only (`read_user`, `read_groups`), or read-only access to pull requests (`read_pr`), issues (`read_issue`) or notes (`read_note`). The scope is the one GitCode's answer names ("requested scope:… is not covered"), else the one the endpoint needs; a scope the card has no words for is shown as GitCode spells it. A token that may not read GitCode Actions still connects; each refresh then warns once and shows no CI for your pull requests, so none is ready to merge (GitCode's answer names no scope there). Likewise a token without read-only access to issues (`read_issue`) or to notes, that is comments and logs (`read_note`), still connects: each refresh warns and shows no assigned issues, or warns once, reads no more comments that refresh and shows no feedback, while requests you accepted stay under review instead of re-review. Notifications need no scope beyond **Users** (see **Token permissions** above) |
 | Rate limited | GitCode answered 429, or the budget is used up; the card says until when |
 | Can't reach GitCode | No answer, a timeout or a DNS failure |
 | Error | Any other answer, such as a server error or a refused redirect |

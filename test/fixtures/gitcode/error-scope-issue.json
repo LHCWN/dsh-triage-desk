@@ -1,0 +1,11 @@
+{
+  "request": "GET /api/v5/user/issues?filter=assigned&state=open&sort=updated_at&direction=desc&per_page=50&page=1",
+  "status": 403,
+  "headers": {},
+  "body": {
+    "error_code": 403,
+    "error_code_name": "UN_KNOW",
+    "error_message": "CH.00000403 authByApiAuthScopeHeader failed, requested scope:read_issue is not covered",
+    "trace_id": "46c59adf95f7aa9a7216b7daea7bad73"
+  }
+}

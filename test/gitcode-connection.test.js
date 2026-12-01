@@ -48,13 +48,35 @@ test('a read keeps what the check found: organizations, the expiry, and a missin
   await adapter.fetch()
   assert.deepEqual([account.status().state, account.status().orgs, account.status().expiresAt], ['connected', [{ path: 'my-org', name: 'my-org' }], expiresAt])
 
-  override.current = (path) => (path === '/users/orgs' ? recorded('error-forbidden') : undefined)
+  override.current = (path) => (path === '/users/orgs' ? recorded('error-scope-groups') : undefined)
   await check()
-  assert.deepEqual([account.status().state, account.status().permission], ['forbidden', 'all_groups'])
+  assert.deepEqual([account.status().state, account.status().permission], ['forbidden', 'read_groups'])
   override.current = undefined
   await adapter.fetch()
-  assert.deepEqual([account.status().state, account.status().permission], ['forbidden', 'all_groups'],
+  assert.deepEqual([account.status().state, account.status().permission], ['forbidden', 'read_groups'],
     'the inbox read does not call /users/orgs, so it cannot clear that')
+})
+
+test('a missing permission is the scope GitCode names in its 403, else the one the endpoint needs', async () => {
+  const override = {}
+  const { account, adapter, check } = await setup({ override })
+  const permissionWhen = async (failing, answer) => {
+    override.current = (path) => (path === failing ? answer : undefined)
+    await check()
+    return [account.status().state, account.status().permission]
+  }
+  assert.deepEqual(await permissionWhen('/user/pulls', recorded('error-scope-pr')), ['forbidden', 'read_pr'])
+  assert.deepEqual(await permissionWhen('/user', recorded('error-forbidden')), ['forbidden', 'read_user'], 'no scope in the body: the endpoint\'s')
+  const named = (scope) => ({ ...recorded('error-scope-pr'), body: { ...recorded('error-scope-pr').body, error_message: `CH.00000403 authByApiAuthScopeHeader failed, requested scope:${scope} is not covered` } })
+  assert.deepEqual(await permissionWhen('/user/pulls', named('read_projects')), ['forbidden', 'read_projects'], 'the body wins over the table')
+
+  // The token is fixed on GitCode's page (same token): a read that gets /user/pulls clears whatever scope it lacked.
+  for (const answer of [named('read_projects'), recorded('error-scope-pr')]) {
+    await permissionWhen('/user/pulls', answer)
+    override.current = undefined
+    await adapter.fetch()
+    assert.equal(account.status().state, 'connected', `a successful inbox read proves ${answer.body.error_message}`)
+  }
 })
 
 test('a read that started with the previous token never writes onto the new token\'s state', async () => {

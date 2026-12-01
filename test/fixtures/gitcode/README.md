@@ -6,9 +6,10 @@ mention queries the adapter sends, and three more on 2026-12-01 (issue #74)
 that show how GitCode logs a push, an acceptance and a reset, and threads a
 reply. Fifteen more come from sandbox repositories on 2026-12-01 (issue 84):
 which role each `/user/pulls` scope lists, a request to test, the
-notifications that announce requests, and a push that reset an acceptance.
-Three more come from public repositories on 2026-12-01 (issue 97): how a
-thread's replies are ordered and what they change. Each file is one request:
+notifications that announce requests, a push that reset an acceptance, and
+six 403s of a token that has only Users set to Read-only. Three more come
+from public repositories on 2026-12-01 (issue 97): how a thread's replies are
+ordered and what they change. Each file is one request:
 
 ```json
 { "request": "GET /api/v5/…", "status": 200, "headers": { … }, "body": … }
@@ -111,6 +112,8 @@ for leaked personal data.
 | `error-forbidden.json` | `GET /api/v8/orgs/mindspore/actions/runner-groups` | 403, same shape. |
 | `error-repo-not-found.json`, `error-pull-not-found.json` | Unknown repository, unknown PR number | 404, same shape. |
 | `error-bad-enum.json` | `GET /api/v5/user/pulls?scope=bogus` | 400, same shape. |
+| `error-scope-pr.json`, `error-scope-issue.json`, `error-scope-note.json`, `error-scope-note-logs.json`, `error-scope-groups.json` | `/user/pulls`, `/user/issues`, a pull request's comments and its log, `/users/orgs`, with a token that has only Users set to Read-only | 403 `CH.00000403 authByApiAuthScopeHeader failed, requested scope:<scope> is not covered`, naming `read_pr`, `read_issue`, `read_note` (comments and logs) and `read_groups`. |
+| `error-actions-forbidden.json` | `GET /api/v8/repos/me/td-sandbox-a/actions/runs`, same token | 403 `error_code_name: "FORBIDDEN"`, "Forbidden": no scope named. |
 | `user-pulls-roles-<scope>.json` | `GET /api/v5/user/pulls?state=open&sort=updated&direction=desc&scope=<scope>&per_page=50&page=1` | Sandbox. `need_my_review` lists the pull request naming the viewer in `approval_reviewers` (!8), `need_my_approve` the one naming them in `assignees` (!6, accepted), `assigned_to_me` one naming them in no role (!5), `created_by_me` their own. None lists !7, which names them only in `testers`. Rows look like repository list rows. |
 | `pull-detail-role-approver.json`, `pull-detail-role-assignee-accepted.json`, `pull-detail-role-tester.json`, `pull-detail-role-tester-accepted.json`, `pull-detail-role-none.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/{8,6,7,7,5}` | The viewer as pending approval reviewer, accepted assignee, pending and accepted tester, and in no role. |
 | `pull-operate-logs-test-gate.json` | `GET /api/v5/repos/me/td-sandbox-a/pulls/7/operate_logs` | A tester's acceptance: "Test Gate : pass", by the tester. |

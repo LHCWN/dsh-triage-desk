@@ -518,6 +518,26 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     if (failedReads === 1) warnings.push(failureWarning(error, what, read))
   }
   const of = (read, pull) => ({ read, repo: pull.repo.slug, number: pull.number })
+  // A token GitCode says lacks the notes scope (`read_note`) can read no
+  // comments or logs in any repository: one warning, and no further such
+  // request this time.
+  let notesRefused = false
+  const namesNotes = (error) => error instanceof ForgeError && error.scopeNamed === true && error.permission === 'read_note'
+  const refuseNotes = (error) => {
+    if (!notesRefused) {
+      warnings.push({ code: 'notes-unavailable', message: `GitCode comments and logs are hidden: ${error.message}; requests you accepted are listed under review`, source: null, params: { detail: error.message } })
+    }
+    notesRefused = true
+  }
+  // Any other refused comment read is told once too: no further comments are read this time.
+  let commentsForbidden = false
+  const commentsBlocked = () => notesRefused || commentsForbidden
+  const commentsFailed = (error, what, read) => {
+    if (namesNotes(error)) return refuseNotes(error)
+    if (!(error instanceof ForgeError && error.code === 'forbidden')) return failed(error, what, read)
+    if (!commentsForbidden) warnings.push(failureWarning(error, what, read))
+    commentsForbidden = true
+  }
   const readDetail = async (pull) => {
     try {
       const { body } = await client.get(`${repoPath(pull.repo)}/pulls/${pull.number}`)
@@ -561,7 +581,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   const readHistory = async (pull) => {
     const pending = !pull.accepted
     if (stopped || aborted()) return false
-    if (logUnavailable(pull)) return pending
+    if (notesRefused || logUnavailable(pull)) return pending
     const what = `${pull.repo.slug}#${pull.number}`
     let log = logFacts([], viewerIs)
     let complete
@@ -572,6 +592,10 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
         return log.acceptedAt !== null
       })
     } catch (error) {
+      if (namesNotes(error)) {
+        refuseNotes(error)
+        return pending
+      }
       if (error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
         if (!logsUnavailable.has(pull.repo.slug)) logsUnavailable.set(pull.repo.slug, error.message)
         logUnavailable(pull)
@@ -598,6 +622,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     }
     // Reset with no push since the acceptance (a target-branch change): open again, nothing new to look at.
     if (pending && !pushedAfter(headTime(log, headOf(pull.detail), log.acceptedAt), log.acceptedAt)) return true
+    if (commentsBlocked()) return false
     try {
       const { rows } = await readThreads(pull)
       if (aborted()) return false
@@ -608,7 +633,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       pull.history = { log, comments }
       return true
     } catch (error) {
-      failed(error, `GitCode comments of ${what}`, of('comments', pull))
+      commentsFailed(error, `GitCode comments of ${what}`, of('comments', pull))
       return false
     }
   }
@@ -666,6 +691,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // so feedback). This mirrors the feedback rule in `classify.js`. A reply
   // in any thread counts like a top-level comment.
   const readComments = async (pull) => {
+    if (commentsBlocked()) return
     try {
       const { rows, complete } = await readThreads(pull)
       if (aborted()) return
@@ -681,7 +707,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       // `complete`: false when threads were left unread, which may hold a newer reply.
       cache.comments.set(pull.id, { updatedAt: pull.row.updated_at, notes: pull.row.notes, comments, complete })
     } catch (error) {
-      failed(error, `GitCode comments of ${pull.repo.slug}#${pull.number}`, of('comments', pull))
+      commentsFailed(error, `GitCode comments of ${pull.repo.slug}#${pull.number}`, of('comments', pull))
     }
   }
   // Comments are reused while `updated_at` and the comment count are unchanged (the detail read has no `notes`, #70).

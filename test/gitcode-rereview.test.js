@@ -276,6 +276,26 @@ test('each repository whose log GitCode refuses is named in its own warning', as
   ])
 })
 
+test('a token without the notes scope, as GitCode names it, is told once and reads no more logs or comments in any repository', async () => {
+  const here = acceptedRequest({ numbers: [1120, 1121, 1122, 1123, 1124, 1125] })
+  const other = JSON.parse(JSON.stringify(here).replaceAll('openHiTLS/openhitls', 'cann/ops-nn'))
+  const requests = {
+    rows: { need_my_review: [...here.rows.need_my_review, ...other.rows.need_my_review] },
+    details: { ...here.details, ...other.details },
+    logs: { ...here.logs, ...other.logs },
+    comments: {},
+  }
+  for (const [path, name] of [['/operate_logs', 'error-scope-note-logs'], ['/comments', 'error-scope-note']]) {
+    const { api, result, classified } = await setup({ requests, override: (pathname) => (pathname.endsWith(path) ? { status: 403, headers: {}, body: recorded(name).body } : undefined) })
+    const notes = api.seen.filter((entry) => entry.includes('/operate_logs') || entry.includes('/comments'))
+    assert.ok(notes.length <= 2 * CONCURRENCY, `${name}: only reads already in flight, ${notes.length} sent`)
+    const refused = result.warnings.filter((warning) => /read_note/.test(warning.message))
+    assert.equal(refused.length, 1, `${name}: one warning for the whole token, not one a repository`)
+    assert.doesNotMatch(refused[0].message, / for (?:cann|openHiTLS)\//, name)
+    assert.deepEqual(classified.rereview, [], name)
+  }
+})
+
 test('my own pull requests are checked before any accepted request\'s history, so a busy read keeps them current', async () => {
   const accepted = acceptedRequest({ numbers: [1120, 1121, 1122, 1123, 1124, 1125] })
   const mine = minePulls([syntheticRow('cann/ops-nn', 7)])

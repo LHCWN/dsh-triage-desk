@@ -3052,12 +3052,16 @@ const openSettings = async (harness, t = (key) => key) => {
   // Each broken state opens the card and says what is wrong in its own words.
   const cases = [
     [gitcodeState('rejected'), 'settings.gitcodeStatus.rejected', 'settings.gitcodeRejected:settings.gitcodeWhere.shell:GITCODE_TOKEN'],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'all_pr' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.all_pr'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_pr' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.read_pr'],
     [gitcodeState('rate-limited', { retryAt: '2026-01-01T10:30:00.000Z' }), 'settings.gitcodeStatus.rate-limited', 'settings.gitcodeRateLimited:'],
     [gitcodeState('unreachable', { message: 'GitCode could not be reached (ENOTFOUND)' }), 'settings.gitcodeStatus.unreachable', 'settings.gitcodeUnreachable'],
     [gitcodeState('error', { message: 'GitCode answered HTTP 502' }), 'settings.gitcodeStatus.error', 'settings.gitcodeError:GitCode answered HTTP 502'],
     [gitcodeState('connected', { login: 'gc-user', orgs: [], expiresAt: '2026-01-05T00:00:00.000Z' }), null, 'settings.gitcodeExpiresSoon:'],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'all_groups' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.all_groups'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_groups' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.read_groups'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_note' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.read_note'],
+    // A scope GitCode names that the card has no words for is shown as GitCode spells it.
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_projects' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermissionScope:read_projects'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: null }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermissionUnknown'],
   ]
   for (const [connection, summary, detail] of cases) {
     const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig, clock: { now: Date.parse('2026-01-01T09:00:00.000Z') } })
@@ -3823,6 +3827,11 @@ const openSettings = async (harness, t = (key) => key) => {
     const tr = dictionaryT(lang)
     assert.deepEqual(await problems(tr, first), expected[lang][0], lang + ': GitHub and GitCode problems in the UI language, sources named with their forge')
     assert.deepEqual(await problems(tr, second), expected[lang][1], lang + ': a failed refresh and a deadline; an unknown code shows the host\'s message')
+    // A token without the notes scope: one warning for every repository.
+    const detail = 'the GitCode token lacks a permission: read-only access to notes, that is comments and logs (read_note) (HTTP 403)'
+    assert.deepEqual(await problems(tr, [{ code: 'notes-unavailable', forge: 'gitcode', source: null, message: `GitCode comments and logs are hidden: ${detail}; requests you accepted are listed under review`, params: { detail } }]),
+      [{ en: `Comments and logs on GitCode are hidden: ${detail}; review requests you accepted are listed under “Awaiting my review”`,
+        zh: `GitCode 上的评论和日志已隐藏：${detail}；你已通过的审核请求列在“等待我审核”中` }[lang]], lang + ': notes-unavailable')
     assert.deepEqual(await problems(tr, first.slice(0, 1), [tester, acme]), [expected[lang][0][0].replace('GitHub · ', '')],
       lang + ': with GitHub alone the source has no forge prefix')
     // A known code without its params, as an older host sends it.

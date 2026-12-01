@@ -1,0 +1,11 @@
+{
+  "request": "GET /api/v5/repos/me/td-sandbox-a/pulls/6/comments?direction=desc&per_page=20&page=1",
+  "status": 403,
+  "headers": {},
+  "body": {
+    "error_code": 403,
+    "error_code_name": "UN_KNOW",
+    "error_message": "CH.00000403 authByApiAuthScopeHeader failed, requested scope:read_note is not covered",
+    "trace_id": "2c6965daedc52d6299e1022abb5d4847"
+  }
+}

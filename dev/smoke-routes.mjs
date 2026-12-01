@@ -1817,7 +1817,7 @@ await recordAsync('the GitCode card tells a rejected token, a missing permission
   const host = startFiber({ agents: [claude], defaultAgent: 'claude' })
   const cases = [
     [async () => gitcodeFixture('error-invalid-token'), { state: 'rejected' }],
-    [async (path) => (path === '/user/pulls' ? gitcodeFixture('error-forbidden') : gitcodeAccount(path, new URLSearchParams())), { state: 'forbidden', permission: 'all_pr', login: 'me' }],
+    [async (path) => (path === '/user/pulls' ? gitcodeFixture('error-scope-pr') : gitcodeAccount(path, new URLSearchParams())), { state: 'forbidden', permission: 'read_pr', login: 'me' }],
     [async () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) }) }, { state: 'unreachable' }],
     [async () => ({ status: 302, headers: { location: 'https://evil.example/' } }), { state: 'error' }],
     [async () => ({ status: 429, headers: { 'retry-after': '600' }, body: { error_code: 429, error_message: 'Limited' } }), { state: 'rate-limited' }],

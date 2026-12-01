@@ -260,6 +260,24 @@ test('both error body shapes, and the 401 for a missing and an invalid token', (
   assert.equal(body('error-invalid-token').error_code_name, 'UNAUTHORIZED')
 })
 
+test('a token without a scope gets a 403 that names the scope, except for Actions runs', () => {
+  // Recorded with a token that has only Users, read-only (issue 84).
+  const scopes = {
+    'error-scope-pr': 'read_pr',
+    'error-scope-issue': 'read_issue',
+    'error-scope-note': 'read_note',
+    'error-scope-note-logs': 'read_note',
+    'error-scope-groups': 'read_groups',
+  }
+  for (const [name, scope] of Object.entries(scopes)) {
+    const answer = fixture(name)
+    assert.equal(answer.status, 403, name)
+    assert.equal(answer.body.error_message, `CH.00000403 authByApiAuthScopeHeader failed, requested scope:${scope} is not covered`, name)
+  }
+  assert.deepEqual([fixture('error-actions-forbidden').status, body('error-actions-forbidden').error_code_name, body('error-actions-forbidden').error_message],
+    [403, 'FORBIDDEN', 'Forbidden'])
+})
+
 test('timestamps carry an offset, at +08:00, except the organization list, and unset ones are empty strings', () => {
   // Every zone is +08:00, so the adapter reads an ISO time without one in that zone.
   const formats = new Map()

@@ -54,6 +54,13 @@ test('a GitCode list or re-review it hides, and a 429, carry their params', asyn
   })
   assert.deepEqual(rereview.warnings.map(({ code, params }) => [code, params.repo, typeof params.detail]), [['rereview-unavailable', ACCEPTED.split('#')[0], 'string']])
 
+  const notes = await gitcodeRead({
+    requests: acceptedRequest(),
+    override: (path) => (path.endsWith('/operate_logs') ? { status: 403, headers: {}, body: recorded('error-scope-note-logs').body } : undefined),
+  })
+  assert.deepEqual(notes.warnings.map(({ code, params }) => [code, params.detail]),
+    [['notes-unavailable', 'the GitCode token lacks a permission: read-only access to notes, that is comments and logs (read_note) (HTTP 403): CH.00000403 authByApiAuthScopeHeader failed, requested scope:read_note is not covered']])
+
   const limited = await gitcodeRead({
     override: (path) => (path === '/repos/atomgit-cli/cli/pulls/646'
       ? { status: 429, headers: { 'retry-after': '120' }, body: { error_code: 429, error_code_name: 'UN_KNOW', error_message: 'Limited', trace_id: 't' } }

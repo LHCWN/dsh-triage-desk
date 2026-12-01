@@ -511,13 +511,27 @@ test('a pipeline runs answer without workflow_runs is not "no CI": the pull requ
 
 test('a token that may not read GitCode Actions warns once, naming the permission, and reads no more runs that refresh', async () => {
   const { adapter, api } = await setup({
-    fake: { requests: minePulls(rowsIn('cann/ops-nn', 10)), override: (path) => (path.startsWith('/v8/') ? { ...recordedAnswer('error-forbidden') } : undefined) },
+    fake: { requests: minePulls(rowsIn('cann/ops-nn', 10)), override: (path) => (path.startsWith('/v8/') ? { ...recordedAnswer('error-actions-forbidden') } : undefined) },
   })
   const result = await adapter.fetch()
   assert.ok(api.seen.filter((entry) => entry.startsWith('/v8/')).length <= CONCURRENCY, 'only reads already in flight')
-  const forbidden = result.warnings.filter((warning) => /all_action/.test(warning.message))
+  // GitCode's answer names no scope, so neither does the warning.
+  const forbidden = result.warnings.filter((warning) => /lacks a permission: read access to GitCode Actions \(HTTP 403\)/.test(warning.message))
   assert.equal(forbidden.length, 1)
   assert.deepEqual(sections(result, { requireGreenChecks: false }).merge, undefined)
+})
+
+test('a token that may not read comments warns once with the notes permission, not the pull request one, and reads no more comments that refresh', async () => {
+  for (const name of ['error-scope-note', 'error-forbidden']) {
+    const { adapter, api } = await setup({
+      fake: { requests: minePulls(rowsIn('cann/ops-nn', 10)), override: (path) => (path.endsWith('/comments') ? { ...recordedAnswer(name) } : undefined) },
+    })
+    const result = await adapter.fetch()
+    assert.ok(api.seen.filter((entry) => entry.includes('/comments')).length <= CONCURRENCY, `${name}: only reads already in flight`)
+    const forbidden = result.warnings.filter((each) => /^GitCode comments/.test(each.message))
+    assert.equal(forbidden.length, 1, name)
+    assert.match(forbidden[0].message, /lacks a permission: read-only access to notes, that is comments and logs \(read_note\)/, `${name}: from the body, else from the endpoint`)
+  }
 })
 
 test('a failed created_by_me listing keeps the comments and check order of the last read', async () => {

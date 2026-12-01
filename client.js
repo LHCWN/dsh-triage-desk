@@ -27,6 +27,8 @@ window.__ModuleLoader__.load({
     const GITCODE_CONNECTION_URL = '/triage-desk/connections/gitcode'
     /** GitCode's official guide to tokens and how the API takes them. */
     const GITCODE_TOKEN_DOC_URL = 'https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html'
+    /** The scopes the inbox reads with (`forges/gitcode/api.js`), which the card names in words; any other is shown as GitCode spells it. */
+    const GITCODE_NAMED_PERMISSIONS = ['read_user', 'read_groups', 'read_pr', 'read_issue', 'read_note']
     /** The card warns this long before the token expires. */
     const GITCODE_EXPIRY_WARNING_MS = 14 * 24 * 3600 * 1000
     const LAUNCH_URL = '/triage-desk/launch'
@@ -203,6 +205,7 @@ window.__ModuleLoader__.load({
       'problem.gitcodeBudget': '{what}: the GitCode request budget is used up; next request: {time}',
       'problem.listHidden': '{list} on GitCode are hidden: {detail}',
       'problem.rereviewUnavailable': 'Re-review on GitCode is unavailable for {repo}: {detail}; review requests you accepted there are listed under “Awaiting my review”',
+      'problem.notesUnavailable': 'Comments and logs on GitCode are hidden: {detail}; review requests you accepted are listed under “Awaiting my review”',
       'launchError.unsupportedHost': 'Launching from {forge} on {host} is not supported yet.',
       'launchError.scenarioMissing': 'The scenario “{scenario}” is not configured.',
       'launchError.badUrl': 'Choose a pull request or issue of a known forge.',
@@ -301,9 +304,12 @@ window.__ModuleLoader__.load({
       'settings.gitcodeExpiresSoon': 'The token expires on {date}. Create a new one before then.',
       'settings.gitcodeRejected': 'GitCode rejected the token. It may have expired or been revoked: create a new one, replace {source}, then check again.',
       'settings.gitcodeForbidden': 'The token lacks a permission: {permission}. Create a token that includes it, then check again.',
-      'settings.gitcodePermission.all_pr': 'pull requests (all_pr)',
-      'settings.gitcodePermission.all_user': 'user information (all_user)',
-      'settings.gitcodePermission.all_groups': 'organizations (all_groups)',
+      'settings.gitcodePermission.read_user': 'Users set to Read-only (read_user)',
+      'settings.gitcodePermission.read_groups': 'Organizations set to Read-only (read_groups)',
+      'settings.gitcodePermission.read_pr': 'read-only access to pull requests (read_pr)',
+      'settings.gitcodePermission.read_issue': 'read-only access to issues (read_issue)',
+      'settings.gitcodePermission.read_note': 'read-only access to notes, that is comments and logs (read_note)',
+      'settings.gitcodePermissionScope': 'the {scope} scope',
       'settings.gitcodePermissionUnknown': 'a permission GitCode did not name',
       'settings.gitcodeRateLimited': 'GitCode is limiting requests. Triage Desk sends none before {time}.',
       'settings.gitcodeUnreachable': 'GitCode can’t be reached. Check the network or proxy, then check again.',
@@ -702,6 +708,7 @@ window.__ModuleLoader__.load({
       'problem.gitcodeBudget': '{what}：GitCode 请求额度已用完，{time} 之前不会再发送请求',
       'problem.listHidden': 'GitCode 上的{list}已隐藏：{detail}',
       'problem.rereviewUnavailable': 'GitCode 上 {repo} 的复审不可用：{detail}；你在该仓库已通过的审核请求列在“等待我审核”中',
+      'problem.notesUnavailable': 'GitCode 上的评论和日志已隐藏：{detail}；你已通过的审核请求列在“等待我审核”中',
       'launchError.unsupportedHost': '尚不支持从 {host} 上的 {forge} 启动。',
       'launchError.scenarioMissing': '场景“{scenario}”未配置。',
       'launchError.badUrl': '请选择已知平台的拉取请求或议题。',
@@ -800,9 +807,12 @@ window.__ModuleLoader__.load({
       'settings.gitcodeExpiresSoon': '令牌将于 {date} 过期，请在此之前创建新令牌。',
       'settings.gitcodeRejected': 'GitCode 拒绝了该令牌，可能已过期或被撤销：请创建新令牌，替换{source}，然后重新检查。',
       'settings.gitcodeForbidden': '令牌缺少权限：{permission}。请创建包含该权限的令牌，然后重新检查。',
-      'settings.gitcodePermission.all_pr': '拉取请求（all_pr）',
-      'settings.gitcodePermission.all_user': '用户信息（all_user）',
-      'settings.gitcodePermission.all_groups': '组织（all_groups）',
+      'settings.gitcodePermission.read_user': '“用户”只读（read_user）',
+      'settings.gitcodePermission.read_groups': '“组织”只读（read_groups）',
+      'settings.gitcodePermission.read_pr': '拉取请求只读（read_pr）',
+      'settings.gitcodePermission.read_issue': '议题只读（read_issue）',
+      'settings.gitcodePermission.read_note': 'notes（即评论和日志）只读（read_note）',
+      'settings.gitcodePermissionScope': '{scope} 权限',
       'settings.gitcodePermissionUnknown': 'GitCode 未说明的权限',
       'settings.gitcodeRateLimited': 'GitCode 正在限制请求，{time} 之前 Triage Desk 不会再发送请求。',
       'settings.gitcodeUnreachable': '无法连接 GitCode。请检查网络或代理，然后重新检查。',
@@ -4754,6 +4764,8 @@ window.__ModuleLoader__.load({
         }
         case 'rereview-unavailable':
           return isText(p.repo) && detail !== null ? t('problem.rereviewUnavailable', { repo: p.repo, detail }) : null
+        case 'notes-unavailable':
+          return all(detail) ? t('problem.notesUnavailable', { detail }) : null
         default:
           return null
       }
@@ -5759,6 +5771,11 @@ window.__ModuleLoader__.load({
         if (source.file === 'gc') return t('settings.gitcodeSourceGc')
         return t('settings.gitcodeWhere.' + source.where, { variable: source.variable })
       }
+      const gitcodePermission = (scope) => {
+        if (!scope) return t('settings.gitcodePermissionUnknown')
+        if (GITCODE_NAMED_PERMISSIONS.includes(scope)) return t('settings.gitcodePermission.' + scope)
+        return t('settings.gitcodePermissionScope', { scope })
+      }
       const gitcodeSummary = () => {
         if (state.gitcodeStatus === 'error') return t('settings.gitcodeCheckFailed', { message: state.gitcodeError })
         if (gitcode === null) return state.gitcodeStatus === 'loading' ? t('settings.connectionChecking') : ''
@@ -5800,9 +5817,7 @@ window.__ModuleLoader__.load({
         } else {
           const brokenText = {
             rejected: () => t('settings.gitcodeRejected', { source: gitcodeSource(gitcode) }),
-            forbidden: () => t('settings.gitcodeForbidden', {
-              permission: gitcode.permission ? t('settings.gitcodePermission.' + gitcode.permission) : t('settings.gitcodePermissionUnknown'),
-            }),
+            forbidden: () => t('settings.gitcodeForbidden', { permission: gitcodePermission(gitcode.permission) }),
             'rate-limited': () => t('settings.gitcodeRateLimited', { time: formatSnoozeTime(t, gitcode.retryAt, Date.now()) || '…' }),
             unreachable: () => t('settings.gitcodeUnreachable'),
           }

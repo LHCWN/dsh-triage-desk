@@ -1,0 +1,11 @@
+{
+  "request": "GET /api/v5/users/orgs?per_page=100",
+  "status": 403,
+  "headers": {},
+  "body": {
+    "error_code": 403,
+    "error_code_name": "UN_KNOW",
+    "error_message": "CH.00000403 authByApiAuthScopeHeader failed, requested scope:read_groups is not covered",
+    "trace_id": "eb1f9a2397f057ea16855be1605d1c76"
+  }
+}

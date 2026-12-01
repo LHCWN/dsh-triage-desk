@@ -66,23 +66,48 @@ export function createRequestLimiter({ clock, budget = REQUEST_BUDGET }) {
 }
 
 /**
- * The permission each endpoint needs, named in a `forbidden` failure. The
- * names are the token scopes GitCode reports in `x-oauth-scopes`; the fewest
- * scopes that work are to be confirmed from real use (#84).
+ * The read-only token scopes the inbox reads with, each in the words a
+ * message uses: the section of GitCode's token page (Users, Organizations),
+ * or what the scope covers. Measured with a token that had only Users,
+ * read-only (issue 84); `/notifications` needs no further scope.
+ */
+const SCOPE_NAMES = Object.freeze({
+  read_user: 'Users set to Read-only',
+  read_groups: 'Organizations set to Read-only',
+  read_pr: 'read-only access to pull requests',
+  read_issue: 'read-only access to issues',
+  read_note: 'read-only access to notes, that is comments and logs',
+})
+
+/**
+ * The scope each endpoint needs, for a 403 whose body names none. The first
+ * match wins, so comments and logs come before the rest of `/pulls`. GitCode
+ * Actions answers a bare `FORBIDDEN` that names no scope (issue 84), so its
+ * row names the permission in words only.
  */
 const PERMISSIONS = [
-  [/^\/user$/, 'all_user'],
-  [/^\/users\/orgs$/, 'all_groups'],
-  [/\/pulls(?:\/|$)/, 'all_pr'],
-  [/\/actions\//, 'all_action'],
-  [/^\/user\/issues$/, 'all_issue'],
-  // The scope `/notifications` needs is to be confirmed (#84), so none is named.
+  [/^\/user$/, 'read_user'],
+  [/^\/users\/orgs$/, 'read_groups'],
+  [/\/pulls\/[^/]+\/(?:comments|operate_logs)$/, 'read_note'],
+  [/\/pulls(?:\/|$)/, 'read_pr'],
+  [/^\/user\/issues$/, 'read_issue'],
+  [/\/actions\//, null, 'read access to GitCode Actions'],
 ]
 
-/** The permission `path` needs, or null. */
-function permissionFor(path) {
-  const found = PERMISSIONS.find(([pattern]) => pattern.test(path))
-  return found ? found[1] : null
+/** GitCode's 403 for a scope the token lacks: `CH.00000403 authByApiAuthScopeHeader failed, requested scope:read_pr is not covered`. */
+const SCOPE_NOT_COVERED = /requested scope:\s*(\w+) is not covered/
+
+/**
+ * The permission a 403 to `path` asks for, GitCode having said `said`:
+ * `scope`, the one GitCode named, else the one the endpoint needs (null when
+ * neither is known), `named`, whether GitCode named it, and `words`, how a
+ * message names it (null when unknown).
+ */
+function missingPermission(path, said) {
+  const named = SCOPE_NOT_COVERED.exec(said)
+  const [, scope = null, words = null] = named ? [null, named[1]] : PERMISSIONS.find(([pattern]) => pattern.test(path)) || []
+  if (scope === null) return { scope, named: false, words }
+  return { scope, named: named !== null, words: Object.hasOwn(SCOPE_NAMES, scope) ? `${SCOPE_NAMES[scope]} (${scope})` : scope }
 }
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
@@ -110,7 +135,9 @@ function retryAfterAt(header, now) {
 
 /**
  * The `ForgeError` of an answer with status `status` to `path`. A 403
- * carries `permission`, the scope that endpoint needs.
+ * carries `permission`, the missing scope, and `scopeNamed`, whether GitCode
+ * named it (`missingPermission`): a scope is the token's, so it is missing
+ * everywhere.
  */
 export function gitcodeError(status, body, headers, path, now) {
   const said = apiMessage(body)
@@ -120,9 +147,10 @@ export function gitcodeError(status, body, headers, path, now) {
     return new ForgeError('credential-rejected', `GitCode rejected the token (HTTP 401)${detail}`, { reason: 'token-rejected' })
   }
   if (status === 403) {
-    const permission = permissionFor(path)
-    const error = new ForgeError('forbidden', `the GitCode token lacks a permission${permission ? ` (${permission})` : ''} (HTTP 403)${detail}`, { reason: 'forbidden' })
-    error.permission = permission
+    const { scope, named, words } = missingPermission(path, said)
+    const error = new ForgeError('forbidden', `the GitCode token lacks a permission${words ? `: ${words}` : ''} (HTTP 403)${detail}`, { reason: 'forbidden' })
+    error.permission = scope
+    error.scopeNamed = named
     return error
   }
   if (status === 429) {
