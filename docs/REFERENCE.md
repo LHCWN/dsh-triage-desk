@@ -162,12 +162,14 @@ you or the machine.
 
 1. `GET /user`, the account;
 2. `GET /user/pulls` with `state=open&sort=updated&direction=desc` for the
-   scopes `need_my_review` and `need_my_approve`, up to 4 pages of 50 each,
-   merged by pull request;
+   scopes `need_my_review` and `need_my_approve`, up to 4 pages of 50 each (10
+   pages while organizations are selected or personal repositories are off),
+   merged by pull request; requests past that are not read (`prs-truncated`);
 3. the organization filter and the personal toggle, then a cap of 50 pull
    requests (`prs-truncated`). `/user/pulls` has no organization parameter, so
    the filter is applied first: a few requests in a selected organization are
-   always shown, however many others there are. No repository list is read;
+   shown even behind hundreds of newer ones elsewhere (up to 500 per scope).
+   No repository list is read;
 4. one `GET /repos/{owner}/{repo}/pulls/{number}` per pull request left, four
    at a time, because list rows leave the request roles empty.
 
@@ -191,7 +193,7 @@ and 4,000 an hour per user, shared by everything that uses the token. Its
 answers carry no rate-limit headers, so Triage Desk counts its own requests
 and stays under half of each limit (200 a minute, 2,000 an hour), refreshes
 and **Check again** together. A refresh is about 3 requests plus one per
-review request (at most about 60). When the budget is used up, or GitCode
+review request (at most about 70). When the budget is used up, or GitCode
 answers 429, no request is sent before the time it gives (`Retry-After`, or a
 minute without one), the rows read so far are kept, and GitCode is marked
 incomplete. There is no retry loop.

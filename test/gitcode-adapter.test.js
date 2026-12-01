@@ -232,3 +232,13 @@ test('a /user/pulls row without state, or with its number as a string, is still 
   assert.deepEqual(review(result).map((row) => row.id).sort(), ['gitcode:pr:cann/ops-nn#5', 'gitcode:pr:cann/ops-nn#6'])
   assert.ok(api.seen.includes('/repos/cann/ops-nn/pulls/6'))
 })
+
+test('with organizations selected, older pages are followed further, so a selected organization\'s few requests past 200 newer ones are shown', async () => {
+  const newer = Array.from({ length: 250 }, (_, index) => syntheticRow(`busy-org/repo${index}`, index + 1, '2026-11-25T10:00:00+08:00'))
+  const selected = [1, 2, 3].map((number) => syntheticRow('cann/ops-nn', 900 + number, '2026-10-01T10:00:00+08:00'))
+  const { adapter, api } = await setup({ fake: { requests: requestsOf([...newer, ...selected]) }, config: { orgs: ['cann'] } })
+  const result = await adapter.fetch()
+  assert.deepEqual(review(result).map((row) => row.number).sort(), [901, 902, 903])
+  assert.equal(api.seen.filter((entry) => entry.includes('scope=need_my_review')).length, 6, 'all six pages, none past the last')
+  assert.deepEqual(result.warnings, [])
+})

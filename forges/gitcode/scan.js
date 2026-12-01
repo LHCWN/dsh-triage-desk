@@ -6,9 +6,10 @@
  * Request plan (about 1.4 s a request, #70):
  * 1. `GET /user`, the viewer;
  * 2. `GET /user/pulls` for each review scope, newest first, at most
- *    `MAX_PAGES` pages of `PAGE_SIZE`; the answers are merged by pull request.
- *    `/user` and each scope's first page go out together, then every further
- *    page `total_page` announces;
+ *    `MAX_PAGES` pages of `PAGE_SIZE` (`MAX_FILTERED_PAGES` while a filter is
+ *    set); the answers are merged by pull request. `/user` and each scope's
+ *    first page go out together, then the further pages `total_page`
+ *    announces, `DETAIL_CONCURRENCY` at a time;
  * 3. the organization filter and the personal toggle, then the `MAX_PULLS` cap
  *    (`/user/pulls` has no organization parameter, so the cap counts only
  *    pull requests that pass the filter);
@@ -36,6 +37,12 @@ export const MAX_PULLS = 50
 export const DETAIL_CONCURRENCY = 4
 const PAGE_SIZE = 50
 const MAX_PAGES = 4
+/**
+ * With organizations selected or personal repositories off, the filter can
+ * drop most rows, so more pages are followed before it: a selected
+ * organization's few requests stay found behind hundreds of newer ones.
+ */
+const MAX_FILTERED_PAGES = 10
 
 const limitWarning = (code, params, message) => ({ code, message, kind: 'limit', source: null, params })
 const lower = (value) => value.toLowerCase()
@@ -93,6 +100,7 @@ async function eachBounded(items, limit, stop, work) {
 export async function scanGitcode({ settings, client, signal }) {
   const warnings = []
   const aborted = () => signal !== undefined && signal.aborted
+  const maxPages = settings.orgs.length > 0 || !settings.includePersonal ? MAX_FILTERED_PAGES : MAX_PAGES
   const listPage = (scope, page) =>
     client.get('/user/pulls', { state: 'open', sort: 'updated', direction: 'desc', scope, per_page: PAGE_SIZE, page })
   // The viewer and the first page of each scope at once: none needs another's answer.
@@ -130,22 +138,26 @@ export async function scanGitcode({ settings, client, signal }) {
     addRows(first.value, role)
     const pages = Number(first.value.headers.total_page)
     const full = Array.isArray(first.value.body) && first.value.body.length >= PAGE_SIZE
-    const last = Number.isFinite(pages) ? Math.min(pages, MAX_PAGES) : full ? MAX_PAGES : 1
+    const last = Number.isFinite(pages) ? Math.min(pages, maxPages) : full ? maxPages : 1
     for (let page = 2; page <= last; page += 1) morePages.push({ scope, role, page })
-    if (pages > MAX_PAGES) {
+    if (pages > maxPages) {
       const total = Number(first.value.headers.total_count)
-      warnings.push(limitWarning('prs-truncated', { list: 'reviewRequested', read: MAX_PAGES * PAGE_SIZE, total: Number.isFinite(total) ? total : null },
-        `GitCode ${scope}: only the ${MAX_PAGES * PAGE_SIZE} most recently updated review requests were listed`))
+      warnings.push(limitWarning('prs-truncated', { list: 'reviewRequested', read: maxPages * PAGE_SIZE, total: Number.isFinite(total) ? total : null },
+        `GitCode ${scope}: only the ${maxPages * PAGE_SIZE} most recently updated review requests were listed`))
     }
   })
-  if (!stopped && !aborted()) {
-    const reads = await Promise.allSettled(morePages.map(({ scope, page }) => listPage(scope, page)))
-    reads.forEach((read, index) => {
-      const { scope, role } = morePages[index]
-      if (read.status === 'fulfilled') addRows(read.value, role)
-      else if (!stopped) failed(read.reason, scope)
-    })
-  }
+  // DETAIL_CONCURRENCY at a time, added in page order.
+  const reads = new Array(morePages.length).fill(null)
+  await eachBounded(morePages, DETAIL_CONCURRENCY, () => stopped || aborted(), async ({ scope, page }, index) => {
+    try {
+      reads[index] = await listPage(scope, page)
+    } catch (error) {
+      if (!stopped && !aborted()) failed(error, scope)
+    }
+  })
+  reads.forEach((read, index) => {
+    if (read !== null) addRows(read, morePages[index].role)
+  })
 
   // The filter first, then the cap, so the cap counts only rows that are shown.
   const candidates = []
