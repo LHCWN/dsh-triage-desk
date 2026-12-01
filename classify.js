@@ -73,7 +73,9 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {string | null} commit  The commit the review was attached to.
  *
  * @typedef {object} Comment
- *   A conversation or inline comment.
+ *   A conversation or inline comment. One from a bot (`author.isBot`) is
+ *   never another person's feedback: it counts as the viewer's when bot
+ *   reviews do (`includeBotReviews`), and is ignored otherwise.
  * @property {Actor | null} author
  * @property {string | null} at  UTC ISO.
  * @property {string | null} body  Markdown.
@@ -295,7 +297,11 @@ export function classifyForges(forges, settings, now) {
     const myLastReview = latestReview(myReviews)
     const myLastReviewAt = myLastReview === null ? null : myLastReview.at
     const otherReviews = reviews.filter((review) => review.author && !isMineAuthor(review.author))
-    const otherComments = comments.filter((comment) => comment.author && !isMe(comment.author))
+    // A comment from a known bot is never another person's feedback: counted
+    // as mine with bot reviews (a reply from my agent's bot account), else
+    // ignored, so CI notices on every push ask nothing of me. GitHub's
+    // comments carry no bot flag, so all of them count as people's.
+    const otherComments = comments.filter((comment) => comment.author && !isMe(comment.author) && !isBot(comment.author))
     // Each other reviewer's latest approving, change-requesting or dismissed
     // review decides whether they approve (a later comment does not withdraw
     // an approval). Bots are flagged so their approval is not read as a
@@ -312,7 +318,7 @@ export function classifyForges(forges, settings, now) {
       .map((review) => ({ login: review.author.login, bot: isBot(review.author) }))
     const myLastActionAt = maxIso([
       myLastReviewAt,
-      ...comments.filter((comment) => isMe(comment.author)).map((comment) => comment.at),
+      ...comments.filter((comment) => isMineAuthor(comment.author)).map((comment) => comment.at),
     ])
     const authorLastReplyToMeAt = maxIso(comments
       .filter((comment) => comment.author && comment.author.login === author.login && repliesToViewer(comment, me))

@@ -7,25 +7,50 @@
 import { parseSlug } from './slug.js'
 
 /**
+ * The zone of a GitCode time sent without one: every time recorded with a
+ * zone carries `+08:00` (#70, `test/gitcode-fixtures.test.js`).
+ */
+const GITCODE_ZONE = '+08:00'
+
+/**
  * A GitCode time as UTC ISO, or null. GitCode sends `2026-11-30T23:05:59+08:00`
- * (with milliseconds on some objects), `""` when unset, and on a few objects
- * a time with no zone (`11/26/26, 2:08 PM`), which is not guessed.
+ * (with milliseconds on some objects) and `""` when unset. An ISO date and
+ * time without a zone (`2026-11-30T23:05:59`, or with a space) is read in
+ * GitCode's `+08:00`; other formats without a zone (`11/26/26, 2:08 PM` on
+ * organizations) are not guessed.
  */
 export function utcIso(value) {
-  if (typeof value !== 'string' || !/(?:Z|[+-]\d\d:?\d\d)$/.test(value.trim())) return null
-  const at = Date.parse(value)
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  const local = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d(?:\.\d+)?)?)$/.exec(text)
+  if (local !== null) return utcIso(`${local[1]}T${local[2]}${GITCODE_ZONE}`)
+  if (!/(?:Z|[+-]\d\d:?\d\d)$/.test(text)) return null
+  const at = Date.parse(text)
   return Number.isNaN(at) ? null : new Date(at).toISOString()
 }
 
 /** The login of a GitCode user object, or null. */
 const loginOf = (user) => (user !== null && typeof user === 'object' && typeof user.login === 'string' && user.login !== '' ? user.login : null)
 
-/** A row author: identity only. GitCode has no bot flag (#70), so `isBot` is unknown. */
+/**
+ * Whether a GitCode account is a bot. GitCode has no bot flag (#70): bot
+ * logins mostly contain `bot` or `robot` as a word or at the end
+ * (`ci-bot-a`, `robot-c`, `cannbot`), and some bots without one show a
+ * `（机器人）` ("robot") suffix in their display name. True for those, else
+ * null (unknown), never false.
+ */
+export function botFlag(user) {
+  const login = loginOf(user) || ''
+  const name = user && typeof user.name === 'string' ? user.name : ''
+  return /(?:^|[-_.])(?:ro)?bots?(?:$|[-_.\d])|bot$/i.test(login) || /[(（]\s*机器人\s*[)）]\s*$/.test(name) ? true : null
+}
+
+/** A row author: identity only, with the bot flag GitCode lets us tell (`botFlag`). */
 function person(user) {
   return {
     login: loginOf(user) || 'unknown',
     name: user && typeof user.name === 'string' && user.name !== '' ? user.name : null,
-    isBot: null,
+    isBot: botFlag(user),
     avatarUrl: null,
   }
 }
@@ -81,9 +106,140 @@ function detailRequests(detail) {
 }
 
 /**
- * A review-request pull request as a `PullFact`. `row` is the `/user/pulls`
- * row, `detail` its detail read or null when that read failed, `roles` the
+ * The merge gates of `mergeable_state` (detail reads only, #70) as the
+ * classifier's gate names. Every field ending in `_passed` is a gate: one
+ * GitCode adds later counts as `policy`, so it blocks instead of being
+ * ignored.
+ */
+const GATES = Object.freeze({
+  conflict_passed: 'conflict',
+  branch_missing_passed: 'missing-branch',
+  non_ff_passed: 'behind',
+  mr_state_passed: 'policy',
+  work_in_progress_passed: 'draft',
+  resolve_discussion_passed: 'discussions',
+  ci_state_passed: 'checks',
+  approval_reviewers_required_passed: 'approvals',
+  approval_approvers_required_passed: 'approvals',
+  approval_testers_required_passed: 'approvals',
+  all_depend_merge_request_merged_passed: 'dependencies',
+  // Whether "disable merge by self" is also left out of
+  // `status_without_user_auth` is to be confirmed (#84), so it is read as
+  // a gate of its own: false blocks.
+  merge_by_self_passed: 'policy',
+})
+/**
+ * Gates about the viewer, not the pull request: `merged_by_user_passed` is
+ * false whenever the viewer lacks push permission (#70), so it never blocks.
+ */
+const VIEWER_GATES = Object.freeze(['merged_by_user_passed'])
+const APPROVAL_GATES = Object.freeze(['approval_reviewers_required_passed', 'approval_approvers_required_passed', 'approval_testers_required_passed'])
+const isObject = (value) => value !== null && typeof value === 'object'
+
+/**
+ * A detail read's `mergeable_state` as `{ blockers, unknown }`. Fails closed:
+ * a gate that is false blocks, one that is missing or not a boolean is
+ * unknown, and so is the whole state when the detail has none. The pull
+ * request's own verdict is `status_without_user_auth` (every gate but the
+ * viewer's, #70); `can_merge_check` follows the viewer's verdict, so it
+ * counts only where the viewer may merge (`merged_by_user_passed`).
+ */
+export function mergeabilityOf(detail) {
+  const state = isObject(detail) ? detail.mergeable_state : null
+  if (!isObject(state)) return { blockers: [], unknown: ['policy'] }
+  const blockers = new Set()
+  const unknown = new Set()
+  for (const [gate, name] of Object.entries(GATES)) if (!(gate in state)) unknown.add(name)
+  for (const [key, value] of Object.entries(state)) {
+    if (!key.endsWith('_passed') || VIEWER_GATES.includes(key)) continue
+    const name = GATES[key] || 'policy'
+    if (value === false) blockers.add(name)
+    else if (value !== true) unknown.add(name)
+  }
+  const verdict = (value) => {
+    if (value === false && blockers.size === 0) blockers.add('policy')
+    else if (typeof value !== 'boolean') unknown.add('policy')
+  }
+  verdict(state.status_without_user_auth)
+  if (state.merged_by_user_passed === true) verdict(detail.can_merge_check)
+  return { blockers: [...blockers], unknown: [...unknown].filter((name) => !blockers.has(name)) }
+}
+
+/**
+ * The review verdict of a detail read: `REVIEW_REQUIRED` while an approval
+ * gate fails, `APPROVED` once every one passes where the repository requires
+ * approvals, else null. Spelled as the row contract spells GitHub's.
+ */
+function reviewDecisionOf(detail) {
+  const state = isObject(detail) ? detail.mergeable_state : null
+  if (!isObject(state)) return null
+  if (APPROVAL_GATES.some((gate) => state[gate] === false)) return 'REVIEW_REQUIRED'
+  const required = isObject(state.merge_request_switch) && Number(state.merge_request_switch.approval_required_reviewers_count) > 0
+  return required && APPROVAL_GATES.every((gate) => state[gate] === true) ? 'APPROVED' : null
+}
+
+/** GitCode Actions run statuses (upper case, no `conclusion`, #70) as check states; `IGNORED` is a skipped run. */
+const RUN_STATES = Object.freeze({ COMPLETED: 'success', FAILED: 'failure', CANCELED: 'failure', RUNNING: 'pending', PAUSED: 'pending', IGNORED: 'skipped' })
+const runOrder = (run) => (Number.isFinite(run.run_number) ? run.run_number : Number(run.start_time) || 0)
+
+/**
+ * CI on `headSha` from a pull request's pipeline runs
+ * (`actions/runs?pull_request_id=N`): each workflow's latest run on that
+ * commit counts, so a re-run replaces a failed one. No run on the head is
+ * `none`, never success. `complete` is false when runs were left unread; a
+ * result that would then be green is `unknown`. A status GitCode does not
+ * document is unknown too.
+ * @returns {import('../../classify.js').Checks}
+ */
+export function checksOf(runs, headSha, complete) {
+  const latest = new Map()
+  for (const run of runs) {
+    if (!isObject(run) || run.head_sha !== headSha) continue
+    const key = run.workflow_id || run.workflow_name || run.workflow_run_id
+    const previous = latest.get(key)
+    if (previous === undefined || runOrder(run) > runOrder(previous)) latest.set(key, run)
+  }
+  const failing = []
+  let pending = 0
+  let unknown = 0
+  let passed = 0
+  for (const run of latest.values()) {
+    const state = RUN_STATES[run.status]
+    if (state === 'failure') failing.push({ name: typeof run.workflow_name === 'string' && run.workflow_name !== '' ? run.workflow_name : 'pipeline', url: null })
+    else if (state === 'pending') pending += 1
+    else if (state === 'success') passed += 1
+    else if (state === undefined) unknown += 1
+  }
+  let state = failing.length > 0 ? 'failure' : pending > 0 ? 'pending' : unknown > 0 ? 'unknown' : passed > 0 ? 'success' : 'none'
+  if (!complete && (state === 'success' || state === 'none')) state = 'unknown'
+  return { state, failing, pending, total: latest.size, truncated: !complete }
+}
+
+/**
+ * A pull request comment as a `Comment`. Ordered by `created_at`: bots edit
+ * their comments later (#70). GitCode's replies are discussions, not a
+ * comment answering a login, so `replyTo` is null.
+ * @returns {import('../../classify.js').Comment | null}
+ */
+export function commentFact(comment) {
+  if (!isObject(comment)) return null
+  const login = loginOf(comment.user)
+  return {
+    author: login === null ? null : { login, isBot: botFlag(comment.user) },
+    at: utcIso(comment.created_at),
+    body: typeof comment.body === 'string' ? comment.body : null,
+    replyTo: null,
+  }
+}
+
+/**
+ * A GitCode pull request as a `PullFact`. `row` is the `/user/pulls` row,
+ * `detail` its detail read or null when that read failed, `roles` the
  * roles the listing scopes imply for the viewer, and `me` the viewer's logins.
+ * `extra` adds what only the viewer's own pull requests read: `checks` (the
+ * head commit's pipeline runs), `comments`, and `stale` (`{ gates, checks }`:
+ * the gates or the checks are a previous read's, which may be out of date,
+ * so they add an unknown gate and never make the pull request ready).
  *
  * When the detail names the viewer in a role, its `accept` flags decide: a
  * role the viewer already accepted is closed. When it names the viewer
@@ -92,7 +248,7 @@ function detailRequests(detail) {
  * be confirmed from real use (#84).
  * @returns {import('../../classify.js').PullFact | null}
  */
-export function pullFact(row, detail, roles, me) {
+export function pullFact(row, detail, roles, me, extra = {}) {
   const repo = pullRepo(row)
   const number = pullNumber(row)
   if (repo === null || number === null || typeof row.html_url !== 'string') return null
@@ -102,6 +258,15 @@ export function pullFact(row, detail, roles, me) {
   if (!named) for (const role of roles) requests.push({ role, reviewer: { type: 'user', login: me[0] }, state: null })
   const head = source.head || row.head || {}
   const labels = Array.isArray(source.labels) ? source.labels : []
+  // The list row's `mergeable` can be stale (#70): gates come from the detail only.
+  const { blockers, unknown } = detail === null ? { blockers: [], unknown: ['policy'] } : mergeabilityOf(detail)
+  const stale = extra.stale || {}
+  if (stale.gates) unknown.push('policy')
+  if (stale.checks) unknown.push('checks')
+  const decision = detail === null ? null : reviewDecisionOf(detail)
+  const conflict = detail !== null && isObject(detail.mergeable_state) && typeof detail.mergeable_state.conflict_passed === 'boolean'
+    ? detail.mergeable_state.conflict_passed
+    : null
   return {
     id: `gitcode:pr:${repo.slug}#${number}`,
     repo: repo.slug,
@@ -116,17 +281,20 @@ export function pullFact(row, detail, roles, me) {
     headSha: typeof head.sha === 'string' ? head.sha : (row.diff_refs && typeof row.diff_refs.head_sha === 'string' ? row.diff_refs.head_sha : null),
     // Not in the list row or the detail read.
     headAt: null,
-    // Reviews, comments, merge gates and CI are read for the other sections
-    // (later slices); a review request needs none of them.
-    approved: null,
+    approved: decision === 'APPROVED' ? true : decision === 'REVIEW_REQUIRED' ? false : null,
     requests,
+    // GitCode has no reviews list (#70: `/pulls/{n}/reviews` is a 404).
     reviews: [],
-    comments: [],
-    mergeability: { blockers: [], unknown: ['policy'] },
-    checks: { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false },
+    comments: extra.comments || [],
+    mergeability: { blockers, unknown: [...new Set(unknown)] },
+    checks: extra.checks || { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false },
     labels: labels.filter((label) => label && typeof label.name === 'string')
       .map((label) => ({ name: label.name, color: typeof label.color === 'string' ? label.color.replace(/^#/, '') : null })),
     assignees: (Array.isArray(source.assignees) ? source.assignees : []).map(loginOf).filter((login) => login !== null),
-    display: {},
+    // The row fields GitHub's rows carry, for the conflict and review pills.
+    display: detail === null ? {} : {
+      reviewDecision: decision,
+      mergeable: conflict === true ? 'MERGEABLE' : conflict === false ? 'CONFLICTING' : null,
+    },
   }
 }

@@ -3,20 +3,27 @@
  * It reads GitCode's REST API through the injected HTTP transport with the
  * token of the plugin's GitCode account (`createGitcodeAccount`), and owns
  * how GitCode is read: the request plan (`./scan.js`), the request budget and
- * the 429 wait (`./api.js`). v1 supplies the review requests only.
+ * the 429 wait (`./api.js`). It supplies review requests and the sections
+ * of the viewer's own pull requests.
  */
 
 import { ForgeError } from '../contract.js'
 import { createGitcodeClient, createRequestLimiter } from './api.js'
 import { noteGitcodeRead } from './connection.js'
 import { WEB_HOSTS, parseGitcodeUrl } from './links.js'
-import { scanGitcode } from './scan.js'
+import { createScanCache, scanGitcode } from './scan.js'
 import { gitcodeInputs, gitcodeRowInputs, gitcodeSettings, gitcodeSettingsSummary } from './settings.js'
 import { parseSlug } from './slug.js'
 
 const GITCODE_ID = gitcodeSettings.id
-/** The sections v1 fills: *Awaiting my review*. */
-const GITCODE_SECTIONS = Object.freeze(['review'])
+/**
+ * The sections GitCode's facts fill: *Awaiting my review*, and for the
+ * viewer's own pull requests *Feedback on my PRs*, *Ready to merge*, merge
+ * conflicts under *Needs your action* and *CI is failing*. Re-review needs
+ * review history (#74), mentions and assigned issues their own reads (#73),
+ * and new issues are not read.
+ */
+const GITCODE_SECTIONS = Object.freeze(['review', 'feedback', 'merge', 'respond', 'ci'])
 
 /**
  * The plugin's GitCode account: the credential the last lookup found, the
@@ -92,6 +99,8 @@ export function gitcodeForge(options) {
  */
 export function createGitcodeAdapter({ settings, transport, clock, account }) {
   const own = settings.forges[GITCODE_ID]
+  // Comments and the last gate check of the viewer's pull requests, between reads.
+  const cache = createScanCache()
   const hosts = () => {
     const credential = account.current()
     return credential === null || WEB_HOSTS.includes(credential.host) ? WEB_HOSTS : [...WEB_HOSTS, credential.host]
@@ -113,7 +122,7 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
       if (credential === null) throw new ForgeError('unauthenticated', 'no GitCode token was found', { reason: 'no-token' })
       const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
       try {
-        const result = await scanGitcode({ settings: own, client, signal })
+        const result = await scanGitcode({ settings: own, client, signal, cache })
         noteGitcodeRead(account, credential, result, null)
         return result
       } catch (error) {

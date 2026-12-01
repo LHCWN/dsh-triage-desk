@@ -20,8 +20,12 @@ const HOUR = 3_600_000
 /** How long a 429 without `Retry-After` holds further requests back; the read never retries in a loop. */
 const DEFAULT_RATE_LIMIT_WAIT_MS = MINUTE
 
-/** The API base of web host `host` (as `normalizeHost` spells it): `api.gitcode.com`, `api.atomgit.com` or `api.<GC_HOST>`. */
-const apiBase = (host) => `https://api.${host}/api/v5`
+/**
+ * The API base of web host `host` (as `normalizeHost` spells it):
+ * `api.gitcode.com`, `api.atomgit.com` or `api.<GC_HOST>`. `api` is the
+ * version: `v5`, or `v8` for GitCode Actions (#70).
+ */
+const apiBase = (host, api) => `https://api.${host}/api/${api}`
 
 /**
  * The request budget of one GitCode account, shared by every read and
@@ -63,6 +67,7 @@ const PERMISSIONS = [
   [/^\/user$/, 'all_user'],
   [/^\/users\/orgs$/, 'all_groups'],
   [/\/pulls(?:\/|$)/, 'all_pr'],
+  [/\/actions\//, 'all_action'],
 ]
 
 /** The permission `path` needs, or null. */
@@ -125,22 +130,21 @@ export function gitcodeError(status, body, headers, path, now) {
 }
 
 /**
- * A client of one account: `get(path, query)` sends one GET through
+ * A client of one account: `get(path, query, { api })` sends one GET through
  * `transport` after `limiter.take()` and resolves `{ body, headers }` for a
- * 2xx JSON answer; any other answer throws its `ForgeError`. A 429 blocks
- * the limiter until its `Retry-After` (a minute without one), so no request
- * goes out before then.
+ * 2xx JSON answer; any other answer throws its `ForgeError`. `api` is the
+ * API version (`v5` unless given). A 429 blocks the limiter until its
+ * `Retry-After` (a minute without one), so no request goes out before then.
  * `requests` counts what was sent.
  */
 export function createGitcodeClient({ transport, token, host = DEFAULT_HOST, limiter, clock, signal }) {
-  const base = apiBase(host)
   const client = {
     requests: 0,
-    async get(path, query = {}) {
+    async get(path, query = {}, { api = 'v5' } = {}) {
       limiter.take()
       client.requests += 1
       const search = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString()
-      const answer = await transport.get(`${base}${path}${search === '' ? '' : `?${search}`}`, { token, signal })
+      const answer = await transport.get(`${apiBase(host, api)}${path}${search === '' ? '' : `?${search}`}`, { token, signal })
       if (answer.status >= 200 && answer.status < 300) {
         if (answer.body === null || typeof answer.body !== 'object') {
           throw new ForgeError('server', `GitCode answered ${path} with something other than JSON`, { reason: 'bad-response' })

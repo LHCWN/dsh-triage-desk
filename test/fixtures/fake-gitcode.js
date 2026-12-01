@@ -5,10 +5,12 @@
  * wrong token (401, recorded body), an unknown `/user/pulls` scope (400,
  * recorded body), a missing `state=open`/sort, an unknown route.
  *
- * The recording account had no review requests (#70), so `/user/pulls` rows
- * are recorded `/repos/{o}/{r}/pulls` rows, and the details are recorded
- * detail reads with the viewer (`me`) put into a role. That `/user/pulls`
- * rows look like repository list rows is to be confirmed from real use (#84).
+ * The recording account had no pull requests or review requests (#70), so
+ * `/user/pulls` rows are recorded `/repos/{o}/{r}/pulls` rows, and the
+ * details are recorded detail reads with the viewer (`me`) put into a role,
+ * or made the author for `created_by_me`. That `/user/pulls` rows look like
+ * repository list rows is to be confirmed from real use (#84). Comments and
+ * pipeline runs are recorded ones, served per pull request.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,6 +24,8 @@ export const recorded = (name) => JSON.parse(fs.readFileSync(path.join(DIR, `${n
 /** The token the fake accepts. Not a real token. */
 export const FAKE_TOKEN = 'fake-gitcode-token-0000'
 export const API = 'https://api.gitcode.com/api/v5'
+/** The API version GitCode Actions is read from. */
+const API_V8 = 'https://api.gitcode.com/api/v8'
 const SCOPES = ['need_my_review', 'need_my_approve', 'assigned_to_me', 'created_by_me']
 /** The paging headers, spelled as the recorded `/user/pulls` answer has them. */
 const PAGING = (() => {
@@ -34,6 +38,13 @@ const PAGING = (() => {
 })()
 
 const me = { id: '000000000000000000000001', login: 'me', name: 'me', html_url: 'https://gitcode.com/me' }
+/** A person's or a bot's user object as comments carry it. */
+export const commenter = (login, name = login) => ({ id: '0000000000000000000000ff', login, name, html_url: `https://gitcode.com/${login}` })
+
+/** A copy of a recorded row or detail with the viewer as its author. */
+export function byViewer(pull) {
+  return { ...structuredClone(pull), user: { ...me } }
+}
 
 /** A recorded detail with the viewer added to `role` (`assignees`, `approval_reviewers`, `testers`). */
 export function withViewer(detail, role, accept) {
@@ -67,6 +78,46 @@ export function reviewRequests() {
   }
 }
 
+/**
+ * The viewer's own pull requests (`created_by_me`):
+ * - atomgit-cli/cli#646, every gate passing but the viewer's merge permission,
+ *   its head commit's pipeline run passed;
+ * - openHiTLS/openhitls#1881, listed as mergeable while the detail reports a
+ *   conflict (#70), no pipeline run.
+ * Neither has comments.
+ */
+export function myPulls() {
+  const row646 = byViewer(rowFor('repo-pulls', 646))
+  const row1881 = byViewer(firstRow('repo-pulls-stale-mergeable'))
+  return {
+    rows: { created_by_me: [row646, row1881] },
+    details: {
+      'atomgit-cli/cli#646': byViewer(recorded('pull-detail-open').body),
+      'openHiTLS/openhitls#1881': byViewer(recorded('pull-detail-conflict').body),
+    },
+    runs: { 'atomgit-cli/cli#646': recorded('actions-runs-pull').body.workflow_runs },
+    comments: {},
+  }
+}
+
+/**
+ * The viewer's pull requests over `rows` (`syntheticRow`s), each detail its
+ * row with every gate passing and the viewer as author, its head commit with
+ * one passed pipeline run and no comments.
+ */
+export function minePulls(rows) {
+  const open = recorded('pull-detail-open').body
+  const [run] = recorded('actions-runs-pull').body.workflow_runs
+  const key = (row) => `${row.base.repo.full_path}#${row.number}`
+  const mine = rows.map(byViewer)
+  return {
+    rows: { created_by_me: mine },
+    details: Object.fromEntries(mine.map((row) => [key(row), { ...structuredClone(open), ...row, assignees: [], head: { ...open.head, sha: row.diff_refs.head_sha } }])),
+    runs: Object.fromEntries(mine.map((row) => [key(row), [{ ...run, head_sha: row.diff_refs.head_sha, pull_request_id: String(row.number) }]])),
+    comments: {},
+  }
+}
+
 /** A list row in `repo` (a slug, owners may nest) numbered `number`, updated at `updatedAt`. */
 export function syntheticRow(repo, number, updatedAt = '2026-11-20T10:00:00+08:00') {
   const row = structuredClone(rowFor('repo-pulls', 646))
@@ -76,6 +127,7 @@ export function syntheticRow(repo, number, updatedAt = '2026-11-20T10:00:00+08:0
   row.base.repo.full_path = repo
   row.base.repo.full_name = repo
   row.updated_at = updatedAt
+  row.diff_refs = { ...row.diff_refs, head_sha: String(number).padStart(40, '0') }
   return row
 }
 
@@ -89,6 +141,13 @@ export function requestsOf(rows, scope = 'need_my_review') {
 }
 
 const answer = (status, body, headers = {}) => ({ status, headers, body })
+/** One page of `items` for `per_page`/`page`, with GitCode's paging headers. */
+function paged(items, query, wrap = (page) => page) {
+  const perPage = Number(query.get('per_page') || 20)
+  const page = Number(query.get('page') || 1)
+  const headers = { [PAGING.count]: String(items.length), [PAGING.pages]: String(Math.ceil(items.length / perPage)) }
+  return answer(200, wrap(items.slice((page - 1) * perPage, page * perPage)), headers)
+}
 const fromFixture = (name) => {
   const { status, headers, body } = recorded(name)
   return answer(status, body, headers)
@@ -118,12 +177,8 @@ export function fakeGitcode({ requests = reviewRequests(), override, delay, pagi
       for (const [key, value] of [['state', 'open'], ['sort', 'updated'], ['direction', 'desc']]) {
         if (query.get(key) !== value) errors.push(`/user/pulls without ${key}=${value}`)
       }
-      const rows = requests.rows[scope] || []
-      const perPage = Number(query.get('per_page') || 20)
-      const page = Number(query.get('page') || 1)
-      const pages = Math.ceil(rows.length / perPage)
-      const headers = pagingHeaders ? { [PAGING.count]: String(rows.length), [PAGING.pages]: String(pages) } : {}
-      return answer(200, rows.slice((page - 1) * perPage, page * perPage), headers)
+      const listed = paged(requests.rows[scope] || [], query)
+      return pagingHeaders ? listed : { ...listed, headers: {} }
     }
     const detail = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)$/.exec(pathname)
     if (detail !== null) {
@@ -131,18 +186,38 @@ export function fakeGitcode({ requests = reviewRequests(), override, delay, pagi
       const body = requests.details[key]
       return body === undefined ? fromFixture('error-pull-not-found') : answer(200, body)
     }
+    const comments = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/comments$/.exec(pathname)
+    if (comments !== null) {
+      const key = `${decodeURIComponent(comments[1])}/${decodeURIComponent(comments[2])}#${comments[3]}`
+      if (requests.details[key] === undefined) return fromFixture('error-pull-not-found')
+      // Recorded oldest first, as GitCode answers by default.
+      const all = (requests.comments && requests.comments[key]) || []
+      const ordered = query.get('direction') === 'desc' ? [...all].reverse() : all
+      if (query.get('direction') !== 'desc') errors.push('comments read oldest first')
+      return paged(ordered, query)
+    }
+    const runs = /^\/v8\/repos\/([^/]+)\/([^/]+)\/actions\/runs$/.exec(pathname)
+    if (runs !== null) {
+      const pull = query.get('pull_request_id')
+      if (pull === null) errors.push('pipeline runs read without pull_request_id')
+      const key = `${decodeURIComponent(runs[1])}/${decodeURIComponent(runs[2])}#${pull}`
+      // Newest first, as recorded.
+      return paged((requests.runs && requests.runs[key]) || [], query, (page) => ({ total_count: ((requests.runs && requests.runs[key]) || []).length, workflow_runs: page }))
+    }
     errors.push(`unexpected request ${pathname}`)
     return fromFixture('pull-reviews-not-found')
   }
   const transport = {
     async get(url, { token, signal } = {}) {
       tokens.push(token)
-      if (!url.startsWith(API + '/')) {
+      const v8 = url.startsWith(API_V8 + '/')
+      if (!url.startsWith(API + '/') && !v8) {
         errors.push(`request outside the API: ${url}`)
         throw new ForgeError('network', 'unexpected host', { reason: 'network' })
       }
       const parsed = new URL(url)
-      const pathname = parsed.pathname.slice('/api/v5'.length)
+      // v8 paths keep their prefix, so tests tell the two APIs apart.
+      const pathname = v8 ? parsed.pathname.slice('/api'.length) : parsed.pathname.slice('/api/v5'.length)
       seen.push(pathname + parsed.search)
       inFlight += 1
       state.maxInFlight = Math.max(state.maxInFlight, inFlight)

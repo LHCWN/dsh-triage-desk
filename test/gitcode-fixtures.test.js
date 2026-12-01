@@ -212,6 +212,17 @@ test('timestamps carry an offset, except the organization list, and unset ones a
   assert.equal(body('pull-detail-open').merged_at, '')
 })
 
+test('every recorded time with a zone is at +08:00, so the adapter reads an ISO time without one in that zone', () => {
+  const zones = new Set()
+  const walk = (value, key) => {
+    if (Array.isArray(value)) return value.forEach((item) => walk(item, key))
+    if (value && typeof value === 'object') return Object.entries(value).forEach(([k, v]) => walk(v, k))
+    if (typeof value === 'string' && key?.endsWith('_at') && ISO_WITH_OFFSET.test(value)) zones.add(value.slice(-6))
+  }
+  for (const file of fs.readdirSync(DIR).filter((name) => name.endsWith('.json'))) walk(JSON.parse(fs.readFileSync(path.join(DIR, file), 'utf8')).body)
+  assert.deepEqual([...zones], ['+08:00'])
+})
+
 test('ID types differ by endpoint', () => {
   const pull = body('pull-detail-open')
   assert.equal(typeof pull.id, 'number')
