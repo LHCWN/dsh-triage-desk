@@ -136,7 +136,7 @@ export function createProcesses({ ctx, settings, platform }) {
   const copyToClipboard = async (text) => {
     const argv = await clipboardCommand()
     if (argv === null) {
-      throw new LaunchError('clipboard-failed', 'no clipboard tool was found: install wl-clipboard, xclip, or xsel')
+      throw new LaunchError('clipboard-failed', 'no clipboard tool was found: install wl-clipboard, xclip, or xsel', { reason: 'no-tool' })
     }
     const handle = ctx.subprocess.spawn({
       argv,
@@ -146,7 +146,7 @@ export function createProcesses({ ctx, settings, platform }) {
     })
     const outcome = await handle.done
     const code = outcome && typeof outcome.exitCode === 'number' ? outcome.exitCode : 1
-    if (code !== 0) throw new LaunchError('clipboard-failed', 'could not copy the prompt to the clipboard')
+    if (code !== 0) throw new LaunchError('clipboard-failed', 'could not copy the prompt to the clipboard', { reason: 'copy-failed' })
   }
 
   const loginShell = () => loginShellFor(platform)

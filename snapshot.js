@@ -60,10 +60,13 @@ export function composeSnapshot(reads, settings, { now, startedAt }) {
   const connected = reads.filter((read) => read.outcome !== 'skipped')
   const outage = connected.every((read) => read.outcome === 'failed')
   if (!outage) {
+    // `code` is the failure's reason; `kind` marks the failed refresh for the panel's text.
     const failed = connected.filter((read) => read.outcome === 'failed').map((read) => ({
       code: read.error.code,
+      kind: 'refresh-failed',
       message: `${forgeLabel(read.adapter)}: refresh failed${read.result === null ? '' : ', showing its previous rows'}: ${read.error.message}`,
       forge: read.adapter.id,
+      params: { kept: read.result !== null, detail: read.error.message },
     }))
     const snapshot = assemble(reads, settings, { now, startedAt, live: true })
     const partial = connected.some((read) => read.outcome !== 'complete')

@@ -126,11 +126,15 @@ export const systemClock = Object.freeze({
 /**
  * A warning. A `kind: 'limit'` warning is a coverage bound (the data is
  * complete within it); any other warning is data that failed to load and
- * makes the snapshot partial.
+ * makes the snapshot partial. The panel renders a warning from `code` and
+ * `params` in the UI language, and shows `message` (English, also the agent
+ * tool's text) for a code it doesn't know. The shared layer adds
+ * `kind: 'refresh-failed'` to a forge's failed refresh, whose `code` is the
+ * failure's reason.
  * @typedef {object} Warning
  * @property {string} code
  * @property {string} message
- * @property {'limit'} [kind]
+ * @property {'limit' | 'refresh-failed'} [kind]
  * @property {string | null} [source]
  * @property {object} [params]
  */

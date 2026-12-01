@@ -295,31 +295,54 @@
       {
         "code": "graphql-viewer",
         "message": "Organization memberships are hidden",
+        "params": {
+          "detail": "Organization memberships are hidden"
+        },
         "forge": "github"
       },
       {
         "code": "search-unavailable",
         "message": "me: issue search failed: {\"data\":null,\"errors\":[{\"message\":\"Something went wrong while executing your query.\"}]}",
+        "params": {
+          "login": "me",
+          "detail": "{\"data\":null,\"errors\":[{\"message\":\"Something went wrong while executing your query.\"}]}"
+        },
         "forge": "github"
       },
       {
         "code": "source-unavailable",
         "message": "org:acme: pull request search failed: gh: Could not resolve to an Organization",
+        "params": {
+          "login": "acme",
+          "step": "pulls",
+          "detail": "gh: Could not resolve to an Organization"
+        },
         "forge": "github"
       },
       {
         "code": "graphql-search",
         "message": "org:globex: Resource not accessible by integration",
+        "params": {
+          "login": "globex",
+          "detail": "Resource not accessible by integration"
+        },
         "forge": "github"
       },
       {
         "code": "graphql-source",
         "message": "org:initech: Could not resolve to a RepositoryOwner",
+        "params": {
+          "login": "initech",
+          "detail": "Could not resolve to a RepositoryOwner"
+        },
         "forge": "github"
       },
       {
         "code": "source-empty",
         "message": "org:initech: no repositories were returned",
+        "params": {
+          "login": "initech"
+        },
         "forge": "github"
       }
     ],

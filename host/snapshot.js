@@ -51,7 +51,7 @@ async function readWithDeadline(adapter, clock, { softMs, graceMs }) {
     return settled
   }
   if (!soft.aborted) return { result: settled.result, outcome: readOutcome(settled.result) }
-  const warning = { code: 'forge-deadline', message: `${deadline}; some data was not read` }
+  const warning = { code: 'forge-deadline', message: `${deadline}; some data was not read`, params: { seconds: softMs / 1000 } }
   return { result: { ...settled.result, warnings: [...settled.result.warnings, warning] }, outcome: 'incomplete' }
 }
 

@@ -280,5 +280,5 @@ export function buildScenarioPrompt(scenario, context) {
       return { prompt: text, trimmed: shown < total ? { shown, total } : null }
     }
   }
-  throw new Error('No items fit within the prompt limit. Shorten the scenario template or include {links} only once.')
+  throw Object.assign(new Error('No items fit within the prompt limit. Shorten the scenario template or include {links} only once.'), { code: 'no-items-fit' })
 }

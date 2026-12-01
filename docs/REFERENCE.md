@@ -101,7 +101,11 @@ Other panel features:
   one source is connected.
 - **Languages**: English and Chinese. There is no language setting in the
   plugin; the panel follows the DSH interface language, and every interface
-  language other than Chinese shows English.
+  language other than Chinese shows English. Warnings (*Some data couldn't be
+  loaded*) and launch errors are shown in that language too; the failure's
+  own detail (an HTTP status, a `gh` message, what GitCode answered) is
+  quoted in English. A warning or error the panel doesn't know, from an older or
+  newer plugin host, is shown in the host's English.
 - **Agent tool**: `triage_desk` returns the same snapshot to a DSH agent, so
   "what needs my attention?" is answered from one source of truth. When you ask
   explicitly, it also opens a terminal for a URL (for example "open Codex on PR
@@ -1334,8 +1338,10 @@ Checks:
   capability-gated controls that should be hidden), and drives settings flows,
   the minute tick, and launch-menu interactions through a deterministic hook
   runner (not a browser DOM). It also checks, in English and Chinese, that a
-  GitHub-only inbox never names GitCode outside its Connections line and that
-  with both forges no page text names GitHub alone.
+  GitHub-only inbox never names GitCode outside its Connections line, that
+  with both forges no page text names GitHub alone, and that warnings and
+  launch errors are worded from their code (the host's message for an unknown
+  one).
 - `npm run smoke:launcher`: checks scenario prompts and tokens, clone
   discovery and matching, terminal plans, the native draft launcher
   (`--prefill`), and the paste and clipboard launch scripts.

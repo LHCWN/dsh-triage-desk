@@ -112,7 +112,7 @@ export function createLaunch({
       const label = forgeLaunch(entry.item.forge || GITHUB, forges)?.label ?? entry.item.forge
       let host = url
       try { host = new URL(url).hostname } catch { /* not a URL: named as given */ }
-      refusal = new LaunchError('unsupported-host', `launching from ${label} on ${host} is not supported yet`)
+      refusal = new LaunchError('unsupported-host', `launching from ${label} on ${host} is not supported yet`, { forge: label, host })
     }
     return { link, entry, refusal }
   }
@@ -121,7 +121,7 @@ export function createLaunch({
     const requested = typeof body.scenario === 'string' ? body.scenario.trim() : ''
     if (requested !== '') {
       const scenario = launcherSettings.scenarios.find((entry) => entry.id === requested)
-      if (scenario === undefined) throw new LaunchError('bad-scenario', `the scenario "${requested}" is not configured`)
+      if (scenario === undefined) throw new LaunchError('bad-scenario', `the scenario "${requested}" is not configured`, { scenario: requested })
       return scenario
     }
     const scope = Array.isArray(body.urls) ? 'section' : 'item'
@@ -164,10 +164,10 @@ export function createLaunch({
         throw new LaunchError(
           'unknown-agent',
           `the agent "${invalid.label}" is disabled because its ${AGENT_COMMAND_RULE}; fix it in Settings`,
-          { agent: invalid.id, reason: invalid.reason },
+          { agent: invalid.id, label: invalid.label, reason: invalid.reason },
         )
       }
-      throw new LaunchError('unknown-agent', `the agent "${wantedAgent}" is not configured`)
+      throw new LaunchError('unknown-agent', `the agent "${wantedAgent}" is not configured`, { agent: wantedAgent, reason: 'not-configured' })
     }
     return agent
   }
@@ -247,7 +247,8 @@ export function createLaunch({
     try {
       return buildScenarioPrompt(scenario, { ...context, forges })
     } catch (error) {
-      throw new LaunchError('bad-prompt', String((error && error.message) || error))
+      // `no-items-fit`: the template leaves no room for even one item.
+      throw new LaunchError('bad-prompt', String((error && error.message) || error), error?.code === 'no-items-fit' ? { reason: error.code } : undefined)
     }
   }
 
@@ -311,7 +312,7 @@ export function createLaunch({
     const preferred = requestedAgent || server.agent
     const agent = preferred ? SSH_AGENTS.find((entry) => entry.id === preferred)
       : (await probeRemoteAgents(server.alias, runProcess))[0]
-    if (!agent) throw new LaunchError('unknown-agent', 'choose a supported SSH agent')
+    if (!agent) throw new LaunchError('unknown-agent', 'choose a supported SSH agent', { reason: 'ssh' })
     const title = `SSH ${server.alias} · ${agent.label} · ${scenarioTitle(rendered.scenario)}`
     // The SSH host runs a POSIX shell and resolves its own credential.
     const environment = forgeEnvironment(renderedForges(rendered), { sshAlias: server.alias })
@@ -355,7 +356,7 @@ export function createLaunch({
     const rendered = renderScenarioPrompt(body)
     if (body.draft !== undefined) {
       if (typeof body.draft !== 'string' || !body.draft.trim() || body.draft.includes('\0') ||
-        Array.from(body.draft).length > MAX_RENDERED_PROMPT) throw new LaunchError('bad-prompt', 'Invalid draft length or content')
+        Array.from(body.draft).length > MAX_RENDERED_PROMPT) throw new LaunchError('bad-prompt', 'Invalid draft length or content', { reason: 'draft' })
       rendered.prompt = body.draft
     }
     if (body.sshAlias !== undefined) return launchSsh(body.sshAlias, rendered, signal, body.agent)

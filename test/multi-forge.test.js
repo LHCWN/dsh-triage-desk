@@ -116,7 +116,9 @@ for (const mode of ['fail', 'rate-limit']) {
     assert.equal(fake.outcome, 'failed')
     assert.equal(fake.error.code, mode === 'fail' ? 'http-500' : 'rate-limit')
     if (mode === 'rate-limit') assert.equal(fake.error.retryAt, '2026-01-08T13:00:00Z')
-    assert.ok(snapshot.warnings.some((warning) => warning.forge === 'fake' && /^Fake: refresh failed: /.test(warning.message)))
+    const failed = snapshot.warnings.find((warning) => warning.forge === 'fake' && /^Fake: refresh failed: /.test(warning.message))
+    assert.equal(failed.kind, 'refresh-failed')
+    assert.deepEqual({ ...failed.params, detail: typeof failed.params.detail }, { kept: false, detail: 'string' })
     assert.equal(snapshot.error, undefined, 'the top-level error stays GitHub\'s')
   })
 }
@@ -130,7 +132,7 @@ test('a failed fake forge keeps its last good rows for the same account', async 
   const snapshot = await current.cache.read(true)
   assert.equal(snapshot.status, 'partial')
   assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
-  assert.ok(snapshot.warnings.some((warning) => warning.forge === 'fake' && /showing its previous rows/.test(warning.message)))
+  assert.ok(snapshot.warnings.some((warning) => warning.forge === 'fake' && /showing its previous rows/.test(warning.message) && warning.params.kept === true))
 })
 
 test('a fake forge that never answers is cut off at its deadline: GitHub\'s rows arrive inside the tool timeout', async () => {
@@ -159,7 +161,8 @@ test('a forge that answers only after its soft deadline is incomplete', async ()
   assert.equal(snapshot.status, 'partial')
   assert.equal(snapshot.meta.forges.fake.outcome, 'incomplete')
   assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7', 'fake:pr:team/app#1'])
-  assert.ok(snapshot.warnings.some((warning) => warning.code === 'forge-deadline' && warning.forge === 'fake' && warning.kind === undefined))
+  assert.ok(snapshot.warnings.some((warning) => warning.code === 'forge-deadline' && warning.forge === 'fake' && warning.kind === undefined &&
+    warning.params.seconds === READ_DEADLINE.softMs / 1000))
 })
 
 test('a build reads only the forges whose cache time has passed, and Refresh reads all', async () => {
