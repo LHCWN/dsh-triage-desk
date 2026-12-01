@@ -4228,6 +4228,14 @@ const openSettings = async (harness, t = (key) => key) => {
   assert.deepEqual(picks(harness), ['staging', 'codex'], 'the row reopens on the host and agent it was launched with')
   await openRow(harness, 'PR 2')
   assert.deepEqual(picks(harness), defaults, 'another row keeps the defaults')
+  // An agent left at the host's default is not pinned: the host is kept and
+  // the agent keeps following the default (builder's configured agent here).
+  harness.change(labeledControl(harness, 'launch.machine'), 'builder')
+  await harness.flush()
+  assert.deepEqual(picks(harness), ['builder', 'codex'])
+  assert.equal((await launch(harness)).body.agent, 'codex')
+  await openRow(harness, 'PR 2')
+  assert.deepEqual(picks(harness), ['builder', 'codex'])
   // A local launch of a GitCode row, with a non-default agent.
   await openRow(harness, 'GitCode PR')
   assert.deepEqual(picks(harness), defaults)
@@ -4248,14 +4256,27 @@ const openSettings = async (harness, t = (key) => key) => {
 
   // Another page load reads the same storage; the staging host is gone and
   // Codex is no longer a local agent.
-  const later = await harnessWith({ sshHosts: ['builder'] }, [state.config.agents[0]])
+  const later = await harnessWith({ sshHosts: ['builder'], sshServers: [{ ...runOnConfig.sshServers[0], agent: 'claude' }] }, [state.config.agents[0]])
   await openRow(later, 'PR 1')
   assert.deepEqual(picks(later), defaults, 'a removed host falls back to the defaults')
   await openRow(later, 'GitCode PR')
   assert.deepEqual(picks(later), defaults, 'an agent no longer offered falls back to the default')
+  await openRow(later, 'PR 2')
+  assert.deepEqual(picks(later), ['builder', 'claude'], 'a default agent follows the host\'s new default')
   await openGroup(later)
   assert.deepEqual(picks(later), ['builder', 'claude'], 'the group heading survives a reload')
   later.dispose()
+
+  // The menu of a host without editable drafts remembers nothing.
+  const plain = memoryStorage()
+  const older = settingsHarness({ snapshotPayload: payload, storage: plain, configExtra: { ...configExtra, supportsEditablePrompt: false } })
+  await older.flush()
+  older.click(flattenTree(rowNodes(older, 'PR 1')[0].props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn'))
+  older.click(menuAction(older, 'launch.prepare'))
+  await older.flush()
+  assert.equal(older.launches.at(-1).url, '/triage-desk/launch')
+  assert.equal(plain.data[memoryKey], undefined, 'only the draft view remembers')
+  older.dispose()
 
   // Broken storage reads as empty.
   const broken = settingsHarness({ snapshotPayload: payload, storage: memoryStorage({ [memoryKey]: '{not json' }), configExtra })

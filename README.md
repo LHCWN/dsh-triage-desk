@@ -152,7 +152,7 @@ the error. Expand GitHub to retry. When sign-in is needed, GitHub starts expande
 **Run on.** In **Settings → Agents**, below GitHub, choose **This computer** or an
 SSH host. The same list is available when opening a draft, and the draft
 remembers the machine and agent each row or group heading was last launched
-with, in this browser's local storage. It includes saved
+with, in this browser's local storage. The list includes saved
 destinations and named hosts from `~/.ssh/config`. Selecting a host checks its
 installed agents. Use **Scan again** after installing an agent, or **Retry** if
 the connection fails. Hosts requiring interactive SSH login also allow a manual

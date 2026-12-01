@@ -3448,8 +3448,10 @@ window.__ModuleLoader__.load({
      * is the launch/prompt body, `close` closes the menu after a success, and
      * `dshError(base)` maps a failed DSH draft to the error shown in the menu.
      * Retry repeats the last launch, or `fallbackScenario` when there was none.
-     * A successful launch remembers its host and agent under `memoryKey`;
-     * `rememberedTarget()` reads them back (undefined when none).
+     * A successful launch or DSH draft given `rememberAgent` (the draft
+     * view's agent pick, '' to follow the default) remembers it and the host
+     * under `memoryKey`; `rememberedTarget()` reads them back (undefined when
+     * none).
      */
     function useScenarioLaunch({ store, t, buildRequest, close, fallbackScenario, dshError, memoryKey }) {
       const [busy, setBusy] = useState(false)
@@ -3457,9 +3459,9 @@ window.__ModuleLoader__.load({
       const [launchError, setLaunchError] = useState(null)
       const [manualPrompt, setManualPrompt] = useState(null)
 
-      const launch = (scenarioId, agentId, sshAlias, draft) => {
+      const launch = (scenarioId, agentId, sshAlias, draft, rememberAgent) => {
         if (busy) return
-        setLastLaunch({ scenarioId: scenarioId, agentId: agentId || null, sshAlias, draft })
+        setLastLaunch({ scenarioId: scenarioId, agentId: agentId || null, sshAlias, draft, rememberAgent })
         setBusy(true)
         setLaunchError(null)
         const body = buildRequest(scenarioId)
@@ -3470,23 +3472,23 @@ window.__ModuleLoader__.load({
         postJson(LAUNCH_URL, body)
           .then((payload) => {
             store.showToast(launchToastText(t, payload), 'ok')
-            rememberLaunch(memoryKey, sshAlias || '', agentId || '')
+            if (rememberAgent !== undefined) rememberLaunch(memoryKey, sshAlias || '', rememberAgent)
             close()
           })
           .catch((error) => setLaunchError(launchErrorDetail(error)))
           .finally(() => setBusy(false))
       }
 
-      const launchDsh = (scenarioId, draft) => {
+      const launchDsh = (scenarioId, draft, rememberAgent) => {
         if (busy) return
-        setLastLaunch({ scenarioId: scenarioId, agentId: null, target: DSH_TARGET, draft })
+        setLastLaunch({ scenarioId: scenarioId, agentId: null, target: DSH_TARGET, draft, rememberAgent })
         setBusy(true)
         setLaunchError(null)
         const prepared = draft ? Promise.resolve(draft) : postJson(PROMPT_URL, buildRequest(scenarioId))
         prepared
           .then((payload) => {
             store.showToast(startDshDraft(t, payload), 'ok')
-            rememberLaunch(memoryKey, '', DSH_TARGET)
+            if (rememberAgent !== undefined) rememberLaunch(memoryKey, '', rememberAgent)
             close()
           })
           .catch((error) => {
@@ -3521,13 +3523,13 @@ window.__ModuleLoader__.load({
       const retry = () => {
         if (lastLaunch && lastLaunch.target === 'copy') return copyPrompt(lastLaunch.scenarioId, lastLaunch.draft)
         if (lastLaunch !== null && lastLaunch.target === DSH_TARGET) {
-          launchDsh(lastLaunch.scenarioId, lastLaunch.draft)
+          launchDsh(lastLaunch.scenarioId, lastLaunch.draft, lastLaunch.rememberAgent)
           return
         }
         launch(
           lastLaunch ? lastLaunch.scenarioId : fallbackScenario,
           lastLaunch !== null && lastLaunch.agentId ? lastLaunch.agentId : null,
-          lastLaunch?.sshAlias, lastLaunch?.draft,
+          lastLaunch?.sshAlias, lastLaunch?.draft, lastLaunch?.rememberAgent,
         )
       }
 
@@ -3848,11 +3850,13 @@ window.__ModuleLoader__.load({
       const busy = actions.busy
       const tooLong = draft && Array.from(draft.prompt).length > 16000
       const ready = draft?.identity === identity && draft.prompt.trim() && !tooLong && count !== 0
+      // Remember the pick, not a default it fell back to: '' keeps following the default.
+      const pick = selected === choice ? choice : ''
       const open = () => {
-        if (shell) return actions.launch(undefined, TERMINAL_TARGET, machine || undefined)
+        if (shell) return actions.launch(undefined, TERMINAL_TARGET, machine || undefined, undefined, pick)
         const id = draft.scenario.id || undefined
-        if (!machine && selected === DSH_TARGET) actions.launchDsh(id, draft)
-        else actions.launch(id, selected, machine || undefined, draft.prompt)
+        if (!machine && selected === DSH_TARGET) actions.launchDsh(id, draft, pick)
+        else actions.launch(id, selected, machine || undefined, draft.prompt, pick)
       }
       return h('div', { className: 'adx-draft' },
         (config.supportsRunOn || targets.servers.length > 0) && h(RunOnPicker, { t, servers: targets.servers,

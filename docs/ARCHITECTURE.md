@@ -881,7 +881,9 @@ whole file.
   snooze popover reuses the launch-menu look and `useLaunchMenu`.
   `useScenarioLaunch`'s `memoryKey` (`rowLaunchKey(item)`: forge and link;
   `sectionLaunchKey(id)` for a group heading) names where a successful launch
-  or DSH draft records `{ machine, agent }` (`rememberLaunch`) under the
+  or DSH draft given a `rememberAgent` (only `DraftEditor` passes one: its
+  agent pick, or '' while the agent is the default) records
+  `{ machine, agent }` (`rememberLaunch`) under the
   localStorage key `triage-desk:launch-targets:v1`, oldest first and capped at
   `LAUNCH_MEMORY_LIMIT`; `DraftEditor` starts from `rememberedTarget()` when
   the host is still a `runOnNames` choice, and its usual fallback replaces an
