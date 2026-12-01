@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { classify } from '../classify.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
-import { MAX_NOTIFIED } from '../forges/gitcode/scan.js'
+import { MAX_NOTIFIED, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
 import { FAKE_CREDENTIAL, fakeGitcode, notificationOf, pushLog, recorded, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
@@ -82,7 +82,8 @@ test('a notified pull request a scope lists, or the viewer\'s own, is read once,
 
 test('a notified pull request that asks nothing of the viewer is read once, and again only after a newer notification', async () => {
   const news = testRequest('cann/ops-nn', 601, { tester: false })
-  const merged = { detail: { ...recorded('pull-detail-merged').body }, notice: notificationOf(`https://gitcode.com/atomgit-cli/cli/pull/${recorded('pull-detail-merged').body.number}`) }
+  // Merged, still naming the viewer as a tester who accepted: closed, so no request.
+  const merged = { detail: withViewer(recorded('pull-detail-merged').body, 'testers', true), notice: notificationOf(`https://gitcode.com/atomgit-cli/cli/pull/${recorded('pull-detail-merged').body.number}`) }
   const requests = notifiedOnly([news, merged])
   const { api, adapter } = await setup({ requests })
   const first = await adapter.fetch()
@@ -206,4 +207,17 @@ test('a notification without a time is read once, like any other, when its pull 
   await adapter.fetch()
   await adapter.fetch()
   assert.equal(reads(api, '/repos/cann/ops-nn/pulls/904'), 1)
+})
+
+test(`at most ${MAX_PULLS} test requests found before are read again, newest notification first, like listed review requests`, async () => {
+  const total = MAX_PULLS + 5
+  const pulls = Array.from({ length: total }, (_, index) => testRequest('cann/ops-nn', 1000 + index,
+    { createdAt: new Date(Date.parse('2026-11-29T10:00:00+08:00') - index * 3_600_000).toISOString() }))
+  const { api, adapter } = await setup({ requests: notifiedOnly(pulls) })
+  for (let refresh = 0; refresh < 3; refresh += 1) await adapter.fetch()
+  const before = detailReads(api).length
+  const result = await adapter.fetch()
+  assert.equal(detailReads(api).length - before, MAX_PULLS)
+  assert.equal(classified(result).review.length, MAX_PULLS)
+  assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params]), [['prs-truncated', { list: 'notified', read: MAX_PULLS, total }]])
 })

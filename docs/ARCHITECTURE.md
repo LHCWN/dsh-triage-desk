@@ -190,8 +190,8 @@ files `npm pack` ships and fails on a missing one.
   is `mentions-unavailable`, `notified-unavailable` for pull request
   notifications), then: review requests' details, and those of the
   notified pull requests no list holds, in the window (no scope lists a
-  request to test): every one the scan cache's `notified` knows to name the
-  viewer, which joins the review requests, and at most `MAX_NOTIFIED` not
+  request to test): up to `MAX_PULLS` the scan cache's `notified` knows to
+  name the viewer, which join the review requests, and at most `MAX_NOTIFIED` not
   checked since their newest notification, newest first
   (`notified-deferred` for the rest); one that asks nothing of the viewer
   is not read again until a newer notification about it; for each of

@@ -239,7 +239,8 @@ the notification doesn't say why it was sent (other news about a pull
 request comes the same way). So each notified pull request that no list
 holds gets a detail read. One naming you in a role is a review request like
 the others, including re-review once you accepted it, and is read again on
-every refresh. One that asks nothing of you (closed, or naming you nowhere)
+every refresh (at most 50 such, newest notification first, like review
+requests: `prs-truncated`). One that asks nothing of you (closed, or naming you nowhere)
 isn't read again until a newer notification about it. Of those not checked
 yet, at most 20 are read a refresh, newest notification first; the rest are
 read on the next refresh (`notified-deferred`, shown as a limit). Limits: a

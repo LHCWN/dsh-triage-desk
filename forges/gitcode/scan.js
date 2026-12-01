@@ -85,7 +85,8 @@ export const MENTION_WINDOW_DAYS = 30
  * with a detail read. GitCode notifies the people a new pull request names
  * in a role (`notifications-pull-request`, #84), but also of other news, and
  * the notification doesn't say which. One found to name the viewer is read
- * on every refresh, outside this cap, like a listed request; one found to
+ * on every refresh, outside this cap, like a listed request (at most
+ * `MAX_PULLS` of them, newest notification first); one found to
  * ask nothing of them is not read again until a newer notification about
  * it. The others left over wait for the next refresh (`notified-deferred`).
  */
@@ -442,7 +443,9 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     warnings.push(limitWarning('notified-deferred', { read: MAX_NOTIFIED, total: unchecked.length },
       `GitCode: checked the ${MAX_NOTIFIED} newest of ${unchecked.length} notified pull requests; the rest are checked on the next refresh`))
   }
-  const shownNotified = [...notified.filter((pull) => checkedFor(pull) !== undefined && checkedFor(pull).request), ...unchecked.slice(0, MAX_NOTIFIED)]
+  // Those known to name the viewer have the review requests' cap.
+  const knownRequests = capped(notified.filter((pull) => checkedFor(pull) !== undefined && checkedFor(pull).request), 'notified', 'requests found through notifications')
+  const shownNotified = [...knownRequests, ...unchecked.slice(0, MAX_NOTIFIED)]
 
   // Per pull request reads, CONCURRENCY at a time: review requests' details,
   // then the viewer's pull requests, those checked longest ago first.
