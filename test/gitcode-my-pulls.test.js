@@ -418,7 +418,7 @@ test('in one snapshot, GitCode\'s rows join GitHub\'s sections, each naming its 
   const meta = snapshot.meta.forges.gitcode
   assert.equal(meta.outcome, 'complete')
   assert.equal(meta.ttlMs, settings.ttlMs)
-  assert.deepEqual({ ...meta.rateLimit, remaining: null }, { cost: 10, remaining: null, resetAt: null, ttlStretchedMs: null })
+  assert.deepEqual({ ...meta.rateLimit, remaining: null }, { cost: 12, remaining: null, resetAt: null, ttlStretchedMs: null })
 })
 
 test('a read that runs into the request budget warns on the GitCode source, and its cost stretches GitCode\'s cache time in meta.forges', async () => {

@@ -1,0 +1,12 @@
+{
+  "request": "GET /api/v5/notifications?type=mention&state=unread&since=2026-11-01T00%3A00%3A00%2B08%3A00&per_page=50&page=1",
+  "status": 200,
+  "headers": {
+    "total_count": "0",
+    "total_page": "0"
+  },
+  "body": {
+    "total": 0,
+    "list": []
+  }
+}

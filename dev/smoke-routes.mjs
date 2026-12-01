@@ -1734,6 +1734,9 @@ async function gitcodeAccount(path, query) {
     const rows = query.get('scope') === 'need_my_approve' ? (await gitcodeFixture('repo-pulls-roles-missing')).body : []
     return { status: 200, headers: { total_count: String(rows.length), total_page: '1' }, body: rows }
   }
+  // No assigned issues or mentions, as recorded for an account without them.
+  if (path === '/user/issues') return gitcodeFixture('user-issues-assigned')
+  if (path === '/notifications') return gitcodeFixture('notifications-mention-unread')
   if (path === '/repos/openHiTLS/openhitls/pulls/1968') {
     const detail = (await gitcodeFixture('pull-detail-approval-required')).body
     detail.approval_reviewers.push({ id: '000000000000000000000001', login: 'me', name: 'me', accept: false, accept_status: 'pending' })

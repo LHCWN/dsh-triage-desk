@@ -11,6 +11,7 @@ import { parseSlug } from './slug.js'
  * zone carries `+08:00` (#70, `test/gitcode-fixtures.test.js`).
  */
 const GITCODE_ZONE = '+08:00'
+const GITCODE_OFFSET_MS = 8 * 3_600_000
 
 /**
  * A GitCode time as UTC ISO, or null. GitCode sends `2026-11-30T23:05:59+08:00`
@@ -28,6 +29,22 @@ export function utcIso(value) {
   const at = Date.parse(text)
   return Number.isNaN(at) ? null : new Date(at).toISOString()
 }
+
+/**
+ * `ms` (milliseconds since the epoch) as GitCode writes a time:
+ * `yyyy-MM-ddTHH:mm:ss+08:00`, the format `/notifications` documents for
+ * `since`.
+ */
+export function gitcodeTime(ms) {
+  return `${new Date(ms + GITCODE_OFFSET_MS).toISOString().slice(0, 19)}${GITCODE_ZONE}`
+}
+
+/**
+ * The opaque ID of a GitCode item: the kind is part of it, since GitCode
+ * numbers pull requests and issues separately, so a mention matches the row
+ * of its item (`forges/contract.js`).
+ */
+const itemId = (kind, slug, number) => `gitcode:${kind === 'pull' ? 'pr' : 'issue'}:${slug}#${number}`
 
 /** The login of a GitCode user object, or null. */
 const loginOf = (user) => (user !== null && typeof user === 'object' && typeof user.login === 'string' && user.login !== '' ? user.login : null)
@@ -56,6 +73,12 @@ function person(user) {
   }
 }
 
+/** Labels as `{ name, color }`, the color without its `#`. */
+const labelsOf = (labels) => (Array.isArray(labels) ? labels : []).filter((label) => label && typeof label.name === 'string')
+  .map((label) => ({ name: label.name, color: typeof label.color === 'string' ? label.color.replace(/^#/, '') : null }))
+/** The logins of a list of user objects. */
+const loginsOf = (people) => (Array.isArray(people) ? people : []).map(loginOf).filter((login) => login !== null)
+
 /**
  * The repository of a pull request: the target repository's `full_path`
  * (list rows; it keeps nested owners), else the path of its `html_url`
@@ -76,10 +99,11 @@ export function pullRepo(pull) {
 }
 
 /**
- * A pull request's number: GitCode sends numbers, but issue numbers arrive as
- * strings (#70), so a numeric string is accepted too. Null otherwise.
+ * A pull request's or issue's number: GitCode sends pull request numbers as
+ * numbers, but issue numbers as strings (#70), so a numeric string is
+ * accepted too. Null otherwise.
  */
-export function pullNumber(row) {
+export function numberOf(row) {
   if (Number.isInteger(row.number)) return row.number
   return typeof row.number === 'string' && /^\d+$/.test(row.number) ? Number(row.number) : null
 }
@@ -252,7 +276,7 @@ export function commentFact(comment) {
  */
 export function pullFact(row, detail, roles, me, extra = {}) {
   const repo = pullRepo(row)
-  const number = pullNumber(row)
+  const number = numberOf(row)
   if (repo === null || number === null || typeof row.html_url !== 'string') return null
   const stale = extra.stale || {}
   // A previous read's detail serves the gates and roles only; the fresh row shows the rest.
@@ -261,7 +285,6 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   const named = requests.some((request) => me.includes(request.reviewer.login))
   if (!named) for (const role of roles) requests.push({ role, reviewer: { type: 'user', login: me[0] }, state: null })
   const head = source.head || row.head || {}
-  const labels = Array.isArray(source.labels) ? source.labels : []
   // The list row's `mergeable` can be stale (#70): gates come from the detail only.
   const { blockers, unknown } = mergeabilityOf(detail)
   if (stale.gates) unknown.push('policy')
@@ -270,7 +293,7 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   const state = isObject(detail) ? detail.mergeable_state : null
   const conflict = isObject(state) && typeof state.conflict_passed === 'boolean' ? state.conflict_passed : null
   return {
-    id: `gitcode:pr:${repo.slug}#${number}`,
+    id: itemId('pull', repo.slug, number),
     repo: repo.slug,
     number,
     title: typeof source.title === 'string' ? source.title : '',
@@ -290,13 +313,122 @@ export function pullFact(row, detail, roles, me, extra = {}) {
     comments: extra.comments || [],
     mergeability: { blockers, unknown: [...new Set(unknown)] },
     checks: extra.checks || { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false },
-    labels: labels.filter((label) => label && typeof label.name === 'string')
-      .map((label) => ({ name: label.name, color: typeof label.color === 'string' ? label.color.replace(/^#/, '') : null })),
-    assignees: (Array.isArray(source.assignees) ? source.assignees : []).map(loginOf).filter((login) => login !== null),
+    labels: labelsOf(source.labels),
+    assignees: loginsOf(source.assignees),
     // The row fields GitHub's rows carry, for the conflict and review pills.
     display: detail === null ? {} : {
       reviewDecision: decision,
       mergeable: conflict === true ? 'MERGEABLE' : conflict === false ? 'CONFLICTING' : null,
     },
+  }
+}
+
+/** The longest notification text kept as a row title. */
+const MAX_TEXT = 200
+/** The named entities GitCode's message texts are known to use, plus the XML ones. */
+const ENTITIES = Object.freeze({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' })
+
+/**
+ * GitCode's HTML message text (`/notifications` `content`: "may contain
+ * HTML") as one line of plain text, at most `MAX_TEXT` characters. Script and
+ * style blocks are dropped with their contents, other tags leave a space,
+ * known and numeric entities are decoded once (so `&lt;b&gt;` stays the text
+ * `<b>`), and control characters and runs of white space become one space.
+ * The result is text for a row title, never markup.
+ */
+export function plainText(html) {
+  if (typeof html !== 'string') return ''
+  const decode = (whole, name) => {
+    if (name[0] !== '#') return Object.hasOwn(ENTITIES, name.toLowerCase()) ? ENTITIES[name.toLowerCase()] : whole
+    const code = name[1] === 'x' || name[1] === 'X' ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1))
+    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole
+  }
+  const text = html.slice(0, 20_000)
+    // A tag the length bound cut in half.
+    .replace(/<[^>]*$/, ' ')
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, decode)
+    .replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ')
+    .trim()
+  // Cut by code points, so no character is split in half.
+  const chars = Array.from(text)
+  return chars.length > MAX_TEXT ? `${chars.slice(0, MAX_TEXT - 1).join('').trimEnd()}…` : text
+}
+
+/**
+ * The repository of an issue row: its `html_url`, through the adapter's own
+ * link parser `parseUrl`, which keeps nested owners; `repository.full_name`
+ * only when the link says nothing (on repository objects it is the path, but
+ * on organization lists a display name, #70).
+ */
+function issueLink(row, parseUrl) {
+  const link = typeof row.html_url === 'string' ? parseUrl(row.html_url) : null
+  if (link !== null) return link.kind === 'issue' ? link : null
+  const repo = parseSlug(row.repository && row.repository.full_name)
+  return repo === null ? null : { ...repo, number: '', kind: 'issue' }
+}
+
+/**
+ * A `/user/issues` row as an `IssueFact`, or null when it is closed or
+ * rejected, or has no repository, number or link. Any other `state` counts
+ * as open: the list asked for `state=open`, and whether an issue "in
+ * progress" comes back as `open` or `progressing` is to be confirmed (#84). `parseUrl` is the adapter's link parser. The ID carries
+ * the kind (`gitcode:issue:…`), so an issue never collides with the pull
+ * request of the same number. Whether the viewer maintains the repository is
+ * not read.
+ * @returns {import('../../classify.js').IssueFact | null}
+ */
+export function issueFact(row, parseUrl) {
+  if (!isObject(row) || typeof row.html_url !== 'string' || row.state === 'closed' || row.state === 'rejected') return null
+  const link = issueLink(row, parseUrl)
+  const number = numberOf(row) ?? (link && link.number !== '' ? Number(link.number) : null)
+  if (link === null || number === null) return null
+  return {
+    id: itemId('issue', link.slug, number),
+    repo: link.slug,
+    number,
+    title: typeof row.title === 'string' ? row.title : '',
+    url: row.html_url,
+    author: person(row.user),
+    createdAt: utcIso(row.created_at),
+    updatedAt: utcIso(row.updated_at),
+    labels: labelsOf(row.labels),
+    assignees: loginsOf(row.assignees),
+    viewerMaintains: null,
+  }
+}
+
+/**
+ * A `type=mention` notification as a `MentionFact`, or null when it is read
+ * (`unread: false`; one without the flag counts as unread) or its link is not
+ * one of an issue or pull request on GitCode. A notification has no item
+ * number or kind (#70): both come from `html_url` through the adapter's own
+ * link parser `parseUrl`, which never reads IDs. The row's title is the
+ * notification's text (`plainText`), or the item when it has none; its
+ * author is the person who mentioned the viewer (`actor`); both times are the
+ * notification's. The item's comments are not read: unread is unanswered
+ * (`./scan.js`), so `comments` is empty.
+ * @returns {import('../../classify.js').MentionFact | null}
+ */
+export function mentionFact(entry, parseUrl) {
+  if (!isObject(entry) || typeof entry.html_url !== 'string' || entry.unread === false) return null
+  const link = parseUrl(entry.html_url)
+  if (link === null || link.kind === '' || link.number === '') return null
+  const at = utcIso(entry.created_at)
+  return {
+    id: itemId(link.kind, link.slug, link.number),
+    kind: link.kind,
+    repo: link.slug,
+    number: Number(link.number),
+    title: plainText(entry.content) || `${link.slug}#${link.number}`,
+    url: entry.html_url,
+    author: person(entry.actor),
+    createdAt: at,
+    updatedAt: at,
+    labels: [],
+    assignees: [],
+    comments: [],
+    display: {},
   }
 }

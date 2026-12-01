@@ -27,7 +27,7 @@
 - **智能体工具**：`triage_desk` 把同一份快照提供给 DSH 智能体，并可按要求打开终端。
 - **来源与语言**：个人仓库加最多 10 个组织；面板跟随 DSH 的界面语言（英文或中文）。
 - **大型组织**：像 `llvm` 这样大的组织会以精简模式加载，而不是直接失败（[详情](docs/REFERENCE.md#large-sources)）。
-- **GitCode（AtomGit）**（可选）：GitCode 的审核请求显示在**等待我审核**中，你自己的 GitCode 拉取请求显示在**我的 PR 收到的反馈**、**可以合并**、**需要你处理**（合并冲突）和 **CI 失败**中，与 GitHub 的一起显示（[设置方法](#gitcodeatomgit)）。
+- **GitCode（AtomGit）**（可选）：GitCode 的审核请求显示在**等待我审核**中，你自己的 GitCode 拉取请求显示在**我的 PR 收到的反馈**、**可以合并**、**需要你处理**（合并冲突）和 **CI 失败**中，分配给你的议题和未读的提及显示在**需要你处理**中，与 GitHub 的一起显示（[设置方法](#gitcodeatomgit)）。
 
 <img src="docs/screenshots/reviews.png" width="900" alt="审核标签页显示上次审核后有新提交的 PR，以及我的 PR 收到的反馈">
 
@@ -38,7 +38,7 @@
 ## 环境要求
 
 - DeepSeek Harness `0.2.2-rc.2` 或更高版本。
-- **GitHub**，以及可选的 **GitCode（AtomGit）** 审核请求和拉取请求。不支持 GitLab、Bitbucket、Gitea 及其他代码托管平台。
+- **GitHub**，以及可选的 **GitCode（AtomGit）** 审核请求、拉取请求、分配的议题和提及。不支持 GitLab、Bitbucket、Gitea 及其他代码托管平台。
 - 已安装并登录 GitHub CLI（`gh auth login`）。私有仓库需要 `gh auth login` 通常会授予的 `repo` 权限范围。设置中会显示连接状态，并提供**登录 GitHub**按钮。
 - 可选，用于把提示填入 Claude Code 以外的智能体：macOS 和 Linux 上需要 Python 3，Windows 上需要 Windows 10 1809 或更高版本（参见[提示传递方式](docs/REFERENCE.md#prompt-delivery)）。
 
@@ -129,9 +129,9 @@ Toast 提示会写明智能体和终端，例如*已在 Ghostty 中打开 Codex�
 
 ## GitCode（AtomGit）
 
-gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会加入**等待我审核**，你自己未关闭的 GitCode 拉取请求会加入**我的 PR 收到的反馈**（你最后一条评论之后的评论）、**可以合并**（GitCode 报告的所有合并门禁均通过）、**需要你处理**（合并冲突）和 **CI 失败**（头提交的 GitCode Actions 运行）；GitHub 照常工作。只使用 GitHub 时，除了设置中一行折叠的 GitCode 条目外，不会看到任何变化。重新审核、提及、分配的议题和新议题目前只来自 GitHub；外部机器人只通过标签或评论报告的 CI 不会读取。
+gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会加入**等待我审核**，你自己未关闭的 GitCode 拉取请求会加入**我的 PR 收到的反馈**（你最后一条评论之后的评论）、**可以合并**（GitCode 报告的所有合并门禁均通过）、**需要你处理**（合并冲突）和 **CI 失败**（头提交的 GitCode Actions 运行）；分配给你的未关闭议题，以及最近 30 天内在 GitCode 上仍为未读的提及，会加入**需要你处理**；没有在 GitCode 上打开就已回复的提及，可以将其**延后**。GitHub 照常工作。只使用 GitHub 时，除了设置中一行折叠的 GitCode 条目外，不会看到任何变化。重新审核和新议题目前只来自 GitHub；外部机器人只通过标签或评论报告的 CI 不会读取。
 
-1. 在 GitCode（AtomGit）上创建个人访问令牌，需要读取用户、组织、拉取请求和 Actions 的权限（[方法](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)）。
+1. 在 GitCode（AtomGit）上创建个人访问令牌，需要读取用户、组织、拉取请求、议题、通知和 Actions 的权限（[方法](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)）。
 2. 用以下任一方式让 DSH 启动时能读取到它：
    - 在 shell 配置文件（如 `~/.zshrc`）中导出 `GITCODE_TOKEN`（或 `GC_TOKEN`、`ATOMGIT_TOKEN`）；即使从程序坞或开始菜单启动 DSH 也能找到；
    - 在 Windows 上执行 `setx GITCODE_TOKEN "<token>"`；

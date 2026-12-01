@@ -1,19 +1,22 @@
 /**
  * Triage Desk — one GitCode read: the viewer, the pull requests that ask for
- * the viewer's review, the viewer's own open pull requests, and per pull
- * request the reads its sections need.
+ * the viewer's review, the viewer's own open pull requests, the issues
+ * assigned to the viewer, the viewer's unread mentions, and per pull request
+ * the reads its sections need.
  *
- * Request plan (about 1.4 s a request, #70):
+ * Request plan (about 1.4 s a request, #70), every request `CONCURRENCY` at a time:
  * 1. `GET /user`, the viewer;
- * 2. `GET /user/pulls` for each scope (the two review scopes and
- *    `created_by_me`), newest first, at most `MAX_PAGES` pages of `PAGE_SIZE`
- *    (`MAX_FILTERED_PAGES` while a filter is set); review requests are merged
- *    by pull request. `/user` and each scope's first page go out together,
- *    then the further pages `total_page` announces, `CONCURRENCY` at a time;
- * 3. the organization filter and the personal toggle, then the `MAX_PULLS`
- *    cap, once for review requests and once for the viewer's pull requests
- *    (`/user/pulls` has no organization parameter, so each cap counts only
- *    pull requests that pass the filter);
+ * 2. the lists, newest first, at most `MAX_PAGES` pages of `PAGE_SIZE`
+ *    (`MAX_FILTERED_PAGES` while a filter is set): `GET /user/pulls` for
+ *    each scope (the two review scopes and `created_by_me`; review requests
+ *    are merged by pull request), `GET /user/issues?filter=assigned&state=open`
+ *    and `GET /notifications?type=mention&state=unread` since
+ *    `MENTION_WINDOW_DAYS` ago. `/user` and each list's first page go first,
+ *    then the further pages `total_page` announces;
+ * 3. the organization filter and the personal toggle, then the cap: `MAX_PULLS`
+ *    once for review requests and once for the viewer's pull requests,
+ *    `MAX_ITEMS` for assigned issues and for mentions (no list has an
+ *    organization parameter, so each cap counts only rows that pass the filter);
  * 4. `CONCURRENCY` at a time: `GET /repos/{owner}/{repo}/pulls/{n}` for each
  *    review request (list rows leave the roles empty, #70), then for each of
  *    the viewer's pull requests its detail (the merge gates: list rows lack
@@ -31,7 +34,8 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { checksOf, commentFact, pullFact, pullRepo } from './facts.js'
+import { checksOf, commentFact, gitcodeTime, issueFact, mentionFact, pullFact, pullRepo } from './facts.js'
+import { parseGitcodeUrl } from './links.js'
 
 /**
  * The scopes of `/user/pulls`. Review scopes carry the role each implies for
@@ -47,6 +51,16 @@ const SCOPES = Object.freeze([
 ])
 /** The most pull requests of each list one read shows (after the filter). */
 export const MAX_PULLS = 50
+/** The most assigned issues, and the most mentions, one read shows (after the filter). */
+export const MAX_ITEMS = 50
+/**
+ * Unread mentions created longer ago than this are not listed. Without a
+ * read per item GitCode can't say whether a mentioned item is still open, so
+ * the window bounds the list, and a mention left unread for a month is
+ * taken as dealt with elsewhere.
+ */
+export const MENTION_WINDOW_DAYS = 30
+const DAY = 86_400_000
 /** Requests in flight at once: about 4 keep a typical refresh inside the 45 s read deadline and the 200-a-minute budget. */
 export const CONCURRENCY = 4
 const PAGE_SIZE = 50
@@ -93,9 +107,16 @@ function failureWarning(error, what) {
 /** Whether `login` is one of the viewer's logins `me`; GitCode logins compare without case. */
 const isViewer = (me, login) => me.some((each) => lower(each) === lower(login))
 
+/** The rows of a list answer: a JSON array, `{ total, list }` (notifications) or `{ workflow_runs }` (v8), else null. */
+function rowsOf(body) {
+  if (Array.isArray(body)) return body
+  for (const key of ['list', 'workflow_runs']) if (body !== null && typeof body === 'object' && Array.isArray(body[key])) return body[key]
+  return null
+}
+
 /** Whether `answer` is the last page of `size` rows a list has: a short page, or `total_page` reached. */
 function lastPage(answer, page, size) {
-  const rows = Array.isArray(answer.body) ? answer.body : answer.body.workflow_runs
+  const rows = rowsOf(answer.body)
   const pages = Number(answer.headers.total_page)
   return !Array.isArray(rows) || rows.length < size || (Number.isFinite(pages) && page >= pages)
 }
@@ -149,39 +170,28 @@ const repoPath = (repo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURI
 /**
  * Reads GitCode for `settings` (the normalized `forges.gitcode` block)
  * through `client` (`createGitcodeClient`). Throws a `ForgeError` when the
- * viewer or every first list page cannot be read; later failures become
- * warnings and keep what was read. An aborted `signal` starts no further
- * request. `cache` (`createScanCache`) carries comments and the last gate
- * check between reads.
+ * viewer or every first pull request list page cannot be read; later
+ * failures, and failed issue or mention lists, become warnings and keep what
+ * was read. An aborted `signal` starts no further request. `cache`
+ * (`createScanCache`) carries comments and the last gate check between
+ * reads. `now` (milliseconds since the epoch) starts the mention window;
+ * `parseUrl` is the adapter's link parser, which turns a notification's link
+ * into its item.
  * @returns {Promise<import('../contract.js').ForgeResult>}
  */
-export async function scanGitcode({ settings, client, signal, cache = createScanCache() }) {
+export async function scanGitcode({ settings, client, signal, cache = createScanCache(), now, parseUrl = parseGitcodeUrl }) {
+  if (!Number.isFinite(now)) throw new TypeError('scanGitcode needs now, the time in milliseconds the mention window starts from')
   const warnings = []
   const aborted = () => signal !== undefined && signal.aborted
   const read = (cache.reads += 1)
-  const maxPages = settings.orgs.length > 0 || !settings.includePersonal ? MAX_FILTERED_PAGES : MAX_PAGES
-  const listPage = (scope, page) =>
-    client.get('/user/pulls', { state: 'open', sort: 'updated', direction: 'desc', scope, per_page: PAGE_SIZE, page })
-  // The viewer and the first page of each scope at once: none needs another's answer.
-  const [userRead, ...firstPages] = await Promise.allSettled([client.get('/user'), ...SCOPES.map(({ scope }) => listPage(scope, 1))])
-  if (userRead.status === 'rejected') throw userRead.reason
-  const user = userRead.value.body
-  if (typeof user.login !== 'string' || user.login === '') {
-    throw new ForgeError('server', 'GitCode answered /user without a login', { reason: 'bad-response' })
-  }
-  if (firstPages.every((page) => page.status === 'rejected')) throw firstPages[0].reason
-  const viewer = { login: user.login, name: typeof user.name === 'string' && user.name !== '' ? user.name : null, avatarUrl: null }
-  const me = Array.from(new Set([user.login, ...settings.meLogins]))
-
-  // Every listed pull request, merged across scopes by its link.
+  const filtered = settings.orgs.length > 0 || !settings.includePersonal
+  const maxPages = filtered ? MAX_FILTERED_PAGES : MAX_PAGES
+  const since = now - MENTION_WINDOW_DAYS * DAY
+  // Every listed pull request, merged across scopes by its link; issue and notification rows by list.
   const listed = new Map()
-  let stopped = false
-  const listFailed = (error, scope) => {
-    warnings.push(failureWarning(error, `GitCode pull requests (${scope})`))
-    if (stopsRequests(error)) stopped = true
-  }
-  const addRows = (answer, { role }) => {
-    for (const row of Array.isArray(answer.body) ? answer.body : []) {
+  const items = { assignedIssues: [], mentions: [] }
+  const addPulls = (role) => (rows) => {
+    for (const row of rows) {
       // A row without `state` counts as open, as a detail read does (#84: the row shape is unconfirmed).
       if (row === null || typeof row !== 'object' || (row.state !== undefined && row.state !== 'open')) continue
       const entry = listed.get(row.html_url) || { row, roles: [], mine: false }
@@ -190,62 +200,132 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       listed.set(row.html_url, entry)
     }
   }
-  const full = (answer) => Array.isArray(answer.body) && answer.body.length >= PAGE_SIZE
-  const truncated = ({ scope, list }, headers) => {
-    const total = Number(headers.total_count)
-    warnings.push(limitWarning('prs-truncated', { list, read: maxPages * PAGE_SIZE, total: Number.isFinite(total) && total > 0 ? total : null },
-      `GitCode ${scope}: only the ${maxPages * PAGE_SIZE} most recently updated pull requests were listed`))
+  // Every list the read pages through: `label` names it in a failure and a
+  // truncation, `collect` keeps its rows, `required` lists fail the read when
+  // all fail, and an `optional` list a 403 or 404 hides with a warning.
+  const lists = [
+    ...SCOPES.map((scope) => ({
+      ...scope,
+      path: '/user/pulls',
+      query: { state: 'open', sort: 'updated', direction: 'desc', scope: scope.scope },
+      label: `pull requests (${scope.scope})`,
+      collect: addPulls(scope.role),
+      required: true,
+      maxPages,
+    })),
+    {
+      // `state=open` covers issues "in progress": that is the workflow field
+      // `issue_state`, and `state=progressing` is rejected with a 400 although
+      // documented (#70). That an in-progress issue is listed is to be
+      // confirmed with a real one (#84).
+      list: 'assignedIssues',
+      path: '/user/issues',
+      query: { filter: 'assigned', state: 'open', sort: 'updated_at', direction: 'desc' },
+      label: 'assigned issues',
+      collect: (rows) => items.assignedIssues.push(...rows),
+      // Unfiltered, the first page already holds the MAX_ITEMS newest; `total_count` says how many more.
+      maxPages: filtered ? maxPages : Math.ceil(MAX_ITEMS / PAGE_SIZE),
+    },
+    {
+      // Unread only (GitCode's default, sent explicitly): unread is unanswered
+      // in v1. Reading the list leaves notifications unread (documented);
+      // that opening the item on the web marks its mention read is to be
+      // confirmed (#84). The endpoint is new (2026-11-24), hence optional.
+      list: 'mentions',
+      path: '/notifications',
+      query: { type: 'mention', state: 'unread', since: gitcodeTime(since) },
+      label: 'mentions',
+      collect: (rows) => items.mentions.push(...rows),
+      optional: true,
+      maxPages,
+    },
+  ]
+  const listPage = (list, page) => client.get(list.path, { ...list.query, per_page: PAGE_SIZE, page })
+  // The viewer and each list's first page first: none needs another's answer.
+  const firstReads = [() => client.get('/user'), ...lists.map((list) => () => listPage(list, 1))]
+  // A read the abort kept from starting fails with the abort's reason.
+  const settled = firstReads.map(() => ({ status: 'rejected', reason: signal && signal.reason }))
+  await eachBounded(firstReads, CONCURRENCY, aborted, async (send, index) => {
+    settled[index] = await send().then((value) => ({ status: 'fulfilled', value }), (reason) => ({ status: 'rejected', reason }))
+  })
+  const [userRead, ...firstPages] = settled
+  if (userRead.status === 'rejected') throw userRead.reason
+  const user = userRead.value.body
+  if (typeof user.login !== 'string' || user.login === '') {
+    throw new ForgeError('server', 'GitCode answered /user without a login', { reason: 'bad-response' })
+  }
+  const requiredFirsts = firstPages.filter((page, index) => lists[index].required)
+  if (requiredFirsts.every((page) => page.status === 'rejected')) throw requiredFirsts[0].reason
+  const viewer = { login: user.login, name: typeof user.name === 'string' && user.name !== '' ? user.name : null, avatarUrl: null }
+  const me = Array.from(new Set([user.login, ...settings.meLogins]))
+
+  let stopped = false
+  const listFailed = (error, list) => {
+    if (list.optional && error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
+      warnings.push({ code: `${list.list}-unavailable`, message: `GitCode ${list.label} are hidden: ${error.message}`, source: null })
+    } else warnings.push(failureWarning(error, `GitCode ${list.label}`))
+    if (stopsRequests(error)) stopped = true
+  }
+  const full = (answer) => (rowsOf(answer.body) || []).length >= PAGE_SIZE
+  // The total from `total_count`, else from a `{ total, list }` body (notifications).
+  const truncated = (list, { headers, body }) => {
+    const total = Number(headers.total_count ?? (body && body.total))
+    const read = list.maxPages * PAGE_SIZE
+    warnings.push(limitWarning('prs-truncated', { list: list.list, read, total: Number.isFinite(total) && total > 0 ? total : null },
+      `GitCode ${list.label}: only the ${read} most recently updated were listed`))
   }
   // The further pages `total_page` announces; without it, up to the bound,
-  // and a full last page then means pull requests were left unread.
+  // and a full last page then means rows were left unread.
   const morePages = []
   const unannounced = new Set()
-  SCOPES.forEach((scope, index) => {
+  lists.forEach((list, index) => {
     const first = firstPages[index]
-    if (first.status === 'rejected') return listFailed(first.reason, scope.scope)
-    addRows(first.value, scope)
+    if (first.status === 'rejected') return listFailed(first.reason, list)
+    list.collect(rowsOf(first.value.body) || [])
     const pages = Number(first.value.headers.total_page)
     const known = Number.isFinite(pages) && pages > 0
-    const last = known ? Math.min(pages, maxPages) : full(first.value) ? maxPages : 1
-    for (let page = 2; page <= last; page += 1) morePages.push({ scope, page })
-    if (known && pages > maxPages) truncated(scope, first.value.headers)
-    if (!known && last === maxPages) unannounced.add(scope)
+    const last = known ? Math.min(pages, list.maxPages) : full(first.value) ? list.maxPages : 1
+    for (let page = 2; page <= last; page += 1) morePages.push({ list, page })
+    if (known && pages > list.maxPages) truncated(list, first.value)
+    if (!known && last === list.maxPages && full(first.value)) unannounced.add(list)
   })
   // CONCURRENCY at a time, added in page order.
   const pageReads = new Array(morePages.length).fill(null)
-  await eachBounded(morePages, CONCURRENCY, () => stopped || aborted(), async ({ scope, page }, index) => {
+  await eachBounded(morePages, CONCURRENCY, () => stopped || aborted(), async ({ list, page }, index) => {
     try {
-      pageReads[index] = await listPage(scope.scope, page)
+      pageReads[index] = await listPage(list, page)
     } catch (error) {
-      if (!stopped && !aborted()) listFailed(error, scope.scope)
+      if (!stopped && !aborted()) listFailed(error, list)
     }
   })
   pageReads.forEach((answer, index) => {
     if (answer === null) return
-    const { scope, page } = morePages[index]
-    addRows(answer, scope)
-    if (page === maxPages && unannounced.has(scope) && full(answer)) truncated(scope, answer.headers)
+    const { list, page } = morePages[index]
+    list.collect(rowsOf(answer.body) || [])
+    if (page === list.maxPages && unannounced.has(list) && full(answer)) truncated(list, answer)
   })
+  // A single-page list without `total_page` that came back full was cut at its first page.
+  for (const list of unannounced) if (list.maxPages === 1) truncated(list, firstPages[lists.indexOf(list)].value)
 
   // The filter first, then each list's cap, so a cap counts only rows that are shown.
   const requests = []
   const mine = []
   for (const entry of listed.values()) {
     const fact = pullFact(entry.row, null, entry.roles, me)
-    if (fact === null) continue
-    const source = sourceOf(fact.repo, me)
-    if (!included(fact.repo, source, settings)) continue
-    const candidate = { ...entry, id: fact.id, repo: pullRepo(entry.row), number: fact.number, source, updatedAt: fact.updatedAt || '' }
+    if (fact === null || !included(fact.repo, sourceOf(fact.repo, me), settings)) continue
+    const candidate = { ...entry, id: fact.id, repo: pullRepo(entry.row), number: fact.number, updatedAt: fact.updatedAt }
     if (entry.mine) mine.push(candidate)
     else if (entry.roles.length > 0) requests.push(candidate)
   }
-  const capped = (list, name, what) => {
-    list.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
-    if (list.length > MAX_PULLS) {
-      warnings.push(limitWarning('prs-truncated', { list: name, read: MAX_PULLS, total: list.length },
-        `GitCode: showing the ${MAX_PULLS} most recently updated of ${list.length} ${what}`))
+  // By `updatedAt`, newest first; UTC ISO strings order as text, and an unknown time last.
+  const newestFirst = (a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')
+  const capped = (rows, list, what, max = MAX_PULLS) => {
+    rows.sort(newestFirst)
+    if (rows.length > max) {
+      warnings.push(limitWarning('prs-truncated', { list, read: max, total: rows.length },
+        `GitCode: showing the ${max} most recently updated of ${rows.length} ${what}`))
     }
-    return list.slice(0, MAX_PULLS)
+    return rows.slice(0, max)
   }
   const shownRequests = capped(requests, 'reviewRequested', 'review requests')
   const shownMine = capped(mine, 'authored', 'of your pull requests')
@@ -381,8 +461,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     facts.push({ pull, fact: pullFact(pull.row, detail, pull.roles, me, { checks, comments, stale }) })
   }
   // Only a complete listing says a pull request is gone; a failed or cut one keeps the cache.
-  const mineListed = SCOPES.every(({ scope }, index) => scope !== 'created_by_me' || firstPages[index].status === 'fulfilled') &&
-    morePages.every(({ scope }, index) => scope.scope !== 'created_by_me' || pageReads[index] !== null)
+  const mineListed = lists.every(({ scope }, index) => scope !== 'created_by_me' || firstPages[index].status === 'fulfilled') &&
+    morePages.every(({ list }, index) => list.scope !== 'created_by_me' || pageReads[index] !== null)
   if (mineListed) for (const map of [cache.checked, cache.comments]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id)
   // Counted over the comments shown, read now or cached, so a cut read stays reported.
   const unreached = shownMine.filter((pull) => !gone.has(pull.id) && cache.comments.has(pull.id) && !cache.comments.get(pull.id).reached).length
@@ -391,15 +471,49 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       `GitCode: on ${unreached} of your pull requests, only the newest ${MAX_COMMENT_PAGES * COMMENT_PAGE_SIZE} comments were read, all from bots`))
   }
 
-  const bySource = new Map()
-  for (const { pull, fact } of facts) {
-    const key = `${pull.source.kind}:${pull.source.login}`
-    if (!bySource.has(key)) bySource.set(key, { source: pull.source, pulls: [], branches: [], mentions: [], assignedIssues: [], newIssues: [], repos: new Set() })
-    const group = bySource.get(key)
-    group.pulls.push(fact)
-    group.repos.add(fact.repo)
+  // Assigned issues and mentions: no further request. A mention's
+  // notification has no item number (#70): the link names the item, and a
+  // link that is no issue or pull request is skipped. GitCode filters
+  // notifications by `state` and `since` itself; one it marks read, or older
+  // than the window, is still left out, and one without a time is kept.
+  const windowStart = new Date(since).toISOString()
+  // GitCode paths compare without case, and a notification's link may spell
+  // one otherwise than the row's `full_path`: items match by lower-case ID.
+  const key = (fact) => fact.id.toLowerCase()
+  const shownItems = (facts, list, what) => {
+    // One row per item, at its newest: a page boundary or several mentions of one item list it twice.
+    const byKey = new Map()
+    for (const fact of facts) {
+      if (fact === null || !included(fact.repo, sourceOf(fact.repo, me), settings)) continue
+      const kept = byKey.get(key(fact))
+      if (kept === undefined || newestFirst(fact, kept) < 0) byKey.set(key(fact), fact)
+    }
+    return capped([...byKey.values()], list, what, MAX_ITEMS)
   }
-  // The personal source first, then organizations in the order their first pull request came.
+  const issues = shownItems(items.assignedIssues.map((row) => issueFact(row, parseUrl)), 'assignedIssues', 'assigned issues')
+  // A mention of a listed assigned issue adds nothing: the issue's row has its
+  // title and labels, which a notification lacks. A mention of a listed pull
+  // request takes that pull request's ID, so the classifier shows one row
+  // where both would be under Needs your action.
+  const issueKeys = new Set(issues.map(key))
+  const pullIds = new Map(facts.map(({ fact }) => [key(fact), fact.id]))
+  const mentions = shownItems(items.mentions.map((entry) => mentionFact(entry, parseUrl))
+    .filter((fact) => fact === null || ((fact.createdAt === null || fact.createdAt >= windowStart) && !issueKeys.has(key(fact))))
+    .map((fact) => (fact !== null && pullIds.has(key(fact)) ? { ...fact, id: pullIds.get(key(fact)) } : fact)), 'mentions', 'mentions')
+
+  const bySource = new Map()
+  const groupOf = (repo) => {
+    const source = sourceOf(repo, me)
+    const key = `${source.kind}:${source.login}`
+    if (!bySource.has(key)) bySource.set(key, { source, pulls: [], branches: [], mentions: [], assignedIssues: [], newIssues: [], repos: new Set() })
+    const group = bySource.get(key)
+    group.repos.add(repo)
+    return group
+  }
+  for (const { fact } of facts) groupOf(fact.repo).pulls.push(fact)
+  for (const fact of issues) groupOf(fact.repo).assignedIssues.push(fact)
+  for (const fact of mentions) groupOf(fact.repo).mentions.push(fact)
+  // The personal source first, then organizations in the order their first row came.
   const groups = [...bySource.values()].sort((a, b) => (a.source.kind === 'user' ? -1 : 0) - (b.source.kind === 'user' ? -1 : 0))
   return {
     viewer,

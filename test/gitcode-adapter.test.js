@@ -43,7 +43,7 @@ test('review requests the viewer has not accepted are awaiting review, each reas
   assert.deepEqual(result.sources.map((source) => `${source.kind}:${source.login}`).sort(), ['org:atomgit-cli', 'org:openHiTLS'])
 })
 
-test('a read is one /user, the two review scopes and created_by_me newest first, and one detail per review request', async () => {
+test('a read is one /user, the two review scopes and created_by_me newest first, assigned issues, mentions, and one detail per review request', async () => {
   const { adapter, api } = await setup()
   await adapter.fetch()
   const lists = api.seen.filter((entry) => entry.startsWith('/user/pulls'))
@@ -53,6 +53,10 @@ test('a read is one /user, the two review scopes and created_by_me newest first,
     '/user/pulls?state=open&sort=updated&direction=desc&scope=created_by_me&per_page=50&page=1',
   ])
   assert.equal(api.seen[0], '/user')
+  assert.deepEqual(api.seen.filter((entry) => /^\/(user\/issues|notifications)\?/.test(entry)), [
+    '/user/issues?filter=assigned&state=open&sort=updated_at&direction=desc&per_page=50&page=1',
+    '/notifications?type=mention&state=unread&since=2026-11-01T08%3A00%3A00%2B08%3A00&per_page=50&page=1',
+  ])
   assert.deepEqual(api.seen.filter((entry) => entry.startsWith('/repos/')).sort(), [
     '/repos/atomgit-cli/cli/pulls/646',
     '/repos/openHiTLS/openhitls/pulls/1881',
@@ -149,7 +153,7 @@ test('the request budget stops a read under half of GitCode\'s per-user limits',
   await adapter.fetch()
   await adapter.fetch()
   const result = await adapter.fetch()
-  // Each read is 1 + 3 + 50 requests; the fixed clock never moves, so the 200-a-minute budget runs out in the fourth.
+  // Each read is 1 + 5 + 50 requests (/user, five lists, 50 details); the fixed clock never moves, so the 200-a-minute budget runs out in the fourth.
   assert.equal(api.seen.length, 200)
   assert.deepEqual(result.warnings.map((warning) => warning.code), ['scan-budget'])
   await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.reason === 'budget')
