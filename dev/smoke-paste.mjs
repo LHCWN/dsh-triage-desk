@@ -39,6 +39,7 @@ assert.ok(!PROMPT.includes('\r'), 'CRLF becomes LF')
 const LONG_PROMPT = Array.from({ length: 500 }, (_, line) => '第 ' + line + ' 行：请审查这个拉取请求，检查测试是否覆盖了所有边界情况。')
   .join('\n').slice(0, MAX_RENDERED_PROMPT)
 assert.equal(LONG_PROMPT.length, MAX_RENDERED_PROMPT)
+assert.equal(sanitizePastePrompt(LONG_PROMPT), LONG_PROMPT, 'a prompt the launcher would paste')
 
 let wrapperCommand
 if (windows) {
@@ -82,6 +83,14 @@ if (windows) {
     assert.equal(outcome.status, status, outcome.stderr)
     assert.ok(outcome.stderr.includes(message) && outcome.stderr.includes('Copy prompt'), outcome.stderr)
   }
+  // An agent that quits after the first bytes of a paste larger than the PTY
+  // buffers did not get the draft, though the paste was due.
+  const partialPrompt = path.join(work, 'partial-prompt.txt')
+  await fs.writeFile(partialPrompt, LONG_PROMPT)
+  const partial = spawnSync(py, ['-I', wrapperFile, '--remote', partialPrompt, py, '-c',
+    'import os, tty; tty.setraw(0); os.write(1, b"\\x1b[?2004h"); os.read(0, 100)'], { encoding: 'utf8', timeout: 10_000 })
+  assert.equal(partial.status, 1, partial.stderr)
+  assert.ok(partial.stderr.includes('closed before accepting the draft'), partial.stderr)
   wrapperCommand = (promptFile, mode, result) => [py, ['-I', wrapperFile, promptFile, process.execPath, fakeAgent, mode, result]]
 }
 

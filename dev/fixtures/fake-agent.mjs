@@ -44,13 +44,7 @@ const timer = setTimeout(() => finish(3), 30_000)
 
 let pasted = false
 process.stdin.on('data', (chunk) => {
-  if (mode === 'echo') {
-    writeSync(1, chunk.replace(/\x1b/g, '^[').repeat(4))
-    if (pasted && chunk.includes('\x03')) {
-      events.push({ type: 'ctrl-c' })
-      finish(7)
-    }
-  }
+  if (mode === 'echo') writeSync(1, chunk.replace(/\x1b/g, '^[').repeat(4))
   input += chunk
   if (!trusted) {
     const enter = input.search(/[\r\n]/)
@@ -72,5 +66,9 @@ process.stdin.on('data', (chunk) => {
       clearTimeout(timer)
       setTimeout(() => finish(7), 200)
     }
+  }
+  if (pasted && mode === 'echo' && input.slice(input.indexOf('\x1b[201~')).includes('\x03')) {
+    events.push({ type: 'ctrl-c' })
+    finish(7)
   }
 })

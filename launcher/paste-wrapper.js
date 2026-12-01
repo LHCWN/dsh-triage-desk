@@ -96,6 +96,16 @@ def write_all(fd, data):
         data = data[written:]
 
 
+def read_some(fd):
+    # fd is non-blocking: None when nothing is there after all, b"" once closed.
+    try:
+        return os.read(fd, 65536)
+    except BlockingIOError:
+        return None
+    except OSError:
+        return b""
+
+
 def main():
     remote = sys.argv[1] == "--remote"
     args = sys.argv[2:] if remote else sys.argv[1:]
@@ -111,6 +121,14 @@ def main():
             sys.stderr.write("Triage Desk: could not start %s: %s\n" % (argv[0], error))
         os._exit(127)
     set_size(master, rows, cols)
+    # A paste can be larger than the PTY buffers, and the agent may echo while
+    # it reads. Input for the agent is queued and written without blocking from
+    # the select loop, which keeps reading the agent's output meanwhile, so
+    # neither side waits on the other. unsent_paste counts the queued bytes up
+    # to the end of the paste; the draft is delivered once they are written.
+    os.set_blocking(master, False)
+    to_agent = b""
+    unsent_paste = 0
 
     def on_winch(_signum, _frame):
         if stdin_tty:
@@ -133,19 +151,18 @@ def main():
     stdin_open = True
     try:
         while True:
-            readers = [master] + ([0] if stdin_open else [])
+            # Keys wait in the terminal while the agent is far behind.
+            readers = [master] + ([0] if stdin_open and len(to_agent) < 65536 else [])
+            writers = [master] if to_agent else []
             try:
-                ready, _, _ = select.select(readers, [], [], 0.05)
+                ready, writable, _ = select.select(readers, writers, [], 0.05)
             except InterruptedError:
                 continue
             now = time.monotonic()
-            if master in ready:
-                try:
-                    data = os.read(master, 65536)
-                except OSError:
-                    data = b""
-                if not data:
-                    break
+            data = read_some(master) if master in ready else None
+            if data == b"":
+                break
+            if data:
                 write_all(1, data)
                 last_output = now
                 if not pasted:
@@ -165,7 +182,7 @@ def main():
                 if not data:
                     stdin_open = False
                 else:
-                    write_all(master, data)
+                    to_agent += data
                     if not pasted and (b"\r" in data or b"\n" in data):
                         if remote and waiting_for_user:
                             start = now
@@ -184,8 +201,18 @@ def main():
                     if TRUST.search(screen):
                         waiting_for_user = True
                     else:
-                        write_all(master, b"\x1b[200~" + prompt + b"\x1b[201~")
+                        to_agent += b"\x1b[200~" + prompt + b"\x1b[201~"
+                        unsent_paste = len(to_agent)
                         pasted = True
+            if writable:
+                try:
+                    written = os.write(master, to_agent)
+                except (BlockingIOError, InterruptedError):
+                    written = 0
+                except OSError:
+                    break  # the agent closed its terminal
+                to_agent = to_agent[written:]
+                unsent_paste = max(0, unsent_paste - written)
     finally:
         if saved is not None:
             termios.tcsetattr(0, termios.TCSAFLUSH, saved)
@@ -193,7 +220,7 @@ def main():
     if remote:
         # SSH retries draft delivery. After paste or the manual-copy fallback,
         # the agent's eventual exit status belongs to the user's session.
-        if pasted:
+        if pasted and not unsent_paste:
             return 0
         sys.stderr.write("Triage Desk: the agent closed before accepting the draft. Use Copy prompt in the panel or retry.\n")
         return 1
@@ -338,9 +365,15 @@ namespace TriageDesk
             catch (IOException) { return new Coord { X = 120, Y = 40 }; }
         }
 
+        // A write to the agent blocks while ConPTY's input pipe is full, and a
+        // paste can be larger than the pipe. ConPTY drains it only while its
+        // output is read, so writes never hold Gate, which PumpOutput takes for
+        // every output chunk; InputGate only keeps the paste and keys whole.
+        static readonly object InputGate = new object();
+
         static void SendToAgent(byte[] data)
         {
-            lock (Gate) { ptyInput.Write(data, 0, data.Length); ptyInput.Flush(); }
+            lock (InputGate) { ptyInput.Write(data, 0, data.Length); ptyInput.Flush(); }
         }
 
         public static int Run(string commandLine, string promptFile, string cwd)
@@ -546,7 +579,8 @@ namespace TriageDesk
                 if (Trust.IsMatch(screen)) { waitingForUser = true; return; }
                 pasted = true;
             }
-            SendToAgent(paste);
+            try { SendToAgent(paste); }
+            catch (IOException) { } // the agent closed its console mid-paste
         }
     }
 }

@@ -1549,7 +1549,9 @@ Checks:
   agent (the Python pty wrapper on macOS and Linux, the ConPTY host on Windows):
   the prompt arrives as one bracketed paste with no Enter, a folder-trust dialog
   holds the paste until Enter, an agent that never stops redrawing still gets
-  the paste, and the agent's exit status is passed through.
+  the paste, a 16k-character prompt reaches an agent that echoes while it reads
+  (more than the terminal buffers hold) and Ctrl+C still gets through after it,
+  and the agent's exit status is passed through.
 - `npm run smoke:windows`: runs the generated PowerShell 5.1 launchers on
   Windows with a recording agent and checks the exact arguments and working
   directory it receives, and that each launcher removes its per-launch
