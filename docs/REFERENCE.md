@@ -232,7 +232,8 @@ failing pipeline the repository doesn't require, and which events change
 link and text look like, whether opening it on GitCode marks it read, and
 which token permission `/notifications` needs. For re-review: whether a
 request you accepted stays in the `/user/pulls` review scopes (if GitCode
-drops it, its re-review can't be found), how a tester's acceptance is logged,
+drops it, its re-review can't be found), how a tester's acceptance is logged, whether a rejected approval keeps
+`accept` true,
 whether every repository logs acceptances and resets as the public ones do,
 and whether a push or a threaded reply changes `updated_at` (until then the
 log and comments are read on every refresh).
@@ -285,7 +286,9 @@ GitCode no longer counts as awaiting you:
   pull request (`/lgtm` and `/approve` included; other slash commands, such
   as `/compile` or `/retest`, are not a look at the changes). GitCode logs an
   acceptance by the person accepting, as "Review Gate : pass" or "Approval
-  Gate : pass"; the detail read has no acceptance time.
+  Gate : pass" (a tester's is taken to be "Test Gate : pass"; other gates
+  don't count); the detail read has no acceptance time. An approval of yours
+  that reads rejected (`accept_status`) is shown as requested changes.
 - *New commits since your review*: a push after your review, logged as
   "added N commit(s)" with the commits it added. Pushes you made yourself
   don't count. An "update merge request" entry alone is not a push: GitCode

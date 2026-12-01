@@ -45,7 +45,7 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { checksOf, commentFact, gitcodeTime, headTime, issueFact, latestIso, logFacts, mentionFact, pullFact, pullRepo, threadComments, utcIso, viewerAccepted } from './facts.js'
+import { checksOf, commentFact, gitcodeTime, headTime, issueFact, latestIso, logFacts, mentionFact, pullFact, pullRepo, threadComments, utcIso, viewerAccepted, viewerReviewState } from './facts.js'
 import { parseGitcodeUrl } from './links.js'
 
 /**
@@ -195,14 +195,15 @@ const repoPath = (repo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURI
 
 /**
  * The re-review facts of a review request (`pullFact`'s `extra`): for one
- * the viewer accepted, their last action as one approving review (the
+ * the viewer accepted, their last action as one review, approving unless
+ * they rejected (`viewerReviewState`) (the
  * newest of their acceptance and their comments), the newest push as the
  * head's time (`headTime`), and the comments. When the viewer's acceptance
  * is older than the log pages read, which hold a push, the pull request's
  * creation stands in for it: those pushes followed the acceptance.
  * `unconfirmed` when that could not be read or decided (`readHistory`).
  */
-function rereviewFacts(pull, viewer) {
+function rereviewFacts(pull, viewer, isMe) {
   if (!pull.accepted) return {}
   if (!pull.history) return { unconfirmed: true }
   const { log, comments } = pull.history
@@ -210,7 +211,7 @@ function rereviewFacts(pull, viewer) {
   const at = latestIso(log.acceptedAt || utcIso(pull.detail.created_at), ...mine)
   if (at === null) return { unconfirmed: true }
   const headAt = headTime(log, pull.detail.head && pull.detail.head.sha)
-  return { reviews: [{ author: { login: viewer, isBot: null }, state: 'approved', at, commit: null }], headAt, comments }
+  return { reviews: [{ author: { login: viewer, isBot: null }, state: viewerReviewState(pull.detail, isMe), at, commit: null }], headAt, comments }
 }
 
 /**
@@ -548,7 +549,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
 
   const facts = []
   for (const pull of shownRequests) {
-    if (!gone.has(pull.id)) facts.push({ pull, fact: pullFact(pull.row, pull.detail || null, pull.roles, me, rereviewFacts(pull, me[0])) })
+    if (!gone.has(pull.id)) facts.push({ pull, fact: pullFact(pull.row, pull.detail || null, pull.roles, me, rereviewFacts(pull, me[0], viewerIs)) })
   }
   const seen = new Set()
   for (const pull of shownMine) {

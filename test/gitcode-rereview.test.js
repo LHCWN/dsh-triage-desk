@@ -284,3 +284,19 @@ test('my own pull requests are checked before any accepted request\'s history, s
   const lastOwn = Math.max(...api.seen.map((entry, index) => (entry.includes('cann/ops-nn') ? index : -1)))
   assert.ok(firstHistory > lastOwn, `own reads end at ${lastOwn}, history starts at ${firstHistory}: ${api.seen.join(' ')}`)
 })
+
+test('only a review, approval or test gate passing is an acceptance; another gate of mine is not', async () => {
+  const gate = { ...acceptedLog().find((entry) => entry.content === 'Approval Gate : pass'), id: 2, content: 'Merge Gate : pass', created_at: '2026-04-10T09:40:00+08:00' }
+  const { classified } = await setup({ requests: acceptedRequest({ logs: [gate, pushLog('2026-04-10T09:30:00+08:00', SHA), ...acceptedLog()], headSha: SHA }) })
+  assert.deepEqual(reasons(classified), { rereview: [`${ID} changes-after-my-review`] })
+})
+
+test('an approval I rejected is my review as requested changes (to be confirmed, #84)', async () => {
+  const recordedDetail = acceptedRequest().details[ACCEPTED]
+  const rejected = recordedDetail.approval_reviewers.map((person) => (person.login === 'me' ? { ...person, accept_status: 'rejected' } : person))
+  const { classified } = await setup({
+    requests: acceptedRequest({ logs: [pushLog('2026-04-10T09:30:00+08:00', SHA), ...acceptedLog()], headSha: SHA, detail: { approval_reviewers: rejected } }),
+  })
+  assert.deepEqual(reasons(classified), { rereview: [`${ID} changes-after-my-review`] })
+  assert.equal(classified.rereview[0].myReview.state, 'CHANGES_REQUESTED')
+})

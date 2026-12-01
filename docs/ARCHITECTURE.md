@@ -183,7 +183,7 @@ files `npm pack` ships and fails on a missing one.
   its comments newest first until the newest one from a person, bots and
   bot commands skipped (a `truncated-history` limit past 60); last, queued
   once its detail says so, for a request the viewer accepted in every role
-  naming them (`viewerAccepted`), its log (`operate_logs`, newest first until
+  naming them (`viewerAccepted`, with `viewerReviewState`), its log (`operate_logs`, newest first until
   the viewer's newest acceptance, `MAX_LOG_PAGES`) and its comments with
   their threads, read on every refresh (`rereviewFacts`: the viewer's last
   action as one approving review without a commit, `headTime` as `headAt`;

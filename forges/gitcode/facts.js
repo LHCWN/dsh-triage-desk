@@ -142,6 +142,18 @@ export function viewerAccepted(detail, isMe) {
 }
 
 /**
+ * The state of the viewer's review of a pull request they accepted:
+ * `changes-requested` when an approval of theirs reads rejected
+ * (`accept_status`; whether GitCode keeps `accept` true then is to be
+ * confirmed, #84), else `approved`.
+ */
+export function viewerReviewState(detail, isMe) {
+  const rejected = (Array.isArray(detail.approval_reviewers) ? detail.approval_reviewers : [])
+    .some((entry) => isMe(loginOf(entry) || '') && typeof entry.accept_status === 'string' && /reject/i.test(entry.accept_status))
+  return rejected ? 'changes-requested' : 'approved'
+}
+
+/**
  * The merge gates of `mergeable_state` (detail reads only, #70) as the
  * classifier's gate names. Every field ending in `_passed` is a gate: one
  * GitCode adds later counts as `policy`, so it blocks instead of being
@@ -301,8 +313,12 @@ export function threadComments(rows, isMe, viewer) {
 
 /** A push in a pull request's log: "added N commit(s)" (#74). An "update merge request" entry is a new virtual merge, which GitCode also logs without a push (`/compile`, a target-branch change). */
 const PUSH = /^added \d+ commits?\b/i
-/** An acceptance, logged by the person who accepted: "Review Gate : pass", "Approval Gate : pass" (#74; a tester's is to be confirmed). */
-const ACCEPTANCE = /^\s*\w+ gate\s*:\s*pass\s*$/i
+/**
+ * An acceptance, logged by the person who accepted: "Review Gate : pass",
+ * "Approval Gate : pass" (#74); a tester's "Test Gate : pass" is assumed and
+ * to be confirmed (#84). Any other gate is not the viewer's acceptance.
+ */
+const ACCEPTANCE = /^\s*(?:review|approval|test) gate\s*:\s*pass\s*$/i
 /** The newest of UTC ISO times (they order as text), skipping nulls; null for none. */
 export const latestIso = (...times) => times.reduce((newest, at) => (at !== null && at !== undefined && (newest === null || at > newest) ? at : newest), null)
 
