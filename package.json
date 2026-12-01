@@ -1,8 +1,8 @@
 {
   "name": "dsh-triage-desk",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "type": "module",
-  "description": "GitHub triage inbox: reviews waiting on you, merge-ready pull requests, failing CI, new or assigned issues, and editable terminal launch scenarios for Claude Code, Codex, and other coding agents.",
+  "description": "Triage inbox for GitHub and GitCode: reviews waiting on you, merge-ready pull requests, failing CI, new or assigned issues, and editable terminal launch scenarios for Claude Code, Codex, and other coding agents.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -49,6 +49,8 @@
     "dsh",
     "dsh-plugin",
     "github",
+    "gitcode",
+    "atomgit",
     "pull-requests",
     "triage",
     "inbox",
@@ -90,7 +92,8 @@
     "smoke:windows": "node dev/smoke-windows.mjs",
     "smoke:gitcode": "node dev/smoke-gitcode-launch.mjs",
     "smoke:host": "node dev/smoke-host.mjs",
-    "smoke:host:gitcode": "node dev/smoke-host-gitcode.mjs"
+    "smoke:host:gitcode": "node dev/smoke-host-gitcode.mjs",
+    "screenshots": "node dev/screenshots.mjs"
   },
   "devDependencies": {
     "eslint": "^10.14.0",

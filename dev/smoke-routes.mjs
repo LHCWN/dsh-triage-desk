@@ -1556,6 +1556,11 @@ await recordAsync('routes are fenced before doing any work', async () => {
 
 assert.ok(captured.prompt && typeof captured.prompt.text === 'string')
 assert.ok(captured.prompt.text.includes('launch'))
+// The agent is told the inbox reads GitHub and, when connected, GitCode: neither text claims GitHub alone.
+for (const text of [captured.prompt.text, captured.tool.description]) {
+  assert.ok(/GitHub and, when connected, GitCode/.test(text) && !/GitHub attention inbox/.test(text), text)
+}
+assert.ok(captured.prompt.text.includes('AtomGit'), 'the system prompt knows GitCode\'s other name')
 
 await recordAsync('config GET reports terminals, paste support and the platform', async () => {
   const res = await callHandler('/triage-desk/config', 'GET')

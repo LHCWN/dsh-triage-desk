@@ -1,11 +1,12 @@
 /**
  * Triage Desk — Host half.
  *
- * Collects a GitHub triage snapshot for a configured organization through the
- * signed-in `gh` CLI, serves it to the plugin's Client half over the exact
- * routes `/triage-desk/snapshot` and `/triage-desk/config`, exposes the
- * snapshot to the agent as the `triage_desk` tool, and opens a visible Terminal
- * window with a coding agent for a chosen row through `/triage-desk/launch`.
+ * Collects a triage snapshot of GitHub, through the signed-in `gh` CLI, and of
+ * GitCode, through its API with the user's token, serves it to the plugin's
+ * Client half over the exact routes `/triage-desk/snapshot` and
+ * `/triage-desk/config`, exposes the snapshot to the agent as the
+ * `triage_desk` tool, and opens a visible Terminal window with a coding agent
+ * for a chosen row through `/triage-desk/launch`.
  *
  * Nothing user-specific is baked in: the organization is auto-detected from the
  * signed-in account until the user sets one in the panel's settings form, the
@@ -665,10 +666,10 @@ export function apply(ctx, config = {}) {
   ctx.tools.register({
     name: 'triage_desk',
     description:
-      "Read the user's GitHub attention inbox across personal repositories and organizations: pull requests "
-      + 'waiting for their review or re-review, their own pull requests that are ready to merge, pull requests '
-      + 'and mentions needing an answer, failing CI, and issues assigned to them or freshly opened unassigned '
-      + 'issues in their repositories. Call this before answering '
+      "Read the user's attention inbox across personal repositories and organizations on GitHub and, when "
+      + 'connected, GitCode: pull requests waiting for their review or re-review, their own pull '
+      + 'requests that are ready to merge, pull requests and mentions needing an answer, failing CI, issues '
+      + 'assigned to them, and freshly opened unassigned issues in their GitHub repositories. Call this before answering '
       + 'questions like "what needs my attention", "what should I review", "can I merge", or '
       + '"what is waiting on me". '
       + `Use action "launch" when explicitly asked to open a terminal or coding agent for a ${LAUNCH_LABELS} pull request or issue. `
@@ -775,8 +776,9 @@ export function apply(ctx, config = {}) {
     name: 'triage-desk',
     order: 4000,
     text:
-      'The user has the Triage Desk plugin: a GitHub attention inbox across personal and organization sources. When they ask '
-      + 'what needs their attention on GitHub, what to review or re-review, or what they can merge, call '
+      'The user has the Triage Desk plugin: an attention inbox across personal and organization sources on GitHub '
+      + 'and, when connected, GitCode (AtomGit). When they ask what needs their attention on GitHub or GitCode, '
+      + 'what to review or re-review, or what they can merge, call '
       + 'triage_desk before answering and summarize the result in their language. '
       + 'When they explicitly ask to open a terminal or an agent on a pull request or issue, call triage_desk with '
       + 'action "launch" and that URL. Set target "terminal" for a plain shell. Never launch on your own initiative.',

@@ -3497,6 +3497,85 @@ const openSettings = async (harness, t = (key) => key) => {
 }
 
 {
+  // The page's own wording follows the forges the inbox reads, with the real
+  // EN and ZH dictionaries: GitHub alone (an older host without `meta.forges`,
+  // or GitCode not connected) keeps GitHub's text; GitHub and GitCode name
+  // both; GitCode alone never claims GitHub; before a snapshot, none is named.
+  const both = { github: { label: 'GitHub', outcome: 'complete', rateLimit: { remaining: 4321 } }, gitcode: { label: 'GitCode', outcome: 'complete', rateLimit: { remaining: 1950 } } }
+  const cases = [
+    ['older host', {}, 'github'],
+    ['GitCode not connected', { forges: { github: both.github, gitcode: { label: 'GitCode', outcome: 'skipped' } } }, 'github'],
+    ['both forges', { forges: both }, 'both'],
+    ['GitCode failed', { forges: { ...both, gitcode: { label: 'GitCode', outcome: 'failed', rateLimit: null } } }, 'both'],
+    ['GitCode alone', { forges: { github: { label: 'GitHub', outcome: 'skipped' }, gitcode: both.gitcode } }, 'gitcode'],
+  ]
+  const named = (text) => ['GitHub', 'GitCode'].filter((forge) => text.includes(forge)).join('+') || 'none'
+  for (const lang of ['en', 'zh']) {
+    const { description } = JSON.parse(fs.readFileSync(path.join(here, '..', 'locale', lang + '.json'), 'utf8')).meta
+    assert.equal(named(description), 'GitHub+GitCode', lang + ': the plugin description names both forges: ' + description)
+  }
+  const strings = (harness) => harness.nodes().flatMap((node) => [node.props?.title, node.props?.['aria-label']])
+    .filter((value) => typeof value === 'string').concat(harness.text())
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    for (const [label, meta, forges] of cases) {
+      const title = lang + ', ' + label
+      const expected = forges === 'github' ? 'GitHub' : forges === 'both' ? 'GitHub+GitCode' : 'GitCode'
+      const sources = forges === 'github' ? [tester, acme] : forges === 'both' ? [tester, { forge: 'gitcode', kind: 'user', login: 'gc-user' }] : [{ forge: 'gitcode', kind: 'user', login: 'gc-user' }]
+      const rateLimit = forges === 'github' ? { remaining: 4321 } : null
+      const harness = settingsHarness({ snapshotPayload: { ...inbox(), sources, meta: { ...meta, rateLimit } }, t: tr, configExtra: gitcodeConfig })
+      harness.host.gitcode = gitcodeState('no-token')
+      await harness.flush()
+      const footer = flattenTree(harness.nodes().find((node) => node.type === 'footer').props.children).join('')
+      const refresh = harness.nodes().find((node) => node.type === 'button' && flattenTree(node.props.children).includes(tr('page.refresh')))
+      assert.equal(named(footer), expected, title + ': ' + footer)
+      assert.equal(named(refresh.props.title), expected, title + ': ' + refresh.props.title)
+      if (forges === 'github') {
+        assert.equal(footer, tr('page.footer', { sec: 1200 }) + tr('page.footerRate', { n: 4321 }), title + ': GitHub keeps its footer')
+        assert.equal(refresh.props.title, tr('page.refreshHint'), title)
+        assert.ok(!strings(harness).some((text) => text.includes('GitCode')), title + ': the inbox never names GitCode')
+      } else if (forges === 'both') {
+        assert.ok(footer.includes('4321') && footer.includes(meta.forges.gitcode.rateLimit ? '1950' : '4321'), title + ': each forge\'s calls left: ' + footer)
+        // Only a row's own forge (its mark, its source) may name one forge alone.
+        const own = new Set(['GitHub', 'GitCode', tr('row.forge', { forge: 'GitHub' }), tr('row.forge', { forge: 'GitCode' })])
+        const alone = strings(harness).filter((text) => named(text) === 'GitHub' && !own.has(text) && !text.includes(tr('source.onForge', { forge: 'GitHub', source: '' })))
+        assert.deepEqual(alone, [], title + ': nothing names only GitHub')
+      }
+      await openSettings(harness, tr)
+      const field = harness.nodes().find((node) => node.props?.className === 'adx-field'
+        && flattenTree(node.props.children).some((child) => child?.props?.htmlFor === 'adx-refresh'))
+      const hint = flattenTree(flattenTree(field.props.children).find((child) => child?.props?.className === 'adx-field-hint').props.children).join('')
+      assert.equal(named(hint), expected, title + ': ' + hint)
+      harness.dispose()
+    }
+
+    // Every connected forge failed: the error names the forges the inbox reads;
+    // the route's own failure (no `meta`) names none.
+    for (const [meta, key] of [[{}, 'page.error'], [{ forges: both }, 'page.errorForges'], [undefined, 'page.errorAny']]) {
+      const failed = { ok: false, status: 'error', sources: [], sections: [], warnings: [], settings: { refreshSeconds: 1200 },
+        error: { code: 'gh-failed', message: 'boom' }, ...(meta ? { meta } : {}) }
+      const harness = settingsHarness({ snapshotPayload: failed, t: tr })
+      await harness.flush()
+      const notice = harness.nodes().find((node) => node.props?.className?.startsWith?.('adx-notice') && flattenTree(node.props.children).includes(tr(key, { forges: tr('page.forgeList', { first: 'GitHub', last: 'GitCode' }) })))
+      assert.ok(notice, lang + ': the error reads ' + key + ': ' + harness.text())
+      harness.dispose()
+    }
+
+    // Before the first snapshot (loading, or the host unreachable) no forge is named.
+    const harness = settingsHarness({ t: tr })
+    await harness.flush()
+    harness.store.set({ data: null, status: 'loading' })
+    await harness.flush()
+    assert.equal(named(strings(harness).join(' ')), 'none', lang + ': loading names no forge')
+    harness.store.set({ data: null, status: 'error', error: 'connection refused' })
+    await harness.flush()
+    assert.ok(harness.text().includes(tr('page.errorAny')), lang + ': an unreachable host is no forge\'s failure')
+    assert.equal(named(strings(harness).join(' ')), 'none', lang + ': ' + harness.text())
+    harness.dispose()
+  }
+}
+
+{
   // GitHub and GitCode together, read with the real EN and ZH dictionaries:
   // the forge mark leads each row's meta as a badge, with no separator dot
   // drawn inside the source pill after it; a nested GitCode repository shows

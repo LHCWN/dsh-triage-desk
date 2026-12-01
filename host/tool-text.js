@@ -17,6 +17,21 @@ export function snapshotAge(generatedAt, now = Date.now()) {
 }
 
 /**
+ * "GitHub attention", "GitHub and GitCode attention": the forges the snapshot
+ * reads (`meta.forges` not skipped; GitHub alone without it), or
+ * "Attention" when none is connected.
+ */
+function readForges(snapshot) {
+  const forges = snapshot.meta?.forges
+  const labels = forges
+    ? Object.values(forges).filter((forge) => forge.outcome !== 'skipped').map((forge) => forge.label)
+    : ['GitHub']
+  if (labels.length === 0) return 'Attention'
+  const last = labels.pop()
+  return `${labels.length === 0 ? last : `${labels.join(', ')} and ${last}`} attention`
+}
+
+/**
  * `wanted` is the set of requested section ids, or null for all. `now` is for
  * tests. The text separates an empty snapshot from requested sections that
  * are empty while others are not, and says when the data is stale or partial.
@@ -24,7 +39,7 @@ export function snapshotAge(generatedAt, now = Date.now()) {
 export function formatToolText(snapshot, wanted, now = Date.now()) {
   if (snapshot === null || snapshot === undefined) return 'No snapshot is available yet.'
   if (snapshot.status === 'error' && snapshot.error) {
-    return `GitHub attention snapshot failed: ${snapshot.error.code} — ${snapshot.error.message}`
+    return `${readForges(snapshot)} snapshot failed: ${snapshot.error.code} — ${snapshot.error.message}`
   }
   const lines = []
   const counts = snapshot.counts || {}

@@ -9,9 +9,9 @@
 [![开放插件市场](https://img.shields.io/endpoint?url=https%3A%2F%2Fdshopen.org%2Fbadge%2Fdsh-triage-desk.json)](https://dshopen.org/zh/plugins/dsh-triage-desk/)
 [![已收录于 Awesome DSH Plugin](https://awesome-dsh-plugin.com/badge.svg)](https://awesome-dsh-plugin.com/zh/p/LHCWN/dsh-triage-desk/)
 
-一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）插件，每天早上只回答一个问题：**现在有什么需要我处理？** 它把 GitHub 动态汇总成一个收件箱面板：等待你审核的 PR、可以合并的自己的 PR、需要答复的讨论、失败的 CI，以及新的或分配给你的议题。可复制场景提示，或在 DSH、本地智能体或 SSH 主机中将其作为草稿打开。收件箱通过已登录的本地 GitHub CLI 读取数据。
+一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）插件，每天早上只回答一个问题：**现在有什么需要我处理？** 它把 GitHub 和 GitCode（AtomGit）动态汇总成一个收件箱面板：等待你审核的 PR、可以合并的自己的 PR、需要答复的讨论、失败的 CI，以及新的或分配给你的议题。可复制场景提示，或在 DSH、本地智能体或 SSH 主机中将其作为草稿打开。收件箱通过已登录的本地 GitHub CLI 读取 GitHub；添加令牌后，还会通过 API 读取 GitCode。
 
-<img src="docs/screenshots/inbox.png" width="900" alt="分诊收件箱显示所有来源，按等待我复审、我的 PR 收到的反馈和可以合并分组">
+<img src="docs/screenshots/inbox.png" width="900" alt="分诊收件箱同时有 GitHub 和 GitCode 来源：审核请求、复审、反馈、可以合并的拉取请求、提及和失败的 CI，每行标有 GH 或 GC">
 
 [English](README.md) · [参考文档（英文）](docs/REFERENCE.md) · [架构](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md)
 
@@ -29,7 +29,7 @@
 - **大型组织**：像 `llvm` 这样大的组织会以精简模式加载，而不是直接失败（[详情](docs/REFERENCE.md#large-sources)）。
 - **GitCode（AtomGit）**（可选）：GitCode 的审核请求显示在**等待我审核**中，你已通过、之后又有新提交或作者回复的请求显示在**等待我复审**中，你自己的 GitCode 拉取请求显示在**我的 PR 收到的反馈**、**可以合并**、**需要你处理**（合并冲突）和 **CI 失败**中，分配给你的议题和未读的提及显示在**需要你处理**中，与 GitHub 的一起显示。也可以从 GitCode 的行启动智能体（[设置方法](#gitcodeatomgit)）。
 
-<img src="docs/screenshots/reviews.png" width="900" alt="审核标签页显示上次审核后有新提交的 PR，以及我的 PR 收到的反馈">
+<img src="docs/screenshots/reviews.png" width="900" alt="审核标签页同时显示 GitHub 和 GitCode 的行：审核请求、有新提交或再次请求后的复审，以及我的拉取请求收到的反馈">
 
 *分诊* 旁的计数表示需要你处理的事项；将鼠标悬停或聚焦在计数上，可查看它未计入的内容。
 
@@ -137,6 +137,8 @@ gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会�
    - 在 Windows 上执行 `setx GITCODE_TOKEN "<token>"`；
    - 或使用 [`gc` CLI](https://gitcode.com/atomgit-cli/cli) 登录：`gc auth login`（Windows 上用 `gitcode auth login`，因为 `gc` 是 PowerShell 中 `Get-Content` 的别名）。
 3. 打开设置 → **连接** → **GitCode（AtomGit）**，点击**重新检查**。无需重启。
+
+<img src="docs/screenshots/connections.png" width="680" alt="设置中的连接：GitHub 卡片折叠并显示账号，GitCode（AtomGit）卡片已连接，显示令牌来源、组织筛选和个人仓库开关">
 
 环境变量按 `GC_TOKEN`、`GITCODE_TOKEN`、`ATOMGIT_TOKEN` 的顺序查找，与 `gc` CLI 相同，因此收件箱和 `gc` 使用同一账号；卡片会显示使用的是哪一个。令牌只保留在你的电脑上：DSH 从不保存它，也只会把它发送给 GitCode API。
 

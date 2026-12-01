@@ -721,6 +721,14 @@ whole file.
   `forgeLabels` to the rows, which show a forge mark (`forgeMonogram`, named
   `row.forge` for screen readers), and the personal source is named with its
   login (`source.personalOf`);
+- the page's own wording follows `connectedForges(data)` (`meta.forges`
+  entries not skipped; GitHub alone for an older host, null before the first
+  snapshot): `forgeText(t, key, forges)` picks `key` (GitHub's wording) when
+  GitHub is the only forge, `key + 'Forges'` with `{forges}` naming them
+  otherwise, and `key + 'Any'` naming none before a snapshot. The subtitle,
+  footer, **Refresh** hint, Settings' refresh hint and the error title use it,
+  and the footer lists each forge's calls left; the tool text's failure line
+  (`host/tool-text.js`) names the same forges;
 - `Page` for the `main` slot, with `Section` and memoized `Row`; `Page` owns the
   minute tick (`now` prop for relative times) and the Settings leave guard
   (`leaveSettings`, Discard / Keep editing, fed by `SettingsView`'s `dirtyRef`).
@@ -961,4 +969,9 @@ binding persist.
   minute tick and menu interactions through a deterministic hook runner; add
   assertions there when changing `Page`/`Section`/`Row`/`SettingsView` props or
   visibility rules.
+- `dev/screenshots.mjs` (`npm run screenshots`, opt-in) renders the README
+  screenshots of the inbox, the Reviews tab and the Connections cards: the
+  real client with React's CommonJS builds in headless Chrome over the
+  DevTools Protocol, every route answered from its invented fixtures inside
+  the page.
 - Local profile install, reload, and duplicate-loader checks: `docs/DEV_LOCAL.md`.

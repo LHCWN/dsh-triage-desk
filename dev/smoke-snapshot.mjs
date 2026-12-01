@@ -1513,6 +1513,18 @@ await check('the tool text names the forge of each source when sources span two 
   assert.ok(single.startsWith('Triage Desk — cann — ') && single.includes('- [cann] cann/ops-nn #7 — Op'), single)
 })
 
+await check('a failed snapshot names the forges the inbox reads', async () => {
+  const failedWith = (meta) => formatToolText(toolSnapshot({ status: 'error', error: { code: 'gh-failed', message: 'boom' }, meta }), null, toolNow)
+  // GitHub alone (an older host, or GitCode not connected) keeps its wording.
+  assert.equal(failedWith(undefined), 'GitHub attention snapshot failed: gh-failed — boom')
+  assert.equal(failedWith({ forges: { github: { label: 'GitHub', outcome: 'failed' }, gitcode: { label: 'GitCode', outcome: 'skipped' } } }),
+    'GitHub attention snapshot failed: gh-failed — boom')
+  assert.equal(failedWith({ forges: { github: { label: 'GitHub', outcome: 'failed' }, gitcode: { label: 'GitCode', outcome: 'failed' } } }),
+    'GitHub and GitCode attention snapshot failed: gh-failed — boom')
+  assert.equal(failedWith({ forges: { github: { label: 'GitHub', outcome: 'skipped' }, gitcode: { label: 'GitCode', outcome: 'skipped' } } }),
+    'Attention snapshot failed: gh-failed — boom')
+})
+
 const failed = checks.filter((entry) => entry.ok === false)
 console.log(`\n${checks.length - failed.length}/${checks.length} snapshot checks passed`)
 if (failed.length > 0) {
