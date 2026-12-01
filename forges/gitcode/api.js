@@ -75,6 +75,8 @@ const PERMISSIONS = [
   [/^\/users\/orgs$/, 'all_groups'],
   [/\/pulls(?:\/|$)/, 'all_pr'],
   [/\/actions\//, 'all_action'],
+  [/^\/user\/issues$/, 'all_issue'],
+  // The scope `/notifications` needs is to be confirmed (#84), so none is named.
 ]
 
 /** The permission `path` needs, or null. */

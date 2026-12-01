@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { ForgeError } from '../forges/contract.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_TOKEN, fakeGitcode, myPulls, recorded } from './fixtures/fake-gitcode.js'
+import { FAKE_TOKEN, assignedIssue, fakeGitcode, mentionOf, myPulls, recorded } from './fixtures/fake-gitcode.js'
 import { adapterContract } from './helpers/forge-contract.js'
 
 const credential = { token: FAKE_TOKEN, host: 'gitcode.com', source: { variable: 'GITCODE_TOKEN', where: 'process' }, fingerprint: 'fp-test' }
@@ -31,6 +31,18 @@ adapterContract({
     { name: 'review requests', fixture: {} },
     { name: 'an account without review requests', fixture: { fake: { requests: { rows: {}, details: {} } } } },
     { name: 'my pull requests: ready, in conflict, with CI', fixture: { fake: { requests: myPulls() } } },
+    {
+      name: 'assigned issues and mentions of an issue and a pull request',
+      fixture: {
+        fake: {
+          requests: {
+            ...myPulls(),
+            issues: [assignedIssue('cann/cann-local-lm', 79), assignedIssue('hf_mirrors/Qwen/Qwen3-0.6B', 4)],
+            mentions: [mentionOf('https://gitcode.com/cann/ops-nn/issues/12'), mentionOf('https://atomgit.com/atomgit-cli/cli/merge_requests/600')],
+          },
+        },
+      },
+    },
   ],
   failures: [
     { name: 'no token found', code: 'unauthenticated', fixture: { found: null } },

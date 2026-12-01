@@ -11,6 +11,13 @@
  * or made the author for `created_by_me`. That `/user/pulls` rows look like
  * repository list rows is to be confirmed from real use (#84). Comments and
  * pipeline runs are recorded ones, served per pull request.
+ *
+ * It had no assigned issues or mentions either: `/user/issues` rows are
+ * recorded repository issue rows with the viewer assigned (`assignedIssue`),
+ * and mention notifications follow the recorded entry shape with a link to
+ * an issue or pull request (`mentionOf`). `/user/issues` answers the
+ * recorded 400 for `state=progressing`, and `/notifications` keeps only the
+ * unread entries created since `since`, as documented.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -142,6 +149,47 @@ export function requestsOf(rows, scope = 'need_my_review') {
   return { rows: { [scope]: rows }, details }
 }
 
+const firstIssue = () => recorded('repo-issues').body.find((row) => row.number === '79')
+
+/**
+ * A `/user/issues` row: the recorded repository issue (`repo-issues`, its
+ * `number` a string) moved to `repo` (a slug, owners may nest) and `number`,
+ * with the viewer assigned. `extra` overrides fields.
+ */
+export function assignedIssue(repo, number, extra = {}) {
+  const row = structuredClone(firstIssue())
+  row.id = 80_000_000 + number
+  row.number = String(number)
+  row.html_url = `https://gitcode.com/${repo}/issues/${number}`
+  row.repository = { ...row.repository, full_name: repo, path: repo.split('/').pop(), name: repo.split('/').pop() }
+  row.assignees = [{ ...me }]
+  return { ...row, ...extra }
+}
+
+/** The recorded notification entry's shape (`notifications-all`). */
+const recordedNotification = () => recorded('notifications-all').body.list[0]
+
+/**
+ * A `type=mention` notification linking `url`, by `actor` (a login) at
+ * `createdAt`, unread unless `extra` says otherwise. `content` is HTML, as
+ * GitCode documents it ("may contain HTML"); a real mention's text is to be
+ * confirmed (#84).
+ */
+export function mentionOf(url, { actor = 'user-a', createdAt = '2026-11-30T10:00:00+08:00', ...extra } = {}) {
+  const entry = structuredClone(recordedNotification())
+  return {
+    ...entry,
+    id: `${Buffer.from(url).toString('hex').slice(-24)}${String(createdAt.length).padStart(8, '0')}`,
+    type: 'mention',
+    unread: true,
+    html_url: url,
+    content: `<a href="https://gitcode.com/${actor}">${actor}</a> mentioned you: <b>please look</b>`,
+    actor: { id: '0000000000000000000000aa', login: actor },
+    created_at: createdAt,
+    ...extra,
+  }
+}
+
 const answer = (status, body, headers = {}) => ({ status, headers, body })
 /** One page of `items` for `per_page`/`page`, with GitCode's paging headers. */
 function paged(items, query, wrap = (page) => page) {
@@ -158,7 +206,9 @@ const fromFixture = (name) => {
 /**
  * The fake: `transport.get(url, { token, signal })` as `createFetchTransport`
  * has it. `requests` (`{ rows: { <scope>: rows }, details: { 'slug#n': detail } }`)
- * is what the account sees; `override(path, query)` may return an answer (or
+ * is what the account sees, with optional `issues` (`/user/issues` rows, see
+ * `assignedIssue`) and `mentions` (notification entries, see `mentionOf`);
+ * `override(path, query)` may return an answer (or
  * throw) before the default handling, for failure cases. `seen` lists every
  * request as `path?query`, `errors` every request the fake rejected as one
  * the adapter should not make, `tokens` the tokens sent. `pagingHeaders:
@@ -173,6 +223,22 @@ export function fakeGitcode({ requests = reviewRequests(), override, delay, pagi
   const handle = (pathname, query) => {
     if (pathname === '/user') return fromFixture('user')
     if (pathname === '/users/orgs') return fromFixture('users-orgs')
+    if (pathname === '/user/issues') {
+      // `progressing` is documented but rejected (#70).
+      if (query.get('state') === 'progressing') return fromFixture('user-issues-progressing')
+      if (!['open', 'closed', 'rejected', 'all'].includes(query.get('state'))) errors.push('/user/issues without a state')
+      if (query.get('filter') !== 'assigned') errors.push('/user/issues without filter=assigned')
+      return paged(requests.issues || [], query)
+    }
+    if (pathname === '/notifications') {
+      if (query.get('type') !== 'mention') errors.push('/notifications without type=mention')
+      const since = query.get('since')
+      if (since !== null && !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+08:00$/.test(since)) errors.push(`/notifications with since=${since}, not yyyy-MM-ddTHH:mm:ss+08:00`)
+      const state = query.get('state') || 'unread'
+      const shown = (requests.mentions || []).filter((entry) => (state === 'all' || entry.unread === (state === 'unread')) &&
+        (since === null || Date.parse(entry.created_at) >= Date.parse(since)))
+      return paged(shown, query, (page) => ({ total: shown.length, list: page }))
+    }
     if (pathname === '/user/pulls') {
       const scope = query.get('scope')
       if (!SCOPES.includes(scope)) return fromFixture('error-bad-enum')

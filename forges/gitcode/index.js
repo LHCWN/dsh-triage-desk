@@ -3,8 +3,8 @@
  * It reads GitCode's REST API through the injected HTTP transport with the
  * token of the plugin's GitCode account (`createGitcodeAccount`), and owns
  * how GitCode is read: the request plan (`./scan.js`), the request budget and
- * the 429 wait (`./api.js`). It supplies review requests and the sections
- * of the viewer's own pull requests.
+ * the 429 wait (`./api.js`). It supplies review requests, the sections of
+ * the viewer's own pull requests, assigned issues and mentions.
  */
 
 import { ForgeError } from '../contract.js'
@@ -17,11 +17,11 @@ import { parseSlug } from './slug.js'
 
 const GITCODE_ID = gitcodeSettings.id
 /**
- * The sections GitCode's facts fill: *Awaiting my review*, and for the
- * viewer's own pull requests *Feedback on my PRs*, *Ready to merge*, merge
- * conflicts under *Needs your action* and *CI is failing*. Re-review needs
- * review history (#74), mentions and assigned issues their own reads (#73),
- * and new issues are not read.
+ * The sections GitCode's facts fill: *Awaiting my review*; for the viewer's
+ * own pull requests *Feedback on my PRs*, *Ready to merge*, merge conflicts
+ * under *Needs your action* and *CI is failing*; and assigned issues and
+ * mentions under *Needs your action*. Re-review needs review history (#74),
+ * and new issues are not read: that would mean listing repositories.
  */
 const GITCODE_SECTIONS = Object.freeze(['review', 'feedback', 'merge', 'respond', 'ci'])
 /**
@@ -139,7 +139,7 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
       if (credential === null) throw new ForgeError('unauthenticated', 'no GitCode token was found', { reason: 'no-token' })
       const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
       try {
-        const scanned = await scanGitcode({ settings: own, client, signal, cache })
+        const scanned = await scanGitcode({ settings: own, client, signal, cache, now: clock.now(), parseUrl: (url) => parseGitcodeUrl(url, hosts()) })
         const { budget } = account.limiter
         ttlMs = cacheTime(settings.ttlMs, client.requests, budget)
         // GitCode sends no rate-limit headers (#70): this is the plugin's own count.

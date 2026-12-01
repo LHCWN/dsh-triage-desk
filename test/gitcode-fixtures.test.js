@@ -176,6 +176,20 @@ test('issue numbers are strings, "in progress" is a workflow state and not a sta
   }
 })
 
+test('the assigned-issue and mention queries the adapter sends are accepted (recorded 2026-12-01)', () => {
+  const issues = fixture('user-issues-assigned')
+  assert.equal(issues.status, 200)
+  assert.deepEqual(Object.fromEntries(new URL(`https://x${issues.request.slice(4)}`).searchParams),
+    { filter: 'assigned', state: 'open', sort: 'updated_at', direction: 'desc', per_page: '50', page: '1' })
+  const mentions = fixture('notifications-mention-unread')
+  assert.equal(mentions.status, 200)
+  assert.deepEqual(Object.fromEntries(new URL(`https://x${mentions.request.slice(4)}`).searchParams),
+    { type: 'mention', state: 'unread', since: '2026-11-01T00:00:00+08:00', per_page: '50', page: '1' })
+  assert.deepEqual(mentions.body, { total: 0, list: [] })
+  // An empty notification list announces no page at all.
+  assert.equal(mentions.headers.total_page, '0')
+})
+
 test('notifications are { total, list } with a link and text but no item number', () => {
   assert.deepEqual(body('notifications-mention'), { total: 0, list: [] })
   for (const entry of body('notifications-all').list) {

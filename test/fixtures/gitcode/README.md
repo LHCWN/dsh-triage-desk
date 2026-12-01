@@ -1,7 +1,8 @@
 # GitCode fixtures
 
-Answers recorded from the live GitCode API on 2026-11-30 (issue #70).
-Each file is one request:
+Answers recorded from the live GitCode API on 2026-11-30 (issue #70), and
+two more on 2026-12-01 (issue #73) that confirm the exact assigned-issue and
+mention queries the adapter sends. Each file is one request:
 
 ```json
 { "request": "GET /api/v5/…", "status": 200, "headers": { … }, "body": … }
@@ -61,6 +62,8 @@ for leaked personal data.
 | `user-issues-open.json` | `GET /api/v5/user/issues?filter=assigned&state=open` | Empty. |
 | `user-issues-progressing.json` | `… &state=progressing` | 400: `progressing` is documented but rejected. |
 | `notifications-mention.json` | `GET /api/v5/notifications?type=mention` | `{ total, list }`, empty. |
+| `user-issues-assigned.json` | `GET /api/v5/user/issues?filter=assigned&state=open&sort=updated_at&direction=desc&per_page=50&page=1` | The adapter's query is accepted (`sort=updated_at` is the documented spelling). Empty. |
+| `notifications-mention-unread.json` | `GET /api/v5/notifications?type=mention&state=unread&since=…+08:00&per_page=50&page=1` | The adapter's query, with `since` in the documented `yyyy-MM-ddTHH:mm:ss+08:00`, is accepted. Empty, and `total_page` is `0`. |
 | `notifications-all.json` | `GET /api/v5/notifications?state=all` | Entry fields: `id`, `type`, `unread`, `html_url`, `content`, `actor`, `created_at`. No `repository` on these entries. |
 | `repo-pulls.json` | `GET /api/v5/repos/atomgit-cli/cli/pulls` | List rows (fork PRs): `mergeable`, `can_merge_check`, `notes`, `diff_refs`, `source_git_url`, no `mergeable_state`. |
 | `repo-pulls-roles-missing.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls` | The row for #1968: `assignees: []` and `assignees_number: 0`, while the detail read names four assignees. |

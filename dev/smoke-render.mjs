@@ -3155,4 +3155,97 @@ const openSettings = async (harness) => {
   harness.dispose()
 }
 
+{
+  // GitCode's assigned issues and mentions under Needs your action, next to
+  // GitHub's: each GitCode row carries its forge mark and its source tag; an
+  // issue and a pull request with one number in one GitCode repository are
+  // two rows; each counts once and snoozes with its forge, and a cut mention
+  // list is a limit tagged GitCode.
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
+  const onGitcode = (kind, number, extra) => ({
+    ...pull('respond', number), kind, forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:' + (kind === 'pull' ? 'pr' : 'issue') + ':cann/ops-nn#' + number,
+    url: 'https://gitcode.com/cann/ops-nn/' + (kind === 'pull' ? 'merge_requests/' : 'issues/') + number, checks: kind === 'pull' ? pull('respond', number).checks : null, ...extra,
+  })
+  const githubIssue = { ...pull('respond', 12), id: 'acme/app#12', kind: 'issue', url: 'https://github.com/acme/app/issues/12', title: 'GitHub issue 12', reason: 'assigned-to-you', checks: null }
+  const respondRows = [
+    pull('respond', 4, { reason: 'conflict', mergeable: 'CONFLICTING' }),
+    onGitcode('pull', 12, { title: 'GitCode PR 12', reason: 'conflict', mergeable: 'CONFLICTING' }),
+    githubIssue,
+    onGitcode('issue', 12, { title: 'GitCode issue 12', reason: 'assigned-to-you', reasonDetail: 'assigned to you' }),
+    onGitcode('issue', 13, { title: 'user-b mentioned you: please look', reason: 'mentioned', author: { login: 'user-b' }, reasonDetail: 'you were @-mentioned and have not replied yet' }),
+    onGitcode('pull', 14, { title: 'user-c mentioned you', reason: 'mentioned', author: { login: 'user-c' } }),
+  ]
+  const mixed = {
+    ...inbox({ respond: respondRows }),
+    sources: [tester, acme, gitcodeMe, cann],
+    warnings: [{ code: 'items-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'mentions', read: 50, total: 64 }, message: 'GitCode: showing the 50 most recent of 64 mentions' }],
+    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
+  }
+  const storage = memoryStorage()
+  const harness = settingsHarness({ snapshotPayload: mixed, withPanel: true, storage, clock: { now: snoozeNow }, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+  await harness.flush()
+  const rowText = (title) => flattenTree(rowNodes(harness, title)[0].props.children)
+  const mark = (title) => rowText(title).find((node) => node?.props?.className === 'adx-forge-mark')
+  // The reason labels come from the real dictionaries, which this harness's `t` leaves out; they are shared with GitHub's rows.
+  for (const title of ['GitCode issue 12', 'user-b mentioned you: please look', 'user-c mentioned you', 'GitCode PR 12']) {
+    assert.equal(mark(title).props['aria-label'], 'row.forge:GitCode', title + ' names GitCode')
+    assert.ok(rowText(title).includes('source.onForge:GitCode,cann'), title + ' tags its source with the forge')
+  }
+  assert.equal(mark('GitHub issue 12').props['aria-label'], 'row.forge:GitHub', 'GitHub\'s issue keeps its own mark')
+  const titleLink = (title) => rowText(title).find((node) => node?.type === 'a' && flattenTree(node.props.children).includes(title))
+  assert.equal(titleLink('GitCode issue 12').props.href, 'https://gitcode.com/cann/ops-nn/issues/12')
+  assert.equal(titleLink('GitCode PR 12').props.href, 'https://gitcode.com/cann/ops-nn/merge_requests/12', 'the issue and the pull request of one number are two rows')
+  let view = inboxView(harness)
+  assert.equal(view.chip('respond'), '6')
+  // #1, #3, #5, #4 (respond + ci), the branch, GitHub's issue, and GitCode's PR 12, issue 12 and two mentions.
+  assert.equal(view.badge, '10', 'GitCode issues and mentions count like GitHub\'s')
+  snoozeChoice(harness, 'user-b mentioned you: please look', 'activity')
+  view = inboxView(harness)
+  assert.equal(view.badge, '9', 'a snoozed GitCode mention leaves the badge')
+  assert.ok(!view.rows.includes('user-b mentioned you: please look') && view.rows.includes('GitCode issue 12'))
+  const stored = JSON.parse(storage.data['triage-desk:snoozed:v2'])
+  assert.deepEqual(stored['gitcode:issue:cann/ops-nn#13'].forge, 'gitcode', 'the snooze stores the mention\'s forge')
+  // A limit of GitCode's mentions names GitCode and the list.
+  const limits = harness.nodes().find((node) => node.props?.className === 'adx-notice adx-limits')
+  const limitText = flattenTree(limits.props.children)
+  assert.ok(limitText.includes('GitCode') && limitText.includes('limit.itemsTruncated:limit.list.mentions,50,64'), 'GitCode\'s mention limit names its forge and list')
+  assert.ok(limitText.includes('limits.lead'), 'a cut list explains that only the most recent part is shown')
+  harness.dispose()
+}
+
+{
+  // Mentions hidden for GitCode (the notifications endpoint is missing or
+  // forbidden): GitCode is incomplete, so the snapshot is partial and the
+  // problem is listed, while GitCode's other rows stay.
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeIssue = { ...pull('respond', 21), kind: 'issue', forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:issue:cann/ops-nn#21', title: 'GitCode issue 21', url: 'https://gitcode.com/cann/ops-nn/issues/21', reason: 'assigned-to-you', checks: null }
+  const partial = {
+    ...inbox({ respond: [pull('respond', 4), gitcodeIssue] }),
+    status: 'partial',
+    sources: [tester, acme, cann],
+    warnings: [{ code: 'mentions-unavailable', source: null, forge: 'gitcode', message: 'GitCode mentions are hidden: the GitCode token lacks a permission (HTTP 403)' }],
+    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'incomplete' } } },
+  }
+  const harness = settingsHarness({ snapshotPayload: partial, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+  await harness.flush()
+  const problems = harness.nodes().find((node) => node.props?.className === 'adx-notice' && node.props['data-tone'] === 'warning')
+  const problemText = flattenTree(problems.props.children)
+  assert.ok(problemText.includes('page.partial') && problemText.includes('GitCode mentions are hidden: the GitCode token lacks a permission (HTTP 403)'), 'the hidden mentions are named')
+  assert.ok(inboxView(harness).rows.includes('GitCode issue 21'), 'GitCode\'s other rows stay')
+  harness.dispose()
+}
+
+{
+  // GitHub only: an assigned issue and a mention carry no forge mark.
+  const harness = settingsHarness({ snapshotPayload: inbox({ respond: [{ ...pull('respond', 12), id: 'acme/app#12', kind: 'issue', title: 'GitHub issue 12', reason: 'assigned-to-you' }, pull('respond', 13, { title: 'GitHub mention 13', reason: 'mentioned' })] }) })
+  await harness.flush()
+  for (const title of ['GitHub issue 12', 'GitHub mention 13']) {
+    const text = flattenTree(rowNodes(harness, title)[0].props.children)
+    assert.ok(!text.some((node) => node?.props?.className === 'adx-forge-mark'), title + ' has no forge mark with one forge')
+    assert.ok(!text.some((node) => typeof node === 'string' && node.startsWith('source.onForge')), title + ' has no forge tag')
+  }
+  harness.dispose()
+}
+
 console.log('render smoke OK (%d bytes of markup; settings success/202/failure/discard guard/discovery/pickers/validation, minute tick and menu interactions exercised)', html.length)

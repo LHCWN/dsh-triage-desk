@@ -1,0 +1,9 @@
+{
+  "request": "GET /api/v5/user/issues?filter=assigned&state=open&sort=updated_at&direction=desc&per_page=50&page=1",
+  "status": 200,
+  "headers": {
+    "total_count": "0",
+    "total_page": "1"
+  },
+  "body": []
+}
