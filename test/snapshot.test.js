@@ -244,9 +244,12 @@ test('a mention whose comment window holds only bots, with older comments unread
 test('a label list with a null node keeps the other labels', async () => {
   // GraphQL list items are nullable: a label the viewer cannot read comes back as null.
   const labelled = issue('me/app', 70, { assignees: { nodes: [{ login: ME }] }, labels: { nodes: [null, { name: 'bug', color: 'd73a4a' }] } })
-  const { snapshot } = await build({ issues: (login) => ok(issueData(login === ME ? { assignedIssues: issuePage([labelled]) } : {})) })
-  const row = snapshot.sections.find((section) => section.id === 'respond').items.find((item) => item.number === 70)
-  assert.deepEqual(row.labels, [{ name: 'bug', color: 'd73a4a' }])
+  // A list in a shape GitHub doesn't send loses only that list.
+  const odd = issue('me/app', 69, { assignees: { nodes: [{ login: ME }] }, labels: { nodes: { name: 'bug' } } })
+  const { snapshot } = await build({ issues: (login) => ok(issueData(login === ME ? { assignedIssues: issuePage([labelled, odd]) } : {})) })
+  const rows = snapshot.sections.find((section) => section.id === 'respond').items
+  assert.deepEqual(rows.find((item) => item.number === 70).labels, [{ name: 'bug', color: 'd73a4a' }])
+  assert.deepEqual(rows.find((item) => item.number === 69).labels, [])
 })
 
 test('a mentioned issue in a repository or organization named pull is an issue, not a pull request', async () => {

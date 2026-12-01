@@ -35,8 +35,9 @@ Either forge works on its own, and both work together:
 - **GitCode only**: when `gh` isn't installed or nobody is signed in to it,
   GitHub counts as not connected once GitCode is: the inbox, the footer and
   **Refresh** name GitCode alone, and no warning says that GitHub can't be
-  read. GitHub is still tried on every refresh, so signing in to `gh` later
-  adds it without a restart. Only `gh`'s own sign-in prompt, or a `gh`
+  read. GitHub is still tried each time GitCode's cache time runs out and on
+  **Refresh**, so signing in to `gh` later, or installing it, adds it
+  without a restart; a GitHub that isn't connected sets no cache time. Only `gh`'s own sign-in prompt, or a `gh`
   binary that isn't there, counts as not connected. A GitHub that was read
   since DSH started and then lost its login (also after you changed its
   sources), a token GitHub rejects, and any other failure are a failed
@@ -1555,7 +1556,8 @@ Checks:
   connection route and snapshot part with a fake `fetch` (each card state, no
   token in any response, URL, log line or argument).
 - `npm run smoke:cache`: checks snapshot-cache behavior: success is cached,
-  failures are retried, a forced refresh during an in-flight build is queued,
+  failures are retried, a forced refresh during an in-flight build is queued
+  (and its failure rejects nothing unhandled),
   and the TTL can be supplied dynamically.
 - `npm run smoke:snapshot`: runs the real snapshot builder and host cache
   against a fake `gh` that answers by GraphQL operation name (`ViewerSources`,

@@ -78,7 +78,9 @@ const REVIEW_STATES = {
   PENDING: 'pending',
 }
 
-export const nodesOf = (connection) => ((connection && connection.nodes) || []).filter((node) => node !== null && node !== undefined)
+/** A connection's nodes without null ones; [] when it has no list of nodes. */
+export const nodesOf = (connection) =>
+  (connection && Array.isArray(connection.nodes) ? connection.nodes : []).filter((node) => node !== null && node !== undefined)
 /** True when a `last:` window left older items unread. */
 const hasOlder = (connection) => Boolean(connection && connection.pageInfo && connection.pageInfo.hasPreviousPage)
 

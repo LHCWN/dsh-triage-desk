@@ -841,9 +841,19 @@ await recordAsync('a request body that breaks off while agent discovery reads it
   req.headers = {}
   const res = fakeResponse()
   const shellCallsBefore = captured.shellCalls.length
-  await captured.routes.get('/triage-desk/agents/find').handler(req, res)
+  const warnings = []
+  const warn = logger.warn
+  logger.warn = (...args) => warnings.push(args)
+  try {
+    await captured.routes.get('/triage-desk/agents/find').handler(req, res)
+  } finally {
+    logger.warn = warn
+  }
   assert.equal(res.statusCode, 400)
-  assert.equal(JSON.parse(res.body).error.code, 'bad-request')
+  const { error } = JSON.parse(res.body)
+  assert.equal(error.code, 'bad-request')
+  assert.equal(error.message, 'the request body could not be read', 'not a BadRequest: the cause is logged, not sent')
+  assert.ok(warnings.some((args) => args.includes('socket hang up')), 'the cause is logged')
   assert.equal(captured.shellCalls.length, shellCallsBefore, 'a broken body does not start the login-shell scan')
 })
 
