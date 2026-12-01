@@ -124,7 +124,9 @@ async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expe
   const agent = path.join(bin, 'fake-agent')
   await fs.writeFile(agent, '#!/bin/sh\nif [ -z "${GITCODE_TOKEN-}" ]; then echo "agent: no token"; elif [ "$GITCODE_TOKEN" = "$EXPECT" ]; then echo "agent: token ok"; else echo "agent: wrong token"; fi\nif [ -n "${GC_TOKEN-}" ]; then echo "agent: GC_TOKEN set"; fi\n' +
     // In a terminal, the agent must be in its foreground process group, or it stops on its first read.
-    'if [ -n "${TD_PTY-}" ] && [ "$(ps -o pgid= -p $$ | tr -d \' \')" != "$(ps -o tpgid= -p $$ | tr -d \' \')" ]; then echo "agent: not in the terminal foreground"; fi\n' +
+    // An empty field (a ps without the keyword) counts as not in the foreground, so the check can't pass by accident.
+    'if [ -n "${TD_PTY-}" ]; then pg=$(ps -o pgid= -p $$ | tr -d \' \'); fg=$(ps -o tpgid= -p $$ | tr -d \' \')\n' +
+    '  if [ -z "$pg" ] || [ "$pg" != "$fg" ]; then echo "agent: not in the terminal foreground"; fi; fi\n' +
     'if [ -n "${TD_PTY-}" ]; then echo "agent: done"; fi\n', { mode: 0o755 })
   const dir = await fs.mkdtemp(path.join(root, 'launch-'))
   const script = path.join(dir, 'launch.command')

@@ -133,7 +133,9 @@ td_gc_run() {
 
 # Kills process $1 and every process it started, however deep: each is
 # paused first so it starts nothing more, then its children (from POSIX
-# `ps -A -o pid= -o ppid=`) get the same, then it is killed.
+# `ps -A -o pid= -o ppid=`, which procps, macOS and busybox 1.37 accept)
+# get the same, then it is killed. Where ps can't list them, only the
+# shell is killed and a command it started may hold the launch until it ends.
 td_gc_kill_tree() {
   kill -s STOP "$1" 2>/dev/null || return 0
   ps -A -o pid= -o ppid= 2>/dev/null | awk -v parent="$1" '$2 == parent { print $1 }' | while read -r td_gc_child; do
