@@ -3026,6 +3026,7 @@ const openSettings = async (harness, t = (key) => key) => {
   assert.equal(tokenLink.props.target, '_blank')
   assert.ok(flattenTree(tokenLink.props.children).includes('settings.gitcodeOpenTokenPage'))
   assert.ok(tokenText.some((node) => typeof node === 'string' && node.startsWith('settings.gitcodeStepPermissions:')), 'step 1 names the permissions')
+  assert.ok(tokenText.includes('settings.gitcodeStepActions'), 'and the Actions read CI needs')
   assert.ok(flattenTree(envStep.props.children).includes('settings.gitcodeStepEnv'))
   assert.ok(flattenTree(envStep.props.children).includes('export GITCODE_TOKEN=<token>'))
   assert.ok(flattenTree(checkStep.props.children).some((node) => node?.type === 'button' && flattenTree(node.props.children).includes('settings.gitcodeCheck')), 'Check again is the last step')
@@ -3113,7 +3114,13 @@ const openSettings = async (harness, t = (key) => key) => {
     [gitcodeState('rate-limited', { retryAt: '2026-01-01T10:30:00.000Z' }), 'settings.gitcodeStatus.rate-limited', 'warning', 'settings.gitcodeRateLimited:'],
     [gitcodeState('unreachable', { message: 'GitCode could not be reached (ENOTFOUND)' }), 'settings.gitcodeStatus.unreachable', 'error', 'settings.gitcodeUnreachable'],
     [gitcodeState('error', { message: 'GitCode answered HTTP 502' }), 'settings.gitcodeStatus.error', 'error', 'settings.gitcodeError:GitCode answered HTTP 502'],
-    [gitcodeState('connected', { login: 'gc-user', orgs: [], expiresAt: '2026-01-05T00:00:00.000Z' }), 'settings.gitcodeConnected:gc-user', 'ok', 'settings.gitcodeExpiresSoon:'],
+    // A token about to expire says so in the header's tone, the card being collapsed.
+    [gitcodeState('connected', { login: 'gc-user', orgs: [], expiresAt: '2026-01-05T00:00:00.000Z' }), 'settings.gitcodeConnected:gc-user', 'warning', 'settings.gitcodeExpiresSoon:'],
+    // No login to show: plain "Connected", never a stray "@".
+    [gitcodeState('connected', { login: null, orgs: [] }), 'settings.gitcodeStatus.connected', 'ok', 'settings.gitcodeOrgsNone'],
+    // A self-hosted token is made on that host, so the public token page isn't offered.
+    [gitcodeState('rejected', { host: 'git.example.com', selfHosted: true }), 'settings.gitcodeStatusHost:settings.gitcodeStatus.rejected,git.example.com', 'error', 'settings.gitcodeRejected:'],
+    [gitcodeState('no-token', { host: 'git.example.com', selfHosted: true }), 'settings.gitcodeStatusHost:settings.gitcodeStatus.no-token,git.example.com', 'neutral', 'settings.gitcodeIntro'],
     // A self-hosted GitCode names its host in the status.
     [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'git.example.com', selfHosted: true }),
       'settings.gitcodeStatusHost:settings.gitcodeConnected:gc-user,git.example.com', 'ok', 'settings.gitcodeHost:git.example.com'],
@@ -3132,14 +3139,18 @@ const openSettings = async (harness, t = (key) => key) => {
     assert.ok(flattenTree(badge.props.children).includes(status), label + ': the header says ' + status)
     assert.equal(badge.props['data-tone'], tone, label + ': tone')
     const broken = !['no-token', 'connected'].includes(connection.state)
-    assert.equal(badge.props.role, broken ? 'status' : undefined, label + ': only a broken connection is announced')
+    // A warning or an error in a collapsed header is announced; an open card announces it in its body.
+    assert.equal(badge.props.role, !broken && tone === 'warning' ? 'status' : undefined, label + ': the header is announced only while collapsed')
     const card = detailsOf(harness, 'settings.gitcodeTitle')
     assert.equal(card.props.open, broken, label + ': a broken connection opens the card')
     if (!broken) harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
     assert.ok(harness.text().includes(detail), label + ': ' + detail)
     // A token to replace gets the token step again (unnumbered); the others don't.
     const tokenStep = harness.nodes().some((node) => node.props?.href === GITCODE_TOKEN_PAGE)
-    assert.equal(tokenStep, ['no-token', 'rejected', 'forbidden'].includes(connection.state), label + ': the token step')
+    assert.equal(tokenStep, ['no-token', 'rejected', 'forbidden'].includes(connection.state) && !connection.selfHosted, label + ': the token page')
+    // The body's status has the header's tone (a rate limit is a warning in both).
+    const bodyStatus = harness.nodes().find((node) => node.type === 'p' && node.props?.role === 'status')
+    if (broken) assert.equal(bodyStatus.props['data-tone'], tone, label + ': the body has the header\'s tone')
     assert.ok(detailsOf(harness, 'settings.gitcodeDetails'), label + ': the details stay reachable')
     if (connection.orgs === null) {
       assert.ok(!harness.text().includes('settings.gitcodeOrgsNone'), 'organizations never read are not called none')
@@ -3177,9 +3188,9 @@ const openSettings = async (harness, t = (key) => key) => {
   // The card read in English and Chinese: the step 1 permissions are the
   // ones a missing permission is named with, in the token page's words.
   const expected = {
-    en: { permissions: 'Permissions: Users, Organizations, Pull requests, Issues, Notes →\u00a0Read-only', missing: 'Pull requests →\u00a0Read-only (read_pr)',
+    en: { permissions: 'Permissions: Users, Organizations, Pull requests, Issues, Notes →\u00a0Read-only.', missing: 'Pull requests →\u00a0Read-only (read_pr)',
       section: 'Needs your action: your pull requests with merge conflicts, issues assigned to you and unread mentions' },
-    zh: { permissions: '权限：用户、组织、拉取请求、议题、Notes →\u00a0只读', missing: '拉取请求 →\u00a0只读（read_pr）',
+    zh: { permissions: '权限：用户、组织、拉取请求、议题、Notes →\u00a0只读。', missing: '拉取请求 →\u00a0只读（read_pr）',
       section: '需要你处理：有合并冲突的你的拉取请求、分配给你的议题和未读的提及' },
   }
   for (const lang of ['en', 'zh']) {

@@ -292,7 +292,8 @@ window.__ModuleLoader__.load({
       'settings.gitcodeIntro': 'Show your GitCode pull requests and issues next to GitHub’s.',
       'settings.gitcodeStepToken': 'Create a token on GitCode',
       'settings.gitcodeOpenTokenPage': 'Open token page',
-      'settings.gitcodeStepPermissions': 'Permissions: {list} →\u00a0Read-only',
+      'settings.gitcodeStepPermissions': 'Permissions: {list} →\u00a0Read-only.',
+      'settings.gitcodeStepActions': 'CI runs also need read access to Actions.',
       'settings.gitcodeStepEnv': 'Add it to your shell profile',
       'settings.gitcodeStepEnvWindows': 'Set it for your user in PowerShell',
       'settings.gitcodeDetails': 'Other ways to connect and details',
@@ -335,6 +336,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeError': 'GitCode answered with an error: {message}',
       'settings.gitcodeCheckFailed': 'The connection could not be checked: {message}',
       'settings.gitcodeStatus.no-token': 'Not connected',
+      'settings.gitcodeStatus.connected': 'Connected',
       'settings.gitcodeStatus.rejected': 'Token rejected',
       'settings.gitcodeStatus.forbidden': 'Permission missing',
       'settings.gitcodeStatus.rate-limited': 'Rate limited',
@@ -809,7 +811,8 @@ window.__ModuleLoader__.load({
       'settings.gitcodeIntro': '在 GitHub 旁边显示你在 GitCode 上的拉取请求和议题。',
       'settings.gitcodeStepToken': '在 GitCode 上创建令牌',
       'settings.gitcodeOpenTokenPage': '打开令牌页面',
-      'settings.gitcodeStepPermissions': '权限：{list} →\u00a0只读',
+      'settings.gitcodeStepPermissions': '权限：{list} →\u00a0只读。',
+      'settings.gitcodeStepActions': 'CI 运行还需要 Actions 的读取权限。',
       'settings.gitcodeStepEnv': '添加到 shell 配置文件',
       'settings.gitcodeStepEnvWindows': '在 PowerShell 中为当前用户设置',
       'settings.gitcodeDetails': '其他连接方式和详细信息',
@@ -852,6 +855,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeError': 'GitCode 返回错误：{message}',
       'settings.gitcodeCheckFailed': '无法检查连接：{message}',
       'settings.gitcodeStatus.no-token': '未连接',
+      'settings.gitcodeStatus.connected': '已连接',
       'settings.gitcodeStatus.rejected': '令牌被拒绝',
       'settings.gitcodeStatus.forbidden': '缺少权限',
       'settings.gitcodeStatus.rate-limited': '请求受限',
@@ -3833,12 +3837,14 @@ window.__ModuleLoader__.load({
     /**
      * A Connections card's status in its header: a dot in the `tone` (`ok`,
      * `neutral`, `warning`, `error`) and the text. A warning or an error is
-     * announced. `status` is `[text, tone]`, or null for none yet.
+     * announced while the card is collapsed; an open card says it in its body.
+     * `status` is `[text, tone]`, or null for none yet.
      */
-    function connectionStatus(status) {
+    function connectionStatus(status, open) {
       if (status === null) return null
       const [text, tone] = status
-      return h('span', { className: 'adx-conn-status', 'data-tone': tone, role: tone === 'warning' || tone === 'error' ? 'status' : undefined },
+      const live = !open && (tone === 'warning' || tone === 'error')
+      return h('span', { className: 'adx-conn-status', 'data-tone': tone, role: live ? 'status' : undefined },
         h('span', { className: 'adx-conn-dot', 'aria-hidden': 'true' }), text)
     }
 
@@ -5858,11 +5864,15 @@ window.__ModuleLoader__.load({
         return t('settings.gitcodePermissionScope', { scope })
       }
       /** The header's status: `[text, tone]`, or null before the first check. */
+      // The token's expiry, warned about two weeks ahead (NaN when GitCode gives none).
+      const gitcodeExpires = gitcode !== null && gitcode.expiresAt ? Date.parse(gitcode.expiresAt) : NaN
+      const gitcodeExpiresSoon = gitcodeExpires - Date.now() < GITCODE_EXPIRY_WARNING_MS
+      const gitcodeTone = (connection) => (connection.state === 'connected' && gitcodeExpiresSoon ? 'warning' : GITCODE_STATE_TONES[connection.state] || 'error')
       const gitcodeStatus = () => {
         if (state.gitcodeStatus === 'error') return [t('settings.gitcodeCheckFailed', { message: state.gitcodeError }), 'error']
         if (gitcode === null) return state.gitcodeStatus === 'loading' ? [t('settings.connectionChecking'), 'neutral'] : null
-        const text = gitcode.state === 'connected' ? t('settings.gitcodeConnected', { login: gitcode.login || '' }) : t('settings.gitcodeStatus.' + gitcode.state)
-        const tone = GITCODE_STATE_TONES[gitcode.state] || 'error'
+        const text = gitcode.state === 'connected' && gitcode.login ? t('settings.gitcodeConnected', { login: gitcode.login }) : t('settings.gitcodeStatus.' + gitcode.state)
+        const tone = gitcodeTone(gitcode)
         return [gitcode.selfHosted === true && gitcode.host ? t('settings.gitcodeStatusHost', { status: text, host: gitcode.host }) : text, tone]
       }
       const renderGitcode = () => {
@@ -5872,15 +5882,17 @@ window.__ModuleLoader__.load({
           disabled: state.gitcodeStatus === 'loading', onClick: checkGitcode,
         }, t(state.gitcodeStatus === 'loading' ? 'settings.connectionChecking' : 'settings.gitcodeCheck'))
         const windows = configValue(config, 'platform') === 'win32'
-        // Creating the token: GitCode's token page and every permission the inbox reads with.
+        // Creating the token: GitCode's token page (a self-hosted token is made on
+        // that host, whose page isn't known), its read-only scopes and the Actions read.
         const tokenStep = () => [
           h('div', { className: 'adx-step-head', key: 'head' },
             h('span', null, t('settings.gitcodeStepToken')),
-            h('a', { className: 'adx-btn adx-btn--outline', href: GITCODE_TOKEN_PAGE_URL, target: '_blank', rel: 'noreferrer noopener' },
-              t('settings.gitcodeOpenTokenPage'), h('span', { 'aria-hidden': 'true' }, ' ↗'))),
+            gitcode !== null && gitcode.selfHosted === true ? null : h('a', {
+              className: 'adx-btn adx-btn--outline', href: GITCODE_TOKEN_PAGE_URL, target: '_blank', rel: 'noreferrer noopener',
+            }, t('settings.gitcodeOpenTokenPage'), h('span', { 'aria-hidden': 'true' }, ' ↗'))),
           h('p', { className: 'adx-form-note', key: 'permissions' }, t('settings.gitcodeStepPermissions', {
             list: GITCODE_NAMED_PERMISSIONS.map((scope) => t('settings.gitcodePermission.' + scope)).join(t('page.listSep')),
-          })),
+          }), ' ', t('settings.gitcodeStepActions')),
         ]
         // What connecting doesn't need: the gc CLI, the lookup order, and what each section gets.
         const details = h('details', { className: 'adx-gitcode-details', key: 'details' },
@@ -5921,7 +5933,7 @@ window.__ModuleLoader__.load({
           }
           const text = (brokenText[gitcode.state] || (() => t('settings.gitcodeError', { message: gitcode.message || '' })))()
           // The transport's own words (a timeout, a DNS failure) stay one hover away.
-          rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'state', title: gitcode.message || undefined }, text))
+          rows.push(h('p', { className: 'adx-form-status', 'data-tone': gitcodeTone(gitcode), role: 'status', key: 'state', title: gitcode.message || undefined }, text))
           // A token GitCode refuses is replaced by a new one: where to make it, with every permission.
           if (gitcode.state === 'rejected' || gitcode.state === 'forbidden') rows.push(h('div', { className: 'adx-gitcode-token', key: 'token' }, tokenStep()))
         }
@@ -5932,10 +5944,9 @@ window.__ModuleLoader__.load({
         if (gitcode.selfHosted === true && gitcode.host) {
           rows.push(h('p', { className: 'adx-form-note', key: 'host' }, t('settings.gitcodeHost', { host: gitcode.host })))
         }
-        const expires = gitcode.expiresAt ? Date.parse(gitcode.expiresAt) : NaN
-        if (expires - Date.now() < GITCODE_EXPIRY_WARNING_MS) {
+        if (gitcodeExpiresSoon) {
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'warning', key: 'expires' },
-            t('settings.gitcodeExpiresSoon', { date: snoozeFormat(t, 'date', new Date(expires)) })))
+            t('settings.gitcodeExpiresSoon', { date: snoozeFormat(t, 'date', new Date(gitcodeExpires)) })))
         }
         // The filter: organizations GitCode lists, plus saved ones it no longer does.
         const listed = Array.isArray(gitcode.orgs) ? gitcode.orgs : []
@@ -6557,7 +6568,7 @@ window.__ModuleLoader__.load({
           h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
             event.preventDefault()
             setGithubExpanded(!showGithub)
-          } }, t('settings.githubTitle'), connectionStatus(githubStatus())),
+          } }, t('settings.githubTitle'), connectionStatus(githubStatus(), showGithub)),
           renderAuth(),
           h(
             Field,
@@ -6660,7 +6671,7 @@ window.__ModuleLoader__.load({
               h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
                 event.preventDefault()
                 setGitcodeExpanded(!showGitcode)
-              } }, t('settings.gitcodeTitle'), connectionStatus(gitcodeStatus())),
+              } }, t('settings.gitcodeTitle'), connectionStatus(gitcodeStatus(), showGitcode)),
               showGitcode ? renderGitcode() : null)
           : null,
         h('details', { className: 'adx-advanced', open: true },

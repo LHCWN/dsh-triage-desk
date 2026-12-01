@@ -606,7 +606,8 @@ says in one line what GitCode adds and numbers the setup: 1. create a token on
 GitCode's [token page](https://atomgit.com/setting/token-classic) with the
 permissions it lists (**Users**, **Organizations**, **Pull requests**,
 **Issues** and **Notes** set to Read-only, the same names a missing permission
-is given), 2. add `export GITCODE_TOKEN=<token>` to the shell profile (on
+is given, plus read access to Actions for CI; a self-hosted GitCode's token is
+made on that host, so no link is offered there), 2. add `export GITCODE_TOKEN=<token>` to the shell profile (on
 Windows `setx`), with a copy action, 3. **Check again**. A folded *Other ways
 to connect and details* holds the `gc` CLI sign-in, the lookup order, where
 the token goes, and what GitCode adds to each section, listed from the
@@ -614,7 +615,7 @@ sections the adapter fills (`capabilities.sections`, which
 `GET|POST /triage-desk/connections/gitcode` answers as `sections`; an older
 host sends none and the list is left out). Once connected the steps are gone:
 the card shows where the token came from with **Check again**, a warning two
-weeks before the token expires, the organizations GitCode lists for you
+weeks before the token expires (the header's dot turns to a warning then too), the organizations GitCode lists for you
 (`/users/orgs`; none checked means every organization), the personal
 repositories toggle and the folded details. With a self-hosted `GC_HOST`, it
 also names that host. A rejected token or a missing permission shows the
