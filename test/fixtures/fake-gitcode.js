@@ -70,7 +70,8 @@ const rowFor = (name, number) => recorded(name).body.find((row) => row.number ==
 /**
  * The default review requests:
  * - openHiTLS/openhitls#1968, listed for approval, the viewer a pending approval reviewer;
- * - openHiTLS/openhitls#1881, listed for review, the viewer an assignee who already accepted;
+ * - openHiTLS/openhitls#1881, listed for review, the viewer an assignee who already accepted,
+ *   its log holding only that acceptance;
  * - atomgit-cli/cli#646, listed in both scopes, the detail naming the viewer in no role.
  */
 export function reviewRequests() {
@@ -84,6 +85,8 @@ export function reviewRequests() {
       'openHiTLS/openhitls#1881': withViewer(recorded('pull-detail-conflict').body, 'assignees', true),
       'atomgit-cli/cli#646': recorded('pull-detail-open').body,
     },
+    // The viewer's acceptance of #1881, after its last push.
+    logs: { 'openHiTLS/openhitls#1881': acceptedLog().filter((entry) => entry.user.login === 'me' && entry.content === 'Review Gate : pass').slice(0, 1) },
   }
 }
 

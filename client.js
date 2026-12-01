@@ -158,6 +158,7 @@ window.__ModuleLoader__.load({
       'limit.reposTruncated': 'Branch CI: the {scanned} most recently pushed of {total} repositories',
       'limit.orgsTruncated': 'Organizations: only the first {max} are scanned. Choose them in Settings',
       'limit.history': 'Long pull requests: very old reviews and comments are not read; your latest review always is',
+      'limit.rereviewLog': 'Review requests you accepted: on {pulls}, the newest {entries} log entries show neither your acceptance nor a push, so they are listed under “Awaiting my review”',
       'page.unauthHint': 'gh does not look signed in. Run `gh auth login` in a terminal and refresh.',
       'page.unavailableHint': 'gh was not found. Install the GitHub CLI and sign in with `gh auth login`.',
       'section.reviews': 'Reviews',
@@ -583,6 +584,7 @@ window.__ModuleLoader__.load({
       'limit.reposTruncated': '分支 CI：检查 {total} 个仓库中最近推送的 {scanned} 个',
       'limit.orgsTruncated': '组织：仅扫描前 {max} 个，可在设置中选择',
       'limit.history': '较长的拉取请求：不读取很早的审核和评论；你最近的审核始终会读取',
+      'limit.rereviewLog': '你已通过的审核请求：其中 {pulls} 个的最近 {entries} 条日志中既没有你的通过记录，也没有推送，因此列在“等待我审核”中',
       'page.unauthHint': 'gh 似乎未登录。请在终端运行 `gh auth login` 后刷新。',
       'page.unavailableHint': '未找到 gh。请安装 GitHub CLI 并运行 `gh auth login` 登录。',
       'section.reviews': '审核',
@@ -4404,6 +4406,8 @@ window.__ModuleLoader__.load({
           return t('limit.orgsTruncated', { max: p.max })
         case 'truncated-history':
           return t('limit.history')
+        case 'rereview-log-truncated':
+          return t('limit.rereviewLog', { pulls: formatCount(p.pulls), entries: formatCount(p.entries) })
         default:
           return String(warning.message || warning.code)
       }

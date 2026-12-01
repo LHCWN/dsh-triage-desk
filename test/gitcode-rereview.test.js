@@ -110,6 +110,8 @@ test('a reply answers me only from the author, in a thread I wrote in, or with a
     [[reviewThread({ at }), commentOf(1, 'user-cb', replyAt, 'done')], {}],
     // In a thread someone else started, the author's reply after mine answers me.
     [[{ ...commentOf(1, 'user-cd', at, 'why?'), reply: [myReply(2, '2026-04-09T18:00:00+08:00'), authorReply] }], { rereview: [`${ID} author-replied`] }],
+    // In my thread, the author answering another reviewer's reply answers them, not me.
+    [[{ ...thread, reply: [{ ...authorReply, id: 3, user: { ...authorReply.user, login: 'user-cd', name: 'user-cd' }, created_at: '2026-04-09T18:00:00+08:00' }, authorReply] }], {}],
     // My reply after the author's answers it.
     [[{ ...thread, reply: [authorReply, myReply(2, '2026-04-10T11:00:00+08:00')] }], {}],
   ]
@@ -119,16 +121,13 @@ test('a reply answers me only from the author, in a thread I wrote in, or with a
   }
 })
 
-test('when the log has no acceptance of mine, the pull request\'s creation stands in: a push since shows the row', async () => {
+test('when the whole log has no acceptance of mine (a form not recognised), the acceptance counts as unknown: shown under review', async () => {
   const withoutMine = acceptedLog().filter((entry) => !(entry.user.login === 'me' && /Gate : pass/.test(entry.content)))
   const { api, classified } = await setup({ requests: acceptedRequest({ logs: withoutMine }) })
-  assert.deepEqual(reasons(classified), { rereview: [`${ID} changes-after-my-review`] })
-  assert.match(classified.rereview[0].reasonDetail, /^new head 89ba809 committed 2026-04-09T04:47:56\.000Z; your last action was 2026-03-06T07:22:52\.000Z$/)
-  // Without the acceptance, the log is read to its end (here one page).
+  assert.deepEqual(reasons(classified), { review: [`${ID} review-requested`] })
+  // Without the acceptance, the log is read to its end (here one page), and no comments are needed.
   assert.equal(api.seen.filter((entry) => entry.startsWith(LOGS)).length, 1)
-  // With no push in the log either, nothing is new.
-  const quiet = await setup({ requests: acceptedRequest({ logs: withoutMine.filter((entry) => !/^added /.test(entry.content)) }) })
-  assert.deepEqual(reasons(quiet.classified), {})
+  assert.ok(!api.seen.some((entry) => entry.startsWith(COMMENTS)))
 })
 
 test('the log is read newest first until my newest acceptance, at most three pages of 50', async () => {
@@ -146,6 +145,9 @@ test('the log is read newest first until my newest acceptance, at most three pag
   const cut = await setup({ requests: acceptedRequest({ logs: [...churn(200, 0), ...acceptedLog()] }) })
   assert.equal(cut.api.seen.filter((entry) => entry.startsWith(LOGS)).length, 3)
   assert.deepEqual(reasons(cut.classified), { review: [`${ID} review-requested`] })
+  assert.deepEqual(cut.result.warnings.map(({ code, kind, params }) => ({ code, kind, params })), [
+    { code: 'rereview-log-truncated', kind: 'limit', params: { entries: 150, pulls: 1 } },
+  ], 'the refresh says why the request is listed')
   // A push among them is after my acceptance, which is older still: new commits.
   const pushed = await setup({ requests: acceptedRequest({ logs: [...churn(100, 0), pushLog('2026-04-10T00:00:00+08:00', 'c0ffee00'), ...churn(100, 100), ...acceptedLog()] }) })
   assert.deepEqual(reasons(pushed.classified), { rereview: [`${ID} changes-after-my-review`] })
@@ -171,7 +173,7 @@ test('a log GitCode refuses (403) or lacks (404) hides re-review with one warnin
     })
     assert.ok(api.seen.filter((entry) => entry.includes('/operate_logs')).length <= CONCURRENCY, `${status}: no log read after the refusal`)
     assert.deepEqual(result.warnings.map((warning) => warning.code), ['rereview-unavailable'])
-    assert.match(result.warnings[0].message, /^GitCode re-review is hidden: /)
+    assert.match(result.warnings[0].message, /^GitCode re-review is unavailable for openHiTLS\/openhitls: /)
     assert.deepEqual(classified.rereview, [])
     assert.deepEqual(classified.review.map((each) => each.number).sort(), numbers)
   }
@@ -221,4 +223,38 @@ test('in one snapshot, GitCode\'s re-review joins GitHub\'s, each row naming its
   ])
   assert.equal(snapshot.meta.forges.gitcode.outcome, 'complete')
   assert.equal(snapshot.meta.forges.gitcode.rateLimit.cost, 9, '/user, five list pages, the detail, the log and the comments')
+})
+
+test('my slash command to a bot after a push is not a review of it; my /lgtm is', async () => {
+  const logs = [pushLog('2026-04-10T09:30:00+08:00', SHA), ...acceptedLog()]
+  const mine = (body) => commentOf(1, 'me', '2026-04-10T09:40:00+08:00', body)
+  const compile = await setup({ requests: acceptedRequest({ logs, headSha: SHA, comments: [mine('/compile')] }) })
+  assert.deepEqual(reasons(compile.classified), { rereview: [`${ID} changes-after-my-review`] })
+  const lgtm = await setup({ requests: acceptedRequest({ logs, headSha: SHA, comments: [mine('/lgtm')] }) })
+  assert.deepEqual(reasons(lgtm.classified), {})
+})
+
+test('a push GitCode logs only as a new virtual merge still counts when the head is not the last logged push', async () => {
+  const merge = { ...acceptedLog().find((entry) => /^update merge request/.test(entry.content)), id: 1, created_at: '2026-04-10T09:30:00+08:00', updated_at: '2026-04-10T09:30:00+08:00' }
+  const moved = await setup({ requests: acceptedRequest({ logs: [merge, ...acceptedLog()], headSha: SHA }) })
+  assert.deepEqual(reasons(moved.classified), { rereview: [`${ID} changes-after-my-review`] })
+  assert.match(moved.classified.rereview[0].reasonDetail, /^new head c0ffee0 committed 2026-04-10T01:30:00\.000Z;/)
+  // The head is the last logged push: a virtual merge alone (a /compile, a new target) is no new commit.
+  const same = await setup({ requests: acceptedRequest({ logs: [merge, ...acceptedLog()] }) })
+  assert.deepEqual(reasons(same.classified), {})
+})
+
+test('a log one repository refuses hides re-review only there; other repositories keep theirs', async () => {
+  const here = acceptedRequest({ logs: [pushLog('2026-04-10T09:30:00+08:00', SHA), ...acceptedLog()], headSha: SHA })
+  const other = JSON.parse(JSON.stringify(here).replaceAll('openHiTLS/openhitls', 'cann/ops-nn'))
+  const requests = {
+    rows: { need_my_review: [...here.rows.need_my_review, ...other.rows.need_my_review] },
+    details: { ...here.details, ...other.details },
+    logs: { ...here.logs, ...other.logs },
+    comments: {},
+  }
+  const { result, classified } = await setup({ requests, override: (pathname) => (pathname === LOGS ? { status: 403, headers: {}, body: recorded('error-forbidden').body } : undefined) })
+  assert.deepEqual(reasons(classified), { review: [`${ID} review-requested`], rereview: ['gitcode:pr:cann/ops-nn#1120 changes-after-my-review'] })
+  assert.deepEqual(result.warnings.map((warning) => warning.code), ['rereview-unavailable'])
+  assert.match(result.warnings[0].message, /^GitCode re-review is unavailable for openHiTLS\/openhitls: .*listed under review/)
 })

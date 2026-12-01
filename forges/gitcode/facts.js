@@ -273,9 +273,9 @@ export function commentFact(comment) {
  * A review request's comments (`rows`, any order) as `Comment`s, each thread
  * flattened: a comment's `reply` list holds the replies of its thread (#74,
  * `pull-comments-reply`), which GitCode does not list on their own. A reply
- * answers the viewer when the viewer wrote in the thread before it, else the
- * thread's first comment (`replyTo`). The viewer's logins (`isMe`) are
- * spelled as `viewer`, so the classifier knows them in any case.
+ * answers the comment before it in the thread (`replyTo`), as GitCode shows
+ * a thread. The viewer's logins (`isMe`) are spelled as `viewer`, so the
+ * classifier knows them in any case.
  * @returns {import('../../classify.js').Comment[]}
  */
 export function threadComments(rows, isMe, viewer) {
@@ -283,7 +283,6 @@ export function threadComments(rows, isMe, viewer) {
     const comment = commentFact(row)
     return comment !== null && comment.author !== null && isMe(comment.author.login) ? { ...comment, author: { ...comment.author, login: viewer } } : comment
   }
-  const byViewer = (comment) => comment.author !== null && comment.author.login === viewer
   const comments = []
   for (const row of rows) {
     const first = fact(row)
@@ -291,10 +290,10 @@ export function threadComments(rows, isMe, viewer) {
     comments.push(first)
     const replies = (Array.isArray(row.reply) ? row.reply : []).map(fact).filter((reply) => reply !== null)
       .sort((a, b) => (a.at || '').localeCompare(b.at || ''))
-    let viewerWrote = byViewer(first)
+    let previous = first
     for (const reply of replies) {
-      comments.push({ ...reply, replyTo: viewerWrote && !byViewer(reply) ? viewer : first.author && first.author.login })
-      viewerWrote ||= byViewer(reply)
+      comments.push({ ...reply, replyTo: previous.author && previous.author.login })
+      previous = reply
     }
   }
   return comments
@@ -307,23 +306,47 @@ const ACCEPTANCE = /^\s*\w+ gate\s*:\s*pass\s*$/i
 /** The newest of UTC ISO times (they order as text), skipping nulls; null for none. */
 export const latestIso = (...times) => times.reduce((newest, at) => (at !== null && at !== undefined && (newest === null || at > newest) ? at : newest), null)
 
+/** The short ID of the newest commit a push entry names (its first `<li>`). */
+const PUSHED_COMMIT = /<li>\s*([0-9a-f]{7,40})\b/i
+
 /**
- * What a pull request's log (`operate_logs` entries) says for a re-review:
- * `pushedAt`, the newest push by someone other than the viewer (`isMe`), and
- * `acceptedAt`, the viewer's newest acceptance; each UTC ISO or null. `since`
- * is the facts of the pages read before, which these entries add to.
+ * What a pull request's log (`operate_logs` entries) says for a re-review,
+ * each time UTC ISO or null: `pushedAt`, the newest push by someone other
+ * than the viewer (`isMe`), `pushedSha`, the newest commit that push named,
+ * `mergedAt`, the newest `commit` entry of any kind by someone else (a push
+ * GitCode logs only as a new virtual merge is one of these), and
+ * `acceptedAt`, the viewer's newest acceptance. `since` is the facts of the
+ * pages read before (newer entries), which these add to.
  */
-export function logFacts(entries, isMe, since = { pushedAt: null, acceptedAt: null }) {
-  let { pushedAt, acceptedAt } = since
+export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: null, mergedAt: null, acceptedAt: null }) {
+  let { pushedAt, pushedSha, mergedAt, acceptedAt } = since
   for (const entry of entries) {
     if (!isObject(entry) || typeof entry.content !== 'string') continue
     const at = utcIso(entry.created_at)
     const login = loginOf(entry.user)
     const mine = login !== null && isMe(login)
-    if (entry.action === 'commit' && !mine && PUSH.test(entry.content)) pushedAt = latestIso(pushedAt, at)
+    if (entry.action === 'commit' && !mine) {
+      mergedAt = latestIso(mergedAt, at)
+      if (PUSH.test(entry.content) && latestIso(pushedAt, at) !== pushedAt) {
+        pushedAt = at
+        const named = PUSHED_COMMIT.exec(entry.content)
+        pushedSha = named === null ? null : named[1].toLowerCase()
+      }
+    }
     if (entry.action === 'mr_change' && mine && ACCEPTANCE.test(entry.content)) acceptedAt = latestIso(acceptedAt, at)
   }
-  return { pushedAt, acceptedAt }
+  return { pushedAt, pushedSha, mergedAt, acceptedAt }
+}
+
+/**
+ * When the head of a pull request at `headSha` became current, from its log
+ * facts (`logFacts`): the newest push, unless the head is not the commit
+ * that push named. GitCode then logged the push only as a new virtual merge
+ * (a force push, a rebase, #74), and the newest `commit` entry stands in.
+ */
+export function headTime(log, headSha) {
+  const unnamed = log.pushedSha !== null && typeof headSha === 'string' && !headSha.toLowerCase().startsWith(log.pushedSha)
+  return unnamed ? latestIso(log.pushedAt, log.mergedAt) : log.pushedAt
 }
 
 /**

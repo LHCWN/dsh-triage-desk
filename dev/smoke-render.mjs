@@ -3267,6 +3267,7 @@ const openSettings = async (harness) => {
   const mixed = {
     ...inbox({ rereview: rows }),
     sources: [tester, acme, gitcodeMe, cann],
+    warnings: [{ code: 'rereview-log-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { entries: 150, pulls: 2 }, message: 'GitCode: on 2 review requests you accepted, …' }],
     meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
   }
   const expected = {
@@ -3294,6 +3295,12 @@ const openSettings = async (harness) => {
       assert.equal(launch.props.title, tr('launch.forgeUnavailable', { forge: 'GitCode' }))
     }
     assert.deepEqual(inboxView(harness).rows.filter((title) => title.includes('re-review')), ['GitHub re-review 8', 'GitCode re-review 41', 'GitCode re-review 42'])
+    // A log too long to decide is a limit of GitCode's refresh, in words.
+    const limitText = flattenTree(harness.nodes().find((node) => node.props?.className === 'adx-notice adx-limits').props.children)
+    const logLimit = lang === 'en'
+      ? 'Review requests you accepted: on 2, the newest 150 log entries show neither your acceptance nor a push, so they are listed under “Awaiting my review”'
+      : '你已通过的审核请求：其中 2 个的最近 150 条日志中既没有你的通过记录，也没有推送，因此列在“等待我审核”中'
+    assert.ok(limitText.includes(logLimit) && limitText.includes('GitCode'), lang + ': the cut log is explained and tagged GitCode: ' + limitText.filter((part) => typeof part === 'string').join(' | '))
     const section = harness.nodes().find((node) => node.props?.['data-section'] === 'rereview')
     harness.click(flattenTree(section.props.children).find((node) => node.type === 'button' && node.props['aria-label'] === tr('launch.sectionTitle')))
     const options = flattenTree(scenarioPicker(harness).props.children).filter((child) => typeof child === 'string')

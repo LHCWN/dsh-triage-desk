@@ -280,33 +280,40 @@ the review requests above that you accepted in every role naming you, which
 GitCode no longer counts as awaiting you:
 
 - *Your review* is the newest of your acceptance and your comments on the
-  pull request (slash commands such as `/lgtm` included). GitCode logs an
+  pull request (`/lgtm` and `/approve` included; other slash commands, such
+  as `/compile` or `/retest`, are not a look at the changes). GitCode logs an
   acceptance by the person accepting, as "Review Gate : pass" or "Approval
-  Gate : pass"; the detail read has no acceptance time. When the log shows no
-  acceptance of yours, the pull request's creation stands in for it, so a
-  push since shows the row rather than hiding it.
+  Gate : pass"; the detail read has no acceptance time.
 - *New commits since your review*: a push after your review, logged as
-  "added N commit(s)". Pushes you made yourself don't count. An "update merge
-  request" entry is not a push: GitCode also logs it for a new virtual merge,
-  after `/compile` or a change of target branch.
+  "added N commit(s)" with the commits it added. Pushes you made yourself
+  don't count. An "update merge request" entry alone is not a push: GitCode
+  also logs it for a new virtual merge, after `/compile` or a change of
+  target branch. Only when the head is not the commit the last "added" entry
+  named (a push GitCode logged only that way) does the newest such entry
+  count as the push.
 - *The author replied to you*: a comment from the pull request's author after
-  your last action, either a reply in a thread you wrote in (GitCode nests a
-  thread's replies under its first comment) or one that @-mentions you. A
-  slash command from the author is not a reply. As on GitHub, a reply alone is
-  shown quieter, at the end of the section.
+  your last action, either a reply right after yours in a thread (GitCode
+  nests a thread's replies under its first comment) or one that @-mentions
+  you. A slash command is not a reply. As on GitHub, a reply alone is shown
+  quieter, at the end of the section.
 - *Re-requested*: GitCode has no separate re-request. When GitCode resets your
   acceptance (logged as "Reset reviewers: …" or "Reset approvers: …", for
   example after a push or a change of target branch) or adds you again, the
   request is open and the pull request is under *Awaiting my review* with its
   role, until you accept again.
-- The log is read until your newest acceptance, at most 150 entries; when
-  those hold neither your acceptance nor a push, it can't tell whether a push
-  followed your acceptance, and the request is shown under *Awaiting my
-  review*. Comments are read up to 150 threads. When the log or the comments
-  can't be read, the request is shown under *Awaiting my review* rather than
-  hidden, and GitCode is marked incomplete. When GitCode refuses the log (403)
-  or doesn't have it (404), re-review is hidden with one warning for that
-  refresh (`rereview-unavailable`) and no further log is read.
+- When the time of your acceptance can't be found, the request is shown under
+  *Awaiting my review* rather than hidden: when the whole log has no
+  acceptance of yours (logged in a form not recognised), or when the log is
+  read to its limit (150 entries, newest first, stopping at your newest
+  acceptance) with neither your acceptance nor a push among them; the
+  refresh then lists a limit (`rereview-log-truncated`). A push among those
+  entries is after your acceptance, which is older still, so it shows the
+  row as new commits. Comments are read up to 150 threads. When the log or
+  the comments can't be read, the request is also shown under *Awaiting my
+  review*, and GitCode is marked incomplete. When GitCode refuses a
+  repository's log (403) or doesn't have it (404), re-review is off for that
+  repository in that refresh, with one warning (`rereview-unavailable`), and
+  its requests you accepted are listed under *Awaiting my review*.
 - Agents can't be launched from these rows yet, like other GitCode rows.
 
 **Assigned issues and mentions.** Both go to *Needs your action*, counted

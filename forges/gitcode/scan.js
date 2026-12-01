@@ -44,7 +44,7 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { checksOf, commentFact, gitcodeTime, issueFact, latestIso, logFacts, mentionFact, pullFact, pullRepo, threadComments, utcIso, viewerAccepted } from './facts.js'
+import { checksOf, commentFact, gitcodeTime, headTime, issueFact, latestIso, logFacts, mentionFact, pullFact, pullRepo, threadComments, utcIso, viewerAccepted } from './facts.js'
 import { parseGitcodeUrl } from './links.js'
 
 /**
@@ -115,6 +115,8 @@ const commandsOnly = (body) => typeof body === 'string' && body.trim() !== '' &&
     const command = /^\/([\w-]+)(?:\s|$)/.exec(line.trim())
     return line.trim() === '' || (command !== null && BOT_COMMANDS.has(command[1].toLowerCase()))
   })
+/** Whether a comment gives a review command (`/lgtm`, `/approve`): a reviewer's approval in repositories whose bots act on them. */
+const reviewCommand = (body) => typeof body === 'string' && /^\s*\/(?:lgtm|approve)(?:\s|$)/im.test(body)
 
 /** Whether `error` ends the read's requests: a 429 or the request budget. */
 const stopsRequests = (error) => error instanceof ForgeError && error.code === 'rate-limit'
@@ -194,10 +196,10 @@ const repoPath = (repo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURI
  * The re-review facts of a review request (`pullFact`'s `extra`): for one
  * the viewer accepted, their last action as one approving review (the
  * newest of their acceptance and their comments), the newest push as the
- * head's time, and the comments. When the log has no acceptance of the
- * viewer (not logged, or older than the pages read), the pull request's
- * creation stands in for it, so a push since shows the row rather than
- * hiding it. `unconfirmed` when that could not be read.
+ * head's time (`headTime`), and the comments. When the viewer's acceptance
+ * is older than the log pages read, which hold a push, the pull request's
+ * creation stands in for it: those pushes followed the acceptance.
+ * `unconfirmed` when that could not be read or decided (`readHistory`).
  */
 function rereviewFacts(pull, viewer) {
   if (!pull.accepted) return {}
@@ -206,7 +208,8 @@ function rereviewFacts(pull, viewer) {
   const mine = comments.filter((comment) => comment.author !== null && comment.author.login === viewer).map((comment) => comment.at)
   const at = latestIso(log.acceptedAt || utcIso(pull.detail.created_at), ...mine)
   if (at === null) return { unconfirmed: true }
-  return { reviews: [{ author: { login: viewer, isBot: null }, state: 'approved', at, commit: null }], headAt: log.pushedAt, comments }
+  const headAt = headTime(log, pull.detail.head && pull.detail.head.sha)
+  return { reviews: [{ author: { login: viewer, isBot: null }, state: 'approved', at, commit: null }], headAt, comments }
 }
 
 /**
@@ -399,12 +402,15 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   }
   // What followed the viewer's acceptance of a review request: the log
   // until the viewer's newest acceptance, then every comment with its
-  // thread. Unread (a failure, the budget, the deadline), the request stays
-  // `unconfirmed`. A 403 or 404 on the log hides re-review for this read.
+  // thread. Unread (a failure, the budget, the deadline) or undecided, the
+  // request stays `unconfirmed`. A 403 or 404 on the log turns re-review off
+  // for that repository in this read: one organization's policy, or a
+  // deployment without the endpoint.
   const viewerIs = (login) => isViewer(me, login)
-  let logsUnavailable = false
+  const logsUnavailable = new Set()
+  let cutLogs = 0
   const readHistory = async (pull) => {
-    if (logsUnavailable || stopped || aborted()) return
+    if (logsUnavailable.has(pull.repo.slug) || stopped || aborted()) return
     const what = `${pull.repo.slug}#${pull.number}`
     let log = logFacts([], viewerIs)
     let complete
@@ -416,14 +422,23 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       })
     } catch (error) {
       if (error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
-        if (!logsUnavailable) warnings.push({ code: 'rereview-unavailable', message: `GitCode re-review is hidden: ${error.message}`, source: null })
-        logsUnavailable = true
+        if (logsUnavailable.size === 0) {
+          warnings.push({ code: 'rereview-unavailable', message: `GitCode re-review is unavailable for ${pull.repo.slug}: ${error.message}; requests you accepted there are listed under review`, source: null })
+        }
+        logsUnavailable.add(pull.repo.slug)
       } else failed(error, `GitCode log of ${what}`)
       return
     }
-    // Cut before the viewer's acceptance and without a push, the log can't
-    // say whether a push followed the acceptance: the request stays unconfirmed.
-    if (!complete && log.pushedAt === null) return
+    if (aborted()) return
+    // The whole log without an acceptance of the viewer: GitCode logged it in
+    // a form not recognised (a tester's is to be confirmed, #84), so when it
+    // happened is unknown. Cut before the acceptance and without a push, the
+    // log can't say whether a push followed it. Either way the request stays
+    // unconfirmed; a cut log is reported as a limit.
+    if (log.acceptedAt === null && (complete || log.pushedAt === null)) {
+      if (!complete) cutLogs += 1
+      return
+    }
     try {
       const rows = []
       await readCommentPages(pull, THREAD_PAGE_SIZE, MAX_THREAD_PAGES, (body) => {
@@ -431,8 +446,10 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
         return false
       })
       if (aborted()) return
-      // A slash command to a bot from someone else answers nobody; the viewer's own counts as their action.
-      const comments = threadComments(rows, viewerIs, me[0]).filter((comment) => comment.author === null || viewerIs(comment.author.login) || !commandsOnly(comment.body))
+      // A slash command to a bot is no one's reply and no review (`/compile`
+      // after a push is not a look at it), unless it is the viewer's `/lgtm` or `/approve`.
+      const comments = threadComments(rows, viewerIs, me[0]).filter((comment) => !commandsOnly(comment.body) ||
+        (comment.author !== null && comment.author.login === me[0] && reviewCommand(comment.body)))
       pull.history = { log, comments }
     } catch (error) {
       failed(error, `GitCode comments of ${what}`)
@@ -555,6 +572,10 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   const mineListed = lists.every(({ scope }, index) => scope !== 'created_by_me' || firstPages[index].status === 'fulfilled') &&
     morePages.every(({ list }, index) => list.scope !== 'created_by_me' || pageReads[index] !== null)
   if (mineListed) for (const map of [cache.checked, cache.comments]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id)
+  if (cutLogs > 0) {
+    warnings.push(limitWarning('rereview-log-truncated', { entries: MAX_LOG_PAGES * LOG_PAGE_SIZE, pulls: cutLogs },
+      `GitCode: on ${cutLogs} review requests you accepted, the newest ${MAX_LOG_PAGES * LOG_PAGE_SIZE} log entries show neither your acceptance nor a push, so they are listed under review`))
+  }
   // Counted over the comments shown, read now or cached, so a cut read stays reported.
   const unreached = shownMine.filter((pull) => !gone.has(pull.id) && cache.comments.has(pull.id) && !cache.comments.get(pull.id).reached).length
   if (unreached > 0) {

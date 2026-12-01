@@ -182,10 +182,11 @@ files `npm pack` ships and fails on a missing one.
   them (`viewerAccepted`), its log (`operate_logs`, newest first until the
   viewer's newest acceptance, `MAX_LOG_PAGES`) and its comments with their
   threads, read on every refresh (`rereviewFacts`: the viewer's last action as
-  one approving review without a commit, the newest push by someone else as
-  `headAt`; unread, or a log too long to decide, makes the acceptance
-  unknown, so the row is under review; a 403 or 404 on the log is
-  `rereview-unavailable`), and for each of the viewer's pull requests, those
+  one approving review without a commit, `headTime` as `headAt`; unread, a
+  log without the viewer's acceptance, or one too long to decide
+  (`rereview-log-truncated`) makes the acceptance unknown, so the row is
+  under review; a 403 or 404 on a repository's log is
+  `rereview-unavailable` for that repository), and for each of the viewer's pull requests, those
   checked longest ago first, its detail, its head commit's pipeline runs and
   its comments newest first until the newest one from a person, bots and
   bot commands skipped (a `truncated-history` limit past 60); `createScanCache`, the
@@ -196,10 +197,12 @@ files `npm pack` ships and fails on a missing one.
   notification has neither, with `plainText` for its HTML text; `mergeabilityOf`, every `*_passed` gate but the
   viewer's `merged_by_user_passed` plus `status_without_user_auth`, failing
   closed; `checksOf`, each workflow's latest run on the head; `commentFact`;
-  `threadComments`, a thread's nested `reply` list flattened, a reply
-  answering the viewer when they wrote in the thread before it; `logFacts`,
-  pushes ("added N commits") and the viewer's acceptances ("… Gate : pass")
-  in a log;
+  `threadComments`, a thread's nested `reply` list flattened, each reply
+  answering the comment before it; `logFacts`, pushes ("added N commits")
+  with the commit they named, other `commit` entries and the viewer's
+  acceptances ("… Gate : pass") in a log, and `headTime`, the newest push,
+  or the newest `commit` entry when the head is not the commit that push
+  named;
   `botFlag`, from the login or a `（机器人）` display name; `utcIso`, which
   reads an ISO time without a zone in GitCode's `+08:00`, and `gitcodeTime`,
   which writes one there; identity fields
@@ -847,9 +850,10 @@ binding persist.
     endpoint, the filter before the cap, the shared queue, and the store);
     `test/gitcode-rereview.test.js` re-reviews (nothing new after an
     acceptance, a push, the viewer's own push, a reset request back under
-    review, author replies in threads and by mention, the creation standing in
-    for an unlogged acceptance, log paging, failed and refused reads, the
-    abort, the shared queue, and the store);
+    review, author replies in threads and by mention, slash commands, a push
+    logged only as a virtual merge, an unlogged acceptance, log paging and its
+    limit, failed reads, a repository refusing its log, the abort, the shared
+    queue, and the store);
     `test/gitcode-connection.test.js` the card's state as checks and reads
     keep it; `test/gitcode-credential.test.js` the token lookup order and the
     transport against local HTTP servers (Bearer only, a redirect refused
