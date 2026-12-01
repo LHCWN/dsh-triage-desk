@@ -159,12 +159,18 @@ const reviewCommand = (body) => typeof body === 'string' && /^\s*\/(?:lgtm|appro
 /** Whether `error` ends the read's requests: a 429 or the request budget. */
 const stopsRequests = (error) => error instanceof ForgeError && error.code === 'rate-limit'
 
-/** The warning for a failure after something was read; a 429 or the budget names its retry time. */
-function failureWarning(error, what) {
+/**
+ * The warning for a failure after something was read; a 429 or the budget
+ * names its retry time. `read` says what failed, for the panel's text:
+ * `{ read: 'list', list }`, `{ read: 'pulls' }`, `{ read: 'runs' }`, or
+ * `{ read: 'pull' | 'log' | 'comments' | 'runs', repo, number }`.
+ */
+function failureWarning(error, what, read) {
+  const detail = error instanceof Error ? error.message : String(error)
   if (stopsRequests(error)) {
-    return { code: error.reason === 'budget' ? 'scan-budget' : 'rate-limit', message: `${what}: ${error.message}`, source: null, params: { retryAt: error.retryAt } }
+    return { code: error.reason === 'budget' ? 'scan-budget' : 'rate-limit', message: `${what}: ${detail}`, source: null, params: { ...read, retryAt: error.retryAt, detail } }
   }
-  return { code: 'request-failed', message: `${what}: ${error instanceof Error ? error.message : String(error)}`, source: null }
+  return { code: 'request-failed', message: `${what}: ${detail}`, source: null, params: { ...read, detail } }
 }
 
 /** Whether `login` is one of the viewer's logins `me`; GitCode logins compare without case. */
@@ -388,8 +394,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   let stopped = false
   const listFailed = (error, list) => {
     if (list.optional && error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
-      warnings.push({ code: `${list.list}-unavailable`, message: `GitCode ${list.label} are hidden: ${error.message}`, source: null })
-    } else warnings.push(failureWarning(error, `GitCode ${list.label}`))
+      warnings.push({ code: `${list.list}-unavailable`, message: `GitCode ${list.label} are hidden: ${error.message}`, source: null, params: { list: list.list, detail: error.message } })
+    } else warnings.push(failureWarning(error, `GitCode ${list.label}`, { read: 'list', list: list.list, ...(list.scope ? { scope: list.scope } : {}) }))
     if (stopsRequests(error)) stopped = true
   }
   const full = (answer) => (rowsOf(answer.body) || []).length >= PAGE_SIZE
@@ -495,16 +501,17 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // then the viewer's pull requests, those checked longest ago first.
   const gone = new Set()
   let failedReads = 0
-  const failed = (error, what) => {
+  const failed = (error, what, read) => {
     if (aborted()) return
     if (stopsRequests(error)) {
-      if (!stopped) warnings.push(failureWarning(error, 'GitCode pull request reads'))
+      if (!stopped) warnings.push(failureWarning(error, 'GitCode pull request reads', { read: 'pulls' }))
       stopped = true
       return
     }
     failedReads += 1
-    if (failedReads === 1) warnings.push(failureWarning(error, what))
+    if (failedReads === 1) warnings.push(failureWarning(error, what, read))
   }
+  const of = (read, pull) => ({ read, repo: pull.repo.slug, number: pull.number })
   const readDetail = async (pull) => {
     try {
       const { body } = await client.get(`${repoPath(pull.repo)}/pulls/${pull.number}`)
@@ -513,7 +520,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       else pull.detail = body
     } catch (error) {
       if (error instanceof ForgeError && error.reason === 'not-found') gone.add(pull.id)
-      else failed(error, `GitCode pull request ${pull.repo.slug}#${pull.number}`)
+      else failed(error, `GitCode pull request ${pull.repo.slug}#${pull.number}`, of('pull', pull))
     }
   }
   // What followed the viewer's acceptance of a review request: the log
@@ -539,7 +546,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     if (!logsUnavailable.has(slug)) return false
     if (pull.accepted && !warnedUnavailable.has(slug)) {
       warnedUnavailable.add(slug)
-      warnings.push({ code: 'rereview-unavailable', message: `GitCode re-review is unavailable for ${slug}: ${logsUnavailable.get(slug)}; requests you accepted there are listed under review`, source: null })
+      const detail = logsUnavailable.get(slug)
+      warnings.push({ code: 'rereview-unavailable', message: `GitCode re-review is unavailable for ${slug}: ${detail}; requests you accepted there are listed under review`, source: null, params: { repo: slug, detail } })
     }
     return true
   }
@@ -563,7 +571,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
         logUnavailable(pull)
         return pending
       }
-      failed(error, `GitCode log of ${what}`)
+      failed(error, `GitCode log of ${what}`, of('log', pull))
       return false
     }
     if (aborted()) return false
@@ -598,7 +606,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       pull.history = { log, comments }
       return true
     } catch (error) {
-      failed(error, `GitCode comments of ${what}`)
+      failed(error, `GitCode comments of ${what}`, of('comments', pull))
       return false
     }
   }
@@ -634,11 +642,11 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       if (!aborted()) pull.runs = { runs, complete }
     } catch (error) {
       if (error instanceof ForgeError && error.code === 'forbidden') {
-        if (!runsForbidden) warnings.push(failureWarning(error, 'GitCode pipeline runs'))
+        if (!runsForbidden) warnings.push(failureWarning(error, 'GitCode pipeline runs', { read: 'runs' }))
         runsForbidden = true
         return
       }
-      failed(error, `GitCode pipeline runs of ${pull.repo.slug}#${pull.number}`)
+      failed(error, `GitCode pipeline runs of ${pull.repo.slug}#${pull.number}`, of('runs', pull))
     }
   }
   // Newest first until the newest comment from a person: the viewer's own
@@ -663,7 +671,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       // `reached`: false when the read stopped at the window with only bots read.
       cache.comments.set(pull.id, { updatedAt: pull.row.updated_at, notes: pull.row.notes, comments, reached })
     } catch (error) {
-      failed(error, `GitCode comments of ${pull.repo.slug}#${pull.number}`)
+      failed(error, `GitCode comments of ${pull.repo.slug}#${pull.number}`, of('comments', pull))
     }
   }
   // Comments are reused while `updated_at` and the comment count are unchanged (the detail read has no `notes`, #70).

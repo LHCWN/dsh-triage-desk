@@ -639,6 +639,8 @@ function settingsHarness({
       if (url === '/triage-desk/launch' || url === '/triage-desk/prompt') {
         const body = JSON.parse(options.body)
         launches.push({ url, body })
+        // `host.launchError`: the error both routes answer instead.
+        if (host.launchError) return Promise.resolve(response(400, { ok: false, error: host.launchError }))
         return Promise.resolve(response(200, url === '/triage-desk/launch'
           ? {
               ok: true,
@@ -3728,6 +3730,108 @@ const openSettings = async (harness, t = (key) => key) => {
       assert.equal(harness.text().includes(tr('settings.gitcodeHost', { host: 'git.example.com' })), shown, lang + ': ' + connection.state + ' on ' + connection.host)
       harness.dispose()
     }
+  }
+}
+
+{
+  // Host warnings and launch errors read with the real EN and ZH dictionaries:
+  // rendered from their code and params, the host's message for a code the
+  // panel doesn't know or one sent without its params (an older or newer host).
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const forges = { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'incomplete' } }
+  const partial = (warnings, sources) => ({ ...inbox(), status: 'partial', sources, warnings, meta: { forges } })
+  const problems = async (tr, warnings, sources = [tester, acme, cann]) => {
+    const harness = settingsHarness({ snapshotPayload: partial(warnings, sources), t: tr, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+    await harness.flush()
+    const notice = harness.nodes().find((node) => node.props?.className === 'adx-notice' && node.props['data-tone'] === 'warning')
+    const items = flattenTree(notice.props.children).filter((node) => node?.type === 'li').map((node) => flattenTree(node.props.children).join(''))
+    harness.dispose()
+    return items
+  }
+  const first = [
+    { code: 'source-unavailable', forge: 'github', message: 'org:acme: pull request search (review requests) failed: HTTP 502',
+      params: { login: 'acme', step: 'pulls', search: 'reviewRequested', detail: 'HTTP 502' } },
+    { code: 'mentions-unavailable', forge: 'gitcode', source: null, message: 'GitCode mentions are hidden: the GitCode token lacks a permission (HTTP 403)',
+      params: { list: 'mentions', detail: 'the GitCode token lacks a permission (HTTP 403)' } },
+    { code: 'request-failed', forge: 'gitcode', source: null, message: 'GitCode log of cann/ops-nn#7: GitCode answered HTTP 500',
+      params: { read: 'log', repo: 'cann/ops-nn', number: 7, detail: 'GitCode answered HTTP 500' } },
+  ]
+  const second = [
+    { code: 'token-rejected', kind: 'refresh-failed', forge: 'gitcode', message: 'GitCode: refresh failed, showing its previous rows: GitCode rejected the token (HTTP 401)',
+      params: { kept: true, detail: 'GitCode rejected the token (HTTP 401)' } },
+    { code: 'forge-deadline', forge: 'gitcode', message: 'GitCode: the read stopped at its 45 s deadline; some data was not read', params: { seconds: 45 } },
+    { code: 'a-future-code', forge: 'gitcode', message: 'Something a newer host reports', params: { what: 'unknown' } },
+  ]
+  const expected = {
+    en: [
+      [
+        'GitHub · acme: pull request search (Review requests) failed: HTTP 502',
+        'Mentions on GitCode are hidden: the GitCode token lacks a permission (HTTP 403)',
+        'Log of cann/ops-nn#7 on GitCode: GitCode answered HTTP 500',
+      ],
+      [
+        'GitCode: refresh failed, showing its previous rows: GitCode rejected the token (HTTP 401)',
+        'GitCode: the read stopped at its 45 s deadline; some data was not read',
+        'Something a newer host reports',
+      ],
+    ],
+    zh: [
+      [
+        'GitHub · acme：拉取请求搜索（审核请求）失败：HTTP 502',
+        'GitCode 上的提及已隐藏：the GitCode token lacks a permission (HTTP 403)',
+        'GitCode 上 cann/ops-nn#7 的日志：GitCode answered HTTP 500',
+      ],
+      [
+        'GitCode：刷新失败，显示上次读取的行：GitCode rejected the token (HTTP 401)',
+        'GitCode：读取在 45 秒时限处停止，部分数据未读取',
+        'Something a newer host reports',
+      ],
+    ],
+  }
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    assert.deepEqual(await problems(tr, first), expected[lang][0], lang + ': GitHub and GitCode problems in the UI language, sources named with their forge')
+    assert.deepEqual(await problems(tr, second), expected[lang][1], lang + ': a failed refresh and a deadline; an unknown code shows the host\'s message')
+    assert.deepEqual(await problems(tr, first.slice(0, 1), [tester, acme]), [expected[lang][0][0].replace('GitHub · ', '')],
+      lang + ': with GitHub alone the source has no forge prefix')
+    // A known code without its params, as an older host sends it.
+    assert.deepEqual(await problems(tr, [{ code: 'source-unavailable', message: 'org:acme: pull request search failed: HTTP 500' }]),
+      ['org:acme: pull request search failed: HTTP 500'], lang + ': a known code without params shows the message')
+  }
+
+  // Launch errors: the section menu's detail line and the prompt preview.
+  const launchErrors = [
+    [{ code: 'agent-missing', message: 'the agent "Codex" is not an executable file', agent: 'codex', label: 'Codex', reason: 'not-executable' },
+      { en: '“Codex” is not an executable file.', zh: '“Codex”不是可执行文件。' }],
+    [{ code: 'bad-prompt', message: 'No items fit within the prompt limit. Shorten the scenario template or include {links} only once.', reason: 'no-items-fit' },
+      { en: 'No item fits within the prompt limit. Shorten the scenario template or include {links} only once.', zh: '在提示长度上限内放不下任何条目。请缩短场景模板，或只包含一次 {links}。' }],
+    [{ code: 'some-new-code', message: 'a newer host refused the launch' }, { en: 'a newer host refused the launch', zh: 'a newer host refused the launch' }],
+  ]
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    for (const [error, text] of launchErrors) {
+      const harness = settingsHarness({ snapshotPayload: inbox(), scenarios: defaultScenarios(), t: tr })
+      await harness.flush()
+      harness.host.launchError = error
+      const section = harness.nodes().find((node) => node.props?.['data-section'] === 'review')
+      harness.click(flattenTree(section.props.children).find((node) => node.type === 'button' && node.props['aria-label'] === tr('launch.sectionTitle')))
+      harness.click(menuAction(harness, tr('launch.prepare')))
+      await harness.flush()
+      const alert = harness.nodes().find((node) => node.props?.className === 'adx-launch-error')
+      const hint = flattenTree(alert.props.children).find((node) => node?.props?.className === 'adx-launch-hint')
+      assert.equal(flattenTree(hint.props.children).join(''), text[lang], lang + ': ' + error.code)
+      harness.dispose()
+    }
+    // The prompt preview of an editable draft fails with the host's refusal, in words.
+    const harness = settingsHarness({ snapshotPayload: inbox({ review: [pull('review', 4)] }), scenarios: defaultScenarios(), t: tr, configExtra: runOnConfig })
+    await harness.flush()
+    harness.host.launchError = { code: 'unsupported-host', message: 'launching from GitCode on git.example.com is not supported yet', forge: 'GitCode', host: 'git.example.com' }
+    harness.click(flattenTree(rowNodes(harness, 'PR 4')[0].props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn'))
+    await harness.flush()
+    const alert = harness.nodes().find((node) => node.props?.role === 'alert')
+    const words = { en: 'Launching from GitCode on git.example.com is not supported yet.', zh: '尚不支持从 git.example.com 上的 GitCode 启动。' }
+    assert.ok(flattenTree(alert.props.children).includes(words[lang]), lang + ': the preview names the refusal: ' + flattenTree(alert.props.children).filter((node) => typeof node === 'string').join(' | '))
+    harness.dispose()
   }
 }
 

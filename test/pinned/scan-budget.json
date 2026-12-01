@@ -124,6 +124,9 @@
       {
         "code": "scan-budget",
         "message": "Scan stopped to protect API quota (90 points remaining); some sources, searches or repositories were not scanned.",
+        "params": {
+          "remaining": 90
+        },
         "forge": "github"
       }
     ],

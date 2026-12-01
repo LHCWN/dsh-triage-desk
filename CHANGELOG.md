@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- In the Chinese interface, the *Some data couldn't be loaded* warnings and launch errors (in a launch menu, the draft preview and the folder pickers) are now in Chinese instead of English, for GitHub and GitCode alike. The failure's own detail, such as an HTTP status, a `gh` message or what GitCode answered, is still quoted in English. Each host warning now carries `params` in the snapshot, a forge's failed refresh has `kind: 'refresh-failed'`, and launch errors carry the fields their text needs; a warning or error the panel doesn't know shows the host's English message.
 - A GitCode mention's reason says, on hover, that it stays unread on GitCode until you open it from GitCode's notifications: opening the issue or pull request page doesn't mark it read on GitCode. GitHub mentions still say whether you replied.
 - GitCode requests to test now appear under *Awaiting my review*, and come back as re-reviews once you accepted them. GitCode lists them in none of its pull request lists, so the inbox finds them through your GitCode pull request notifications of the last 30 days: each notified pull request that no list holds is read to see whether it names you (up to 20 new ones a refresh, the rest on the next), and one that asks nothing of you isn't read again until a newer notification about it. A request to test whose notification is older than 30 days isn't shown.
 - A GitCode review request whose details can't be read names the role its list was measured to hold: approval for GitCode's `need_my_review` list, review for `need_my_approve`.

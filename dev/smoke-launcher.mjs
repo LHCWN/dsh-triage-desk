@@ -2088,6 +2088,7 @@ await checkAsync('saved invalid agents reach publicConfig and explain a pinned s
     const launch = await request('/triage-desk/launch', 'POST', { url: PR_URL, agent: 'legacy' })
     assert.equal(launch.status, 400)
     assert.equal(launch.body.error.code, 'unknown-agent')
+    assert.deepEqual([launch.body.error.label, launch.body.error.reason], ['Legacy', 'placeholder'])
     assert.match(launch.body.error.message, /disabled because/)
   }, {
     agents: [

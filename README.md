@@ -31,7 +31,7 @@ signed-in local CLI and, once you add a token, GitCode through its API.
 - **Snooze**: per row, per section, or a selection, until new activity, tomorrow, or next week.
 - **Launch scenarios**: editable prompts for individual rows or groups. After you upgrade and restart the DSH host, saved scenarios for **Needs your action** also apply to **Feedback on my PRs**. You can edit either binding in Settings.
 - **Agent tool**: `triage_desk` gives a DSH agent the same snapshot and can open a terminal on request.
-- **Sources and languages**: personal repositories plus up to 10 organizations; the panel follows the DSH language (English or Chinese).
+- **Sources and languages**: personal repositories plus up to 10 organizations; the panel, including its warnings and launch errors, follows the DSH language (English or Chinese).
 - **Large organizations**: organizations as big as `llvm` load in a lighter mode instead of failing ([details](docs/REFERENCE.md#large-sources)).
 - **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review**, those you accepted that got new commits or a reply from the author since under **Awaiting my re-review**, your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, and issues assigned to you and unread mentions under **Needs your action**, next to GitHub's. Agents launch from GitCode rows too ([setup](#gitcode-atomgit)).
 

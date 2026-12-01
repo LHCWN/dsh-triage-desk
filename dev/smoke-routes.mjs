@@ -548,6 +548,7 @@ await recordAsync('an oversized section prompt fails before draft delivery or te
     assert.equal(res.statusCode, 400)
     const { error } = await json(res)
     assert.equal(error.code, 'bad-prompt')
+    assert.equal(error.reason, 'no-items-fit', 'the panel renders it from the reason')
     assert.match(error.message, /no items fit/i)
   }
   assert.equal(captured.opens.length, 0)
@@ -648,6 +649,7 @@ await recordAsync('an unknown scenario is rejected with bad-scenario', async () 
   assert.equal(res.statusCode, 400)
   const payload = await json(res)
   assert.equal(payload.error.code, 'bad-scenario')
+  assert.equal(payload.error.scenario, 'no-such-scenario')
   assert.ok(payload.error.message.includes('no-such-scenario'))
 })
 
@@ -775,6 +777,7 @@ await recordAsync('unknown URL, unknown agent, and a missing binary are rejected
   }
   const unknown = await json(await callHandler('/triage-desk/launch', 'POST', { url: PR_URL, agent: 'nope' }))
   assert.equal(unknown.error.code, 'unknown-agent')
+  assert.deepEqual([unknown.error.agent, unknown.error.reason], ['nope', 'not-configured'])
   const missing = await json(await callHandler('/triage-desk/launch', 'POST', { url: PR_URL, agent: 'missing' }))
   assert.equal(missing.error.code, 'agent-missing')
 })

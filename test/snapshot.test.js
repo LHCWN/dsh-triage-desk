@@ -162,6 +162,15 @@ test('degradation warnings: failed searches, partial GraphQL errors and empty so
     branches: (login) => (login === 'initech' ? partial({ repositoryOwner: null, rateLimit }, 'Could not resolve to a RepositoryOwner') : ok(repoPage(login))),
   })
   assertWarnings(result, ['graphql-viewer', 'source-unavailable', 'search-unavailable', 'graphql-search', 'graphql-source', 'source-empty'])
+  // The params the panel renders each one from, the failure kept as `detail`.
+  assert.deepEqual(result.snapshot.warnings.map(({ code, params }) => [code, { ...params, ...(params.detail ? { detail: params.detail.slice(0, 20) } : {}) }]), [
+    ['graphql-viewer', { detail: 'Organization members' }],
+    ['search-unavailable', { login: 'me', detail: '{"data":null,"errors' }],
+    ['source-unavailable', { login: 'acme', step: 'pulls', detail: 'gh: Could not resolv' }],
+    ['graphql-search', { login: 'globex', detail: 'Resource not accessi' }],
+    ['graphql-source', { login: 'initech', detail: 'Could not resolve to' }],
+    ['source-empty', { login: 'initech' }],
+  ])
   assert.equal(result.snapshot.status, 'partial')
   assertPinned('degraded', result)
 })
@@ -176,5 +185,6 @@ test('the quota floor stops the scan with scan-budget and keeps what was read', 
     },
   })
   assertWarnings(result, ['scan-budget'])
+  assert.deepEqual(result.snapshot.warnings[0].params, { remaining: 90 })
   assertPinned('scan-budget', result)
 })

@@ -97,7 +97,8 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
   const viewerResult = await ghGraphql(gh, VIEWER_QUERY, {}, { signal })
   recordRateLimit(meta, viewerResult.data, 'ViewerSources')
   for (const error of viewerResult.errors) {
-    warnings.push({ code: 'graphql-viewer', message: String((error && error.message) || 'GraphQL partial error') })
+    const detail = String((error && error.message) || 'GraphQL partial error')
+    warnings.push({ code: 'graphql-viewer', message: detail, params: { detail } })
   }
   const viewerNode = viewerResult.data.viewer || {}
   const viewerLogin = viewerNode.login || ''
@@ -151,14 +152,17 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
   const aborted = () => signal !== undefined && signal !== null && signal.aborted
   const canStartQuery = () => {
     if (aborted()) return false
+    // `remaining`: the points left, null when GitHub reported a rate limit.
     let reason = null
+    let remaining = null
     if (quotaExhausted) {
       reason = 'GitHub reported a rate limit; remaining pages, sources and searches were skipped.'
     } else if (meta.rateLimit !== null && meta.rateLimit.remaining <= MIN_RATE_REMAINING) {
-      reason = `Scan stopped to protect API quota (${meta.rateLimit.remaining} points remaining); some sources, searches or repositories were not scanned.`
+      remaining = meta.rateLimit.remaining
+      reason = `Scan stopped to protect API quota (${remaining} points remaining); some sources, searches or repositories were not scanned.`
     }
     if (reason === null) return true
-    if (!warnings.some((warning) => warning.code === 'scan-budget')) warnings.push({ code: 'scan-budget', message: reason })
+    if (!warnings.some((warning) => warning.code === 'scan-budget')) warnings.push({ code: 'scan-budget', message: reason, params: { remaining } })
     return false
   }
 
@@ -173,10 +177,8 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
       recordRateLimit(meta, result.data, `${call}:${sourceName(state.source)}`)
       if (result.errors.some(isGraphqlRateLimit)) quotaExhausted = true
       for (const error of result.errors) {
-        warnings.push({
-          code: warningCode,
-          message: `${sourceName(state.source)}: ${String((error && error.message) || 'GraphQL partial error')}`,
-        })
+        const detail = String((error && error.message) || 'GraphQL partial error')
+        warnings.push({ code: warningCode, message: `${sourceName(state.source)}: ${detail}`, params: { login: state.source.login, detail } })
       }
       return result.data
     } catch (error) {
@@ -190,9 +192,13 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
   }
   // A query that fails once the read was aborted failed because of the abort
   // (gh was killed): the host reports the deadline, so it is no source failure.
-  const sourceUnavailable = (state, what, error) => {
+  // `step` says what failed, for the panel's text: `{ step: 'pulls' |
+  // 'pull-page', search? }` (a search alias), `{ step: 'contributions' }` or
+  // `{ step: 'branches', repo? }`.
+  const sourceUnavailable = (state, what, error, step) => {
     if (aborted()) return
-    warnings.push({ code: 'source-unavailable', message: `${sourceName(state.source)}: ${what} failed: ${errorText(error)}` })
+    const detail = errorText(error)
+    warnings.push({ code: 'source-unavailable', message: `${sourceName(state.source)}: ${what} failed: ${detail}`, params: { login: state.source.login, ...step, detail } })
   }
 
   // Pull requests are discovered per source by search, not by reading every
@@ -341,10 +347,10 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
       : []
     if (orgTeams.length > 0) state.teams = orgTeams
   }
-  const pullSearchFailed = (state, what, error) => {
+  const pullSearchFailed = (state, what, error, step) => {
     if (aborted()) return
     if (firstScanError === null) firstScanError = error
-    sourceUnavailable(state, what, error)
+    sourceUnavailable(state, what, error, step)
   }
 
   // 1. Pull request discovery and issue searches for every source before any
@@ -365,7 +371,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
         readTeams(state, data.owner)
         for (const search of PULL_SEARCHES) collectPulls(state, search, data[search.alias], 1)
       } catch (error) {
-        if (!stepDown(state, error)) pullSearchFailed(state, 'pull request search', error)
+        if (!stepDown(state, error)) pullSearchFailed(state, 'pull request search', error, { step: 'pulls' })
       }
     }
     // Split levels read each search on its own; the first one that succeeds
@@ -379,7 +385,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
           state.scanned = true
           collectPulls(state, search, results, 1)
         } catch (error) {
-          pullSearchFailed(state, `pull request search (${search.label})`, error)
+          pullSearchFailed(state, `pull request search (${search.label})`, error, { step: 'pulls', search: search.alias })
         }
       }
     }
@@ -403,7 +409,8 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
       const newIssues = state.issueData && state.issueData.newIssues
       state.busy = Boolean(newIssues && typeof newIssues.issueCount === 'number' && newIssues.issueCount > LARGE_NEW_ISSUES)
     } catch (error) {
-      if (!aborted()) warnings.push({ code: 'search-unavailable', message: `${source.login}: issue search failed: ${errorText(error)}` })
+      const detail = errorText(error)
+      if (!aborted()) warnings.push({ code: 'search-unavailable', message: `${source.login}: issue search failed: ${detail}`, params: { login: source.login, detail } })
     }
   }
 
@@ -423,7 +430,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
           if (results) collectPulls(state, pending.search, results, page)
           else pullsTruncated(state, pending.search, pending.connection, pending.read)
         } catch (error) {
-          sourceUnavailable(state, `pull request search page (${pending.search.label})`, error)
+          sourceUnavailable(state, `pull request search page (${pending.search.label})`, error, { step: 'pull-page', search: pending.search.alias })
           pullsTruncated(state, pending.search, pending.connection, pending.read)
         }
       }
@@ -484,7 +491,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
     // Without contributions, the repositories of the viewer's own pull
     // requests are still scanned.
     const { names: contributed, error } = await contributedReposOf(state)
-    if (error !== null) sourceUnavailable(state, 'branch scan (your contributed repositories)', error)
+    if (error !== null) sourceUnavailable(state, 'branch scan (your contributed repositories)', error, { step: 'contributions' })
     const names = contributed.slice(0, MAX_CONTRIBUTED_REPOS)
     let scanned = 0
     for (const name of names) {
@@ -501,7 +508,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
         addRepo(state, data.repository, true)
         scanned += 1
       } catch (error) {
-        sourceUnavailable(state, `branch scan (${name})`, error)
+        sourceUnavailable(state, `branch scan (${name})`, error, { step: 'branches', repo: name })
       }
     }
     const login = state.source.login
@@ -532,7 +539,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
         )
         const owner = data.repositoryOwner
         if (!owner || !owner.repositories) {
-          warnings.push({ code: 'source-empty', message: `${sourceName(state.source)}: no repositories were returned` })
+          warnings.push({ code: 'source-empty', message: `${sourceName(state.source)}: no repositories were returned`, params: { login: state.source.login } })
           state.repoNext = false
           continue
         }
@@ -554,7 +561,7 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
           markLarge(state)
           await narrowBranchScan(state)
         } else {
-          sourceUnavailable(state, 'branch scan', error)
+          sourceUnavailable(state, 'branch scan', error, { step: 'branches' })
           state.repoNext = false
         }
       }

@@ -173,6 +173,57 @@ window.__ModuleLoader__.load({
       'limit.orgsTruncated': 'Organizations: only the first {max} are scanned. Choose them in Settings',
       'limit.history': 'Long pull requests: very old reviews and comments are not read; your latest review always is',
       'limit.rereviewLog': 'Review requests you accepted: on {pulls}, the newest {entries} log entries show neither your acceptance nor a push, so they are listed under “Awaiting my review”',
+      'problem.forgeFailed': '{forge}: refresh failed: {detail}',
+      'problem.forgeFailedKept': '{forge}: refresh failed, showing its previous rows: {detail}',
+      'problem.forgeDeadline': '{forge}: the read stopped at its {seconds} s deadline; some data was not read',
+      'problem.githubAccount': 'Your GitHub account and organizations: {detail}',
+      'problem.sourceError': '{source}: {detail}',
+      'problem.sourceFailed': '{source}: {step} failed: {detail}',
+      'problem.step.pulls': 'pull request search',
+      'problem.step.pullsOf': 'pull request search ({search})',
+      'problem.step.pullPage': 'a further page of pull request search ({search})',
+      'problem.step.contributions': 'branch scan (your contributed repositories)',
+      'problem.step.branches': 'branch scan',
+      'problem.step.branchesOf': 'branch scan ({repo})',
+      'problem.issueSearch': '{source}: issue search failed: {detail}',
+      'problem.noRepos': '{source}: no repositories were returned',
+      'problem.githubQuota': 'Scan stopped to protect API quota ({remaining} points left); some sources, searches or repositories were not scanned.',
+      'problem.githubRateLimit': 'GitHub reported a rate limit; remaining pages, sources and searches were skipped.',
+      'problem.read.list': '{list} on GitCode',
+      'problem.read.listScope': '{list} on GitCode ({scope})',
+      'problem.read.pulls': 'Pull request reads on GitCode',
+      'problem.read.pull': 'Pull request {repo}#{number} on GitCode',
+      'problem.read.log': 'Log of {repo}#{number} on GitCode',
+      'problem.read.comments': 'Comments of {repo}#{number} on GitCode',
+      'problem.read.runs': 'Pipeline runs on GitCode',
+      'problem.read.runsOf': 'Pipeline runs of {repo}#{number} on GitCode',
+      'problem.readFailed': '{what}: {detail}',
+      'problem.gitcodeLimited': '{what}: GitCode is limiting requests; next request: {time}',
+      'problem.gitcodeLimitedNow': '{what}: GitCode is limiting requests',
+      'problem.gitcodeBudget': '{what}: the GitCode request budget is used up; next request: {time}',
+      'problem.listHidden': '{list} on GitCode are hidden: {detail}',
+      'problem.rereviewUnavailable': 'Re-review on GitCode is unavailable for {repo}: {detail}; review requests you accepted there are listed under “Awaiting my review”',
+      'launchError.unsupportedHost': 'Launching from {forge} on {host} is not supported yet.',
+      'launchError.scenarioMissing': 'The scenario “{scenario}” is not configured.',
+      'launchError.badUrl': 'Choose a pull request or issue of a known forge.',
+      'launchError.badDestination': 'Choose a saved destination or a named OpenSSH host.',
+      'launchError.aborted': 'The launch was cancelled.',
+      'launchError.agentUnknown': 'The agent “{agent}” is not configured.',
+      'launchError.agentInvalid': 'The agent “{agent}” is disabled because its command is not accepted; fix it in Settings.',
+      'launchError.sshAgent': 'Choose a supported SSH agent.',
+      'launchError.agentDsh': 'The default opens a new DSH chat, which only the Triage panel can do, and no coding agent is installed; choose an agent in Settings.',
+      'launchError.agentAlias': '“{agent}” is only a shell alias or function, which the launch shell does not have; point the command at the executable.',
+      'launchError.agentNotExecutable': '“{agent}” is not an executable file.',
+      'launchError.agentNotInstalled': '“{agent}” is not installed or not on PATH.',
+      'launchError.promptNoFit': 'No item fits within the prompt limit. Shorten the scenario template or include {links} only once.',
+      'launchError.draft': 'The draft is empty, longer than 16,000 characters or contains a null character.',
+      'launchError.noClipboardTool': 'No clipboard tool was found: install wl-clipboard, xclip or xsel.',
+      'launchError.clipboardFailed': 'Could not copy the prompt to the clipboard.',
+      'launchError.notARepo': 'The folder {path} is not a git clone.',
+      'launchError.pickerUnavailable': 'The system folder picker is not available here.',
+      'launchError.badPath': 'The selected path is not a folder.',
+      'launchError.noForgeRemote': 'The selected folder has no remote of a known forge.',
+      'launchError.internal': 'The plugin host failed; its log has the details.',
       'page.unauthHint': 'gh does not look signed in. Run `gh auth login` in a terminal and refresh.',
       'page.unavailableHint': 'gh was not found. Install the GitHub CLI and sign in with `gh auth login`.',
       'section.reviews': 'Reviews',
@@ -621,6 +672,57 @@ window.__ModuleLoader__.load({
       'limit.orgsTruncated': '组织：仅扫描前 {max} 个，可在设置中选择',
       'limit.history': '较长的拉取请求：不读取很早的审核和评论；你最近的审核始终会读取',
       'limit.rereviewLog': '你已通过的审核请求：其中 {pulls} 个的最近 {entries} 条日志中既没有你的通过记录，也没有推送，因此列在“等待我审核”中',
+      'problem.forgeFailed': '{forge}：刷新失败：{detail}',
+      'problem.forgeFailedKept': '{forge}：刷新失败，显示上次读取的行：{detail}',
+      'problem.forgeDeadline': '{forge}：读取在 {seconds} 秒时限处停止，部分数据未读取',
+      'problem.githubAccount': '你的 GitHub 账号和组织：{detail}',
+      'problem.sourceError': '{source}：{detail}',
+      'problem.sourceFailed': '{source}：{step}失败：{detail}',
+      'problem.step.pulls': '拉取请求搜索',
+      'problem.step.pullsOf': '拉取请求搜索（{search}）',
+      'problem.step.pullPage': '拉取请求搜索的后续页面（{search}）',
+      'problem.step.contributions': '分支扫描（你参与的仓库）',
+      'problem.step.branches': '分支扫描',
+      'problem.step.branchesOf': '分支扫描（{repo}）',
+      'problem.issueSearch': '{source}：议题搜索失败：{detail}',
+      'problem.noRepos': '{source}：未返回任何仓库',
+      'problem.githubQuota': '为保留 API 调用额度，扫描已停止（剩余 {remaining} 点）；部分来源、搜索或仓库未扫描。',
+      'problem.githubRateLimit': 'GitHub 报告已达速率限制；其余页面、来源和搜索已跳过。',
+      'problem.read.list': 'GitCode 上的{list}',
+      'problem.read.listScope': 'GitCode 上的{list}（{scope}）',
+      'problem.read.pulls': 'GitCode 拉取请求读取',
+      'problem.read.pull': 'GitCode 拉取请求 {repo}#{number}',
+      'problem.read.log': 'GitCode 上 {repo}#{number} 的日志',
+      'problem.read.comments': 'GitCode 上 {repo}#{number} 的评论',
+      'problem.read.runs': 'GitCode 上的 CI 运行',
+      'problem.read.runsOf': 'GitCode 上 {repo}#{number} 的 CI 运行',
+      'problem.readFailed': '{what}：{detail}',
+      'problem.gitcodeLimited': '{what}：GitCode 正在限制请求，{time} 之前不会再发送请求',
+      'problem.gitcodeLimitedNow': '{what}：GitCode 正在限制请求',
+      'problem.gitcodeBudget': '{what}：GitCode 请求额度已用完，{time} 之前不会再发送请求',
+      'problem.listHidden': 'GitCode 上的{list}已隐藏：{detail}',
+      'problem.rereviewUnavailable': 'GitCode 上 {repo} 的复审不可用：{detail}；你在该仓库已通过的审核请求列在“等待我审核”中',
+      'launchError.unsupportedHost': '尚不支持从 {host} 上的 {forge} 启动。',
+      'launchError.scenarioMissing': '场景“{scenario}”未配置。',
+      'launchError.badUrl': '请选择已知平台的拉取请求或议题。',
+      'launchError.badDestination': '请选择已保存的 SSH 目标或已命名的 OpenSSH 主机。',
+      'launchError.aborted': '启动已取消。',
+      'launchError.agentUnknown': '智能体“{agent}”未配置。',
+      'launchError.agentInvalid': '智能体“{agent}”的命令不被接受，已停用；请在设置中修复。',
+      'launchError.sshAgent': '请选择受支持的 SSH 智能体。',
+      'launchError.agentDsh': '默认目标是新的 DSH 会话，只有分诊面板能打开，且未安装编程智能体；请在设置中选择智能体。',
+      'launchError.agentAlias': '“{agent}”只是 shell 别名或函数，启动用的 shell 中没有它；请让命令指向可执行文件。',
+      'launchError.agentNotExecutable': '“{agent}”不是可执行文件。',
+      'launchError.agentNotInstalled': '“{agent}”未安装或不在 PATH 中。',
+      'launchError.promptNoFit': '在提示长度上限内放不下任何条目。请缩短场景模板，或只包含一次 {links}。',
+      'launchError.draft': '草稿为空、超过 16,000 个字符或包含空字符。',
+      'launchError.noClipboardTool': '未找到剪贴板工具：请安装 wl-clipboard、xclip 或 xsel。',
+      'launchError.clipboardFailed': '无法将提示复制到剪贴板。',
+      'launchError.notARepo': '文件夹 {path} 不是 git 克隆。',
+      'launchError.pickerUnavailable': '此处无法使用系统文件夹选择器。',
+      'launchError.badPath': '所选路径不是文件夹。',
+      'launchError.noForgeRemote': '所选文件夹没有已知平台的远程仓库。',
+      'launchError.internal': '插件主机出错，详情见其日志。',
       'page.unauthHint': 'gh 似乎未登录。请在终端运行 `gh auth login` 后刷新。',
       'page.unavailableHint': '未找到 gh。请安装 GitHub CLI 并运行 `gh auth login` 登录。',
       'section.reviews': '审核',
@@ -3563,7 +3665,7 @@ window.__ModuleLoader__.load({
         setError('')
         if (!empty) postJson(PROMPT_URL, request).then((payload) => {
           if (current) setDraft({ ...payload, identity, shellTarget })
-        }).catch((failure) => { if (current) setError(failure.message) })
+        }).catch((failure) => { if (current) setError(launchErrorHint(t, launchErrorDetail(failure))) })
         return () => { current = false }
       }, [identity, empty, attempt])
       // Also when the draft arrives: one requested before the switch is stale.
@@ -3919,19 +4021,21 @@ window.__ModuleLoader__.load({
         )
       }
 
+      const agentNotFound = Boolean(launchError && launchError.code === 'agent-missing' && launchError.label && !launchError.reason)
       const errorTitle = launchError
         ? launchError.code === 'dsh-failed'
           ? t('launch.dshFailed')
           : launchError.code === 'clone-missing' && launchError.repo
             ? t('launch.cloneMissing', { repo: launchError.repo })
-            : launchError.code === 'agent-missing'
-              ? t('launch.agentMissing', { agent: launchError.label || '' })
+            : agentNotFound
+              ? t('launch.agentMissing', { agent: launchError.label })
               : t('launch.failed')
         : ''
+      // Not found: the title names the agent; the hint says where agents are set up.
       const errorHint = launchError
         ? launchError.code === 'clone-missing'
           ? t('launch.cloneHint')
-          : String(launchError.message || '')
+          : agentNotFound ? t('launch.settingsHint') : launchErrorHint(t, launchError)
         : ''
 
       const menu = !menuOpen
@@ -4260,7 +4364,7 @@ window.__ModuleLoader__.load({
                       ? t('launch.cloneMissing', { repo: launchError.repo })
                       : t('launch.failed'),
                   ),
-                  h('p', { className: 'adx-launch-hint' }, String(launchError.message || '')),
+                  h('p', { className: 'adx-launch-hint' }, launchErrorHint(t, launchError)),
                   h(
                     'div',
                     { className: 'adx-launch-error-actions' },
@@ -4534,11 +4638,190 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /*
+     * Host warnings and launch errors carry a code and params next to the
+     * host's English message. Known codes are rendered from the dictionaries;
+     * any other code, or one without the params its text needs (an older or
+     * newer host), shows the message. A `detail` param is the failure as the
+     * forge or the system reported it, shown as is.
+     */
+    const isText = (value) => typeof value === 'string' && value !== ''
+    /** The lists `limit.list.*` names; a GitHub pull request search is one of the first three. */
+    const LIST_NAMES = ['reviewRequested', 'reviewedBy', 'authored', 'assignedIssues', 'mentions', 'notified']
+    const listName = (t, list) => (LIST_NAMES.includes(list) ? t('limit.list.' + list) : null)
+
+    /** What a GitHub source failed to read (`params.step`), or null for a step the panel doesn't know. */
+    function githubStepText(t, p) {
+      const search = p.search === undefined ? null : listName(t, p.search)
+      if (p.search !== undefined && search === null) return null
+      switch (p.step) {
+        case 'pulls':
+          return search === null ? t('problem.step.pulls') : t('problem.step.pullsOf', { search })
+        case 'pull-page':
+          return search === null ? null : t('problem.step.pullPage', { search })
+        case 'contributions':
+          return t('problem.step.contributions')
+        case 'branches':
+          return isText(p.repo) ? t('problem.step.branchesOf', { repo: p.repo }) : t('problem.step.branches')
+        default:
+          return null
+      }
+    }
+
+    /** What a GitCode read that failed was (`params.read`), or null for one the panel doesn't know. */
+    function gitcodeReadText(t, p) {
+      const pull = isText(p.repo) && typeof p.number === 'number' ? { repo: p.repo, number: p.number } : null
+      switch (p.read) {
+        case 'list': {
+          // GitCode reads review requests from two scopes; `scope` tells them apart.
+          const list = listName(t, p.list)
+          if (list === null) return null
+          return isText(p.scope) ? t('problem.read.listScope', { list, scope: p.scope }) : t('problem.read.list', { list })
+        }
+        case 'pulls':
+          return t('problem.read.pulls')
+        case 'pull':
+        case 'log':
+        case 'comments':
+          return pull === null ? null : t('problem.read.' + p.read, pull)
+        case 'runs':
+          return pull === null ? t('problem.read.runs') : t('problem.read.runsOf', pull)
+        default:
+          return null
+      }
+    }
+
+    /**
+     * A warning that is no coverage limit, in the UI language: `nameOf(login)`
+     * names a GitHub source and `forgeName` the warning's forge as the
+     * notices do. The host's message for a warning the panel can't word.
+     */
+    function problemText(t, warning, { nameOf = (login) => login, forgeName = forgeOf(warning) } = {}) {
+      return problemWords(t, warning, nameOf, forgeName) ?? String(warning.message || warning.code)
+    }
+
+    /** `problemText`, or null for a code (or a case of one) the panel doesn't know or params it lacks. */
+    function problemWords(t, warning, nameOf, forgeName) {
+      const p = warning.params || {}
+      const detail = isText(p.detail) ? p.detail : null
+      const source = isText(p.login) ? nameOf(p.login) : null
+      const all = (...values) => values.every((value) => value !== null)
+      // A forge's failed refresh: its `code` is the failure's reason.
+      if (warning.kind === 'refresh-failed') {
+        return detail === null ? null : t(p.kept === true ? 'problem.forgeFailedKept' : 'problem.forgeFailed', { forge: forgeName, detail })
+      }
+      // GitCode's 429 and request budget name the time requests resume.
+      const resumes = () => (isText(p.retryAt) ? formatSnoozeTime(t, p.retryAt, Date.now()) || null : null)
+      switch (warning.code) {
+        case 'forge-deadline':
+          return typeof p.seconds === 'number' ? t('problem.forgeDeadline', { forge: forgeName, seconds: p.seconds }) : null
+        case 'graphql-viewer':
+          return all(detail) ? t('problem.githubAccount', { detail }) : null
+        case 'graphql-search':
+        case 'graphql-source':
+          return all(source, detail) ? t('problem.sourceError', { source, detail }) : null
+        case 'search-unavailable':
+          return all(source, detail) ? t('problem.issueSearch', { source, detail }) : null
+        case 'source-empty':
+          return all(source) ? t('problem.noRepos', { source }) : null
+        case 'source-unavailable': {
+          const step = githubStepText(t, p)
+          return all(source, step, detail) ? t('problem.sourceFailed', { source, step, detail }) : null
+        }
+        case 'scan-budget': {
+          // GitHub's names the calls left, or null after a rate limit; GitCode's what it read.
+          if (typeof p.remaining === 'number') return t('problem.githubQuota', { remaining: p.remaining.toLocaleString(uiLocale(t)) })
+          if (p.remaining === null) return t('problem.githubRateLimit')
+          const what = gitcodeReadText(t, p)
+          const time = resumes()
+          return all(what, time) ? t('problem.gitcodeBudget', { what, time }) : null
+        }
+        case 'rate-limit': {
+          const what = gitcodeReadText(t, p)
+          if (what === null) return null
+          const time = resumes()
+          return time === null ? t('problem.gitcodeLimitedNow', { what }) : t('problem.gitcodeLimited', { what, time })
+        }
+        case 'request-failed': {
+          const what = gitcodeReadText(t, p)
+          return all(what, detail) ? t('problem.readFailed', { what, detail }) : null
+        }
+        case 'assignedIssues-unavailable':
+        case 'mentions-unavailable':
+        case 'notified-unavailable': {
+          const list = listName(t, p.list)
+          return all(list, detail) ? t('problem.listHidden', { list, detail }) : null
+        }
+        case 'rereview-unavailable':
+          return isText(p.repo) && detail !== null ? t('problem.rereviewUnavailable', { repo: p.repo, detail }) : null
+        default:
+          return null
+      }
+    }
+
+    /**
+     * A failed launch, prompt or folder pick in the UI language, from the
+     * error's code and the fields the host sends with it; null for a code (or
+     * a case of one) the panel doesn't know.
+     */
+    function launchErrorText(t, error) {
+      const e = error || {}
+      switch (e.code) {
+        case 'unsupported-host':
+          return isText(e.forge) && isText(e.host) ? t('launchError.unsupportedHost', { forge: e.forge, host: e.host }) : null
+        case 'bad-scenario':
+          return isText(e.scenario) ? t('launchError.scenarioMissing', { scenario: e.scenario }) : null
+        case 'bad-url':
+          return t('launchError.badUrl')
+        case 'bad-destination':
+          return t('launchError.badDestination')
+        case 'aborted':
+          return t('launchError.aborted')
+        case 'unknown-agent':
+          if (e.reason === 'not-configured') return isText(e.agent) ? t('launchError.agentUnknown', { agent: e.agent }) : null
+          if (e.reason === 'ssh') return t('launchError.sshAgent')
+          // A saved agent whose command the host no longer accepts.
+          return isText(e.reason) && isText(e.label) ? t('launchError.agentInvalid', { agent: e.label }) : null
+        case 'agent-missing':
+          if (e.agent === DSH_TARGET) return t('launchError.agentDsh')
+          if (!isText(e.label)) return null
+          if (e.reason === 'alias' || e.reason === 'function') return t('launchError.agentAlias', { agent: e.label })
+          if (e.reason === 'not-executable') return t('launchError.agentNotExecutable', { agent: e.label })
+          return e.reason === undefined ? t('launchError.agentNotInstalled', { agent: e.label }) : null
+        case 'bad-prompt':
+          if (e.reason === 'no-items-fit') return t('launchError.promptNoFit')
+          return e.reason === 'draft' ? t('launchError.draft') : null
+        case 'clipboard-failed':
+          if (e.reason === 'no-tool') return t('launchError.noClipboardTool')
+          return e.reason === 'copy-failed' ? t('launchError.clipboardFailed') : null
+        case 'not-a-repo':
+          return isText(e.path) ? t('launchError.notARepo', { path: e.path }) : null
+        case 'picker-unavailable':
+          return t('launchError.pickerUnavailable')
+        case 'bad-path':
+          return t('launchError.badPath')
+        case 'not-a-github-clone':
+          return t('launchError.noForgeRemote')
+        case 'internal':
+          return t('launchError.internal')
+        default:
+          return null
+      }
+    }
+
+    /** The detail line of a failed launch: `launchErrorText`, else the host's message. */
+    function launchErrorHint(t, error) {
+      return launchErrorText(t, error) ?? String((error && error.message) || '')
+    }
+
     /** Data that failed to load: the first three problems, one per line. */
-    function ProblemsNotice({ t, warnings }) {
+    function ProblemsNotice({ t, warnings, sources, forges }) {
       const problems = warnings.filter((entry) => entry && entry.kind !== 'limit')
       if (problems.length === 0) return null
-      const items = problems.slice(0, 3).map((entry) => String(entry.message || entry.code))
+      const items = problems.slice(0, 3).map((entry) => problemText(t, entry, {
+        nameOf: (login) => sourceName(t, sources, forges, forgeOf(entry), login),
+        forgeName: forgeLabelOf(forges, forgeOf(entry)),
+      }))
       if (problems.length > 3) items.push(t('page.partialMore', { n: problems.length - 3 }))
       return h(Notice, { tone: 'warning', title: t('page.partial'), items })
     }
@@ -4932,7 +5215,8 @@ window.__ModuleLoader__.load({
         } catch (error) {
           setNotice({
             tone: 'error',
-            text: t('settings.pickFailed') + ' ' + (error instanceof Error ? error.message : String(error)),
+            text: launchErrorText(t, launchErrorDetail(error)) ||
+              t('settings.pickFailed') + ' ' + (error instanceof Error ? error.message : String(error)),
           })
         } finally {
           setPicking(null)
@@ -7046,7 +7330,9 @@ window.__ModuleLoader__.load({
                         onAction: () => void store.load(true),
                       })
                     : null,
-                  data && data.status === 'partial' ? h(ProblemsNotice, { t, warnings: data.warnings || [] }) : null,
+                  data && data.status === 'partial'
+                    ? h(ProblemsNotice, { t, warnings: data.warnings || [], sources: data.sources, forges: data.meta && data.meta.forges })
+                    : null,
                   data && (data.status === 'ok' || data.status === 'partial')
                     ? h(LimitsNotice, { t, warnings: data.warnings || [], sources: data.sources, forges: data.meta && data.meta.forges })
                     : null,

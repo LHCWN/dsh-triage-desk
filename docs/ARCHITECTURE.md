@@ -102,7 +102,14 @@ files `npm pack` ships and fails on a missing one.
     copy), temp directories, `openLoginTerminal`;
   - `gh.js` — `createGh`: `gh`/`git` resolution and auth status;
   - `http.js`, `errors.js`, `tool-text.js` — JSON body/response helpers,
-    `BadRequest`/`LaunchError`, and the tool's text rendering.
+    `BadRequest`/`LaunchError`, and the tool's text rendering. A
+    `LaunchError`'s `data` goes into the route's error next to `code` and
+    `message`, with what the panel's text needs: `forge` and `host`
+    (`unsupported-host`), `scenario` (`bad-scenario`), `agent`, `label`
+    and `reason` (`unknown-agent`: `not-configured`, `ssh` or the saved
+    agent's invalid reason; `agent-missing`: the detection reason), `reason`
+    (`bad-prompt`: `no-items-fit` or `draft`; `clipboard-failed`: `no-tool`
+    or `copy-failed`) and `path` (`not-a-repo`).
 - `snapshot.js` — the shared snapshot layer: `composeSnapshot(reads,
   settings, { now, startedAt })` classifies the facts of every forge read
   with `classifyForges` and wraps the sections in the snapshot contract
@@ -475,6 +482,19 @@ TypeScript and no build step.
   gh's and Go's connection wordings, `forbidden` for SAML, scope and 403
   answers, and `server` otherwise. A rate limit carries the reset time the
   read last saw as `retryAt`.
+- **Warnings.** A warning is `{ code, message, params, kind?, source? }`
+  (`Warning` in `forges/contract.js`): `message` is English (the agent
+  tool's text), and the panel renders the warning from `code` and `params`
+  in the UI language. A failure's own text (an HTTP status, `gh`'s message)
+  is `params.detail`, quoted as is. GitHub's source failures name the
+  `login` and the `step` (`pulls`, `pull-page` with the `search` alias,
+  `contributions`, `branches` with an optional `repo`); GitCode's read
+  failures name the `read` (`list` with the `list` and a review-request
+  list's `scope`, `pulls`, or `pull`,
+  `log`, `comments` or `runs` with `repo` and `number`). The shared layer's
+  `forge-deadline` names the `seconds`; a forge's failed refresh keeps its
+  reason as `code` and has `kind: 'refresh-failed'` with `kept` (its
+  previous rows stay) and `detail`. Both name their forge by `forge`.
 - **Transport and clock are passed in.** GitHub's transport is a subprocess
   runner (`{ spawn }`); an HTTP forge's can be `fetch` or a `curl` runner,
   swappable without touching the adapter. `clock` is `{ now, sleep,
@@ -753,6 +773,14 @@ whole file.
   `forgeLabels` to the rows, which show a forge mark (`forgeMonogram`, named
   `row.forge` for screen readers), and the personal source is named with its
   login (`source.personalOf`);
+- host warnings and launch errors in the UI language: `problemText` (the
+  *Some data couldn't be loaded* lines, a forge named by its
+  `meta.forges` label) and
+  `launchErrorText` / `launchErrorHint` (the launch menus' detail line, the
+  draft preview's error, the folder pickers) render a known `code` from its
+  params (see [Forge adapters](#forge-adapters) and `host/errors.js`); a
+  code they don't know, or one sent without its params, shows the host's
+  English `message`;
 - a row's reason has the host's `reasonDetail` as its tooltip, except a
   GitCode mention's, which is `row.gitcodeMentionHint`: GitCode clears a
   mention only when it is opened from GitCode's notification list, so the
