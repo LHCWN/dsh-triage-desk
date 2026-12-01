@@ -65,7 +65,7 @@ if (connection.state !== 'connected') {
   const text = JSON.stringify(result)
   console.log('read in %d ms: %d requests, %d pull requests, %d assigned issues and %d mentions listed, %d sources',
     Date.now() - started, result.meta.calls[0].count, pulls.length, issues.length, mentions.length, result.sources.length)
-  console.log('rows: %s', ['review', 'feedback', 'merge', 'respond', 'ci'].map((id) => `${id} ${sections[id].length}`).join(', '))
+  console.log('rows: %s', adapter.capabilities.sections.map((id) => `${id} ${sections[id].length}`).join(', '))
   console.log('cache time: %d s%s', adapter.cacheTtlMs() / 1000, result.meta.rateLimit.ttlStretchedMs === null ? '' : ' (stretched)')
   console.log('warnings: %s', result.warnings.map((warning) => warning.code).join(', ') || 'none')
   // The privacy rules the tests enforce, checked on live data.

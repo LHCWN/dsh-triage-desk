@@ -38,6 +38,8 @@ const plugin = registration.factory(requireFromClient)
 assert.equal(typeof plugin.apply, 'function')
 
 const registrations = []
+/** The client's EN and ZH dictionaries, as it registers them. */
+const dictionaries = {}
 const fakeCtx = {
   effect: (callback) => {
     const disposer = callback()
@@ -54,7 +56,10 @@ const fakeCtx = {
     },
   },
   locale: {
-    register: () => () => {},
+    register: (_ns, lang, dictionary) => {
+      dictionaries[lang] = dictionary
+      return () => {}
+    },
     bind: () => (key) => key,
   },
   get: (name) => (name === 'uiWorkspace' ? { startSession: () => {} } : undefined),
@@ -160,6 +165,11 @@ const store = {
 const t = (key, params) => params?.line === undefined ? key : key + ':' + params.line
 // The hook runner also shows interpolated values (relative ages, counts).
 const harnessT = (key, params) => (params ? key + ':' + Object.values(params).join(',') : key)
+/** A `t` over the client's real dictionary of `lang`, `{name}` filled from params; a missing key is the key. */
+const dictionaryT = (lang) => (key, params) => {
+  const text = dictionaries[lang][key]
+  return text === undefined ? key : text.replace(/\{(\w+)\}/g, (whole, name) => (params && name in params ? String(params[name]) : whole))
+}
 const html = renderToStaticMarkup(React.createElement(pageRegistration.component, { t, store }))
 assert.ok(html.includes('adx-root'), 'page root should render')
 assert.ok(html.includes('Review requested PR'), 'review row should render')
@@ -416,7 +426,7 @@ function shallowEqualProps(previous, next) {
 function settingsHarness({
   agents = state.config.agents, invalidAgents, scenarios, snapshotPayload = null, clock = null, layout = {}, configExtra = {},
   storage, withPanel = false, clipboard, workspace = fakeCtx.get('uiWorkspace'), prompt = 'rendered', trimmed = null,
-  terminal = { id: 'iterm', label: 'iTerm2', fallback: false },
+  terminal = { id: 'iterm', label: 'iTerm2', fallback: false }, t = harnessT,
 } = {}) {
   const instances = new Map()
   let current
@@ -691,7 +701,7 @@ function settingsHarness({
   vm.runInNewContext(source, sandbox, { filename: 'client.js' })
   const page = slots.find((slot) => slot.options.name === 'main')
   const { store } = page.options.inject()
-  root = hooks.createElement(page.component, { store, t: harnessT })
+  root = hooks.createElement(page.component, { store, t })
   if (withPanel) {
     const panel = slots.find((slot) => slot.options.name === 'sidebar.panellist')
     root = hooks.createElement('div', null, root, hooks.createElement(panel.component, { store }))
@@ -3234,6 +3244,72 @@ const openSettings = async (harness) => {
   assert.ok(problemText.includes('page.partial') && problemText.includes('GitCode mentions are hidden: the GitCode token lacks a permission (HTTP 403)'), 'the hidden mentions are named')
   assert.ok(inboxView(harness).rows.includes('GitCode issue 21'), 'GitCode\'s other rows stay')
   harness.dispose()
+}
+
+{
+  // GitCode's re-reviews next to GitHub's, read with the real EN and ZH
+  // dictionaries: each GitCode row carries its forge mark and source tag and
+  // the same reason text as a GitHub row (new commits, the author's reply,
+  // the reply muted), its exact reason in the tooltip; GitCode rows can't
+  // launch, and the section group leaves them out.
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
+  const onGitcode = (number, extra) => ({
+    ...pull('rereview', number), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#' + number,
+    title: 'GitCode re-review ' + number, url: 'https://gitcode.com/cann/ops-nn/merge_requests/' + number, author: { login: 'user-b' }, ...extra,
+  })
+  const rows = [
+    pull('rereview', 8, { title: 'GitHub re-review 8', rereviewCause: 'new-head', reason: 'changes-after-my-review' }),
+    onGitcode(41, { rereviewCause: 'new-head', reason: 'changes-after-my-review', myReview: { state: 'APPROVED', submittedAt: '2026-01-01T08:00:00.000Z' },
+      reasonDetail: 'new head c0ffee0 committed 2026-01-01T09:30:00.000Z; your last action was 2026-01-01T08:00:00.000Z' }),
+    onGitcode(42, { rereviewCause: 'author-reply', reason: 'author-replied', reasonDetail: 'author replied to you at 2026-01-01T10:00:00.000Z; your last action was 2026-01-01T08:00:00.000Z' }),
+  ]
+  const mixed = {
+    ...inbox({ rereview: rows }),
+    sources: [tester, acme, gitcodeMe, cann],
+    warnings: [{ code: 'rereview-log-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { entries: 150, pulls: 2 }, message: 'GitCode: on 2 review requests you accepted, …' }],
+    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
+  }
+  const expected = {
+    en: { 'new-head': 'new commits since your review', 'author-reply': 'the author replied to you after your review', section: 'Awaiting my re-review' },
+    zh: { 'new-head': '你审核后有新提交', 'author-reply': '作者回复了你', section: '等待我复审' },
+  }
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    const harness = settingsHarness({ snapshotPayload: mixed, scenarios: defaultScenarios(), t: tr, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+    await harness.flush()
+    const rowNode = (title) => rowNodes(harness, title)[0]
+    const rowText = (title) => flattenTree(rowNode(title).props.children)
+    const reasonOf = (title) => rowText(title).find((node) => node?.type === 'span' && typeof node.props.title === 'string' && Object.values(expected[lang]).includes(flattenTree(node.props.children).join('')))
+    assert.ok(harness.text().includes(expected[lang].section), lang + ': the section is named')
+    assert.equal(flattenTree(reasonOf('GitHub re-review 8').props.children).join(''), expected[lang]['new-head'], lang + ': GitHub new commits')
+    assert.equal(flattenTree(reasonOf('GitCode re-review 41').props.children).join(''), expected[lang]['new-head'], lang + ': GitCode new commits read like GitHub\'s')
+    assert.equal(reasonOf('GitCode re-review 41').props.title, rows[1].reasonDetail, lang + ': the tooltip gives the push and my last action')
+    assert.equal(flattenTree(reasonOf('GitCode re-review 42').props.children).join(''), expected[lang]['author-reply'], lang + ': a GitCode author reply')
+    assert.equal(rowNode('GitCode re-review 42').props['data-muted'], 'true', lang + ': a reply alone is quieter')
+    assert.equal(rowNode('GitCode re-review 41').props['data-muted'], 'false')
+    for (const title of ['GitCode re-review 41', 'GitCode re-review 42']) {
+      assert.equal(rowText(title).find((node) => node?.props?.className === 'adx-forge-mark').props['aria-label'], tr('row.forge', { forge: 'GitCode' }), title + ' names GitCode')
+      const launch = rowText(title).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn')
+      assert.equal(launch.props.disabled, true, title + ' cannot launch yet (#75)')
+      assert.equal(launch.props.title, tr('launch.forgeUnavailable', { forge: 'GitCode' }))
+    }
+    assert.deepEqual(inboxView(harness).rows.filter((title) => title.includes('re-review')), ['GitHub re-review 8', 'GitCode re-review 41', 'GitCode re-review 42'])
+    // A log too long to decide is a limit of GitCode's refresh, in words.
+    const limitText = flattenTree(harness.nodes().find((node) => node.props?.className === 'adx-notice adx-limits').props.children)
+    const logLimit = lang === 'en'
+      ? 'Review requests you accepted: on 2, the newest 150 log entries show neither your acceptance nor a push, so they are listed under “Awaiting my review”'
+      : '你已通过的审核请求：其中 2 个的最近 150 条日志中既没有你的通过记录，也没有推送，因此列在“等待我审核”中'
+    assert.ok(limitText.includes(logLimit) && limitText.includes('GitCode'), lang + ': the cut log is explained and tagged GitCode: ' + limitText.filter((part) => typeof part === 'string').join(' | '))
+    const section = harness.nodes().find((node) => node.props?.['data-section'] === 'rereview')
+    harness.click(flattenTree(section.props.children).find((node) => node.type === 'button' && node.props['aria-label'] === tr('launch.sectionTitle')))
+    const options = flattenTree(scenarioPicker(harness).props.children).filter((child) => typeof child === 'string')
+    assert.ok(options.some((option) => option.startsWith(tr('launch.rereviewOne', { n: 1 }))), lang + ': the group counts only the GitHub row: ' + options.join(' | '))
+    harness.click(menuAction(harness, tr('launch.prepare')))
+    await harness.flush()
+    assert.deepEqual(harness.launches.at(-1).body.urls, ['https://github.com/acme/app/pull/8'], lang + ': the group leaves the GitCode rows out')
+    harness.dispose()
+  }
 }
 
 {

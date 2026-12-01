@@ -1,0 +1,205 @@
+{
+  "request": "GET /api/v5/repos/openHiTLS/openhitls/pulls/1120",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "id": 8385920,
+    "html_url": "https://gitcode.com/openHiTLS/openhitls/merge_requests/1120",
+    "number": 1120,
+    "state": "merged",
+    "title": "<redacted>",
+    "url": "https://api.gitcode.com/api/v5/repos/openHiTLS/openhitls/pulls/1120",
+    "issue_url": "https://api.gitcode.com/api/v5/repos/openHiTLS/openhitls/pulls/1120/issues",
+    "body": "<redacted>",
+    "assignees_number": 3,
+    "assignees": [
+      {
+        "id": "000000000000000000000c01",
+        "login": "user-ce",
+        "name": "user-ce",
+        "html_url": "https://gitcode.com/user-ce",
+        "assignee": true,
+        "code_owner": false,
+        "accept": false
+      },
+      {
+        "id": "000000000000000000000c02",
+        "login": "user-cf",
+        "name": "user-cf",
+        "html_url": "https://gitcode.com/user-cf",
+        "assignee": true,
+        "code_owner": false,
+        "accept": false
+      },
+      {
+        "id": "000000000000000000000c03",
+        "login": "user-ca",
+        "name": "user-ca",
+        "html_url": "https://gitcode.com/user-ca",
+        "assignee": true,
+        "code_owner": false,
+        "accept": true
+      }
+    ],
+    "testers": [],
+    "approval_reviewers": [
+      {
+        "id": "000000000000000000000c04",
+        "login": "user-cd",
+        "name": "user-cd",
+        "html_url": "https://gitcode.com/user-cd",
+        "assignee": false,
+        "code_owner": false,
+        "accept": true,
+        "accept_status": "approved"
+      },
+      {
+        "id": "000000000000000000000c03",
+        "login": "user-ca",
+        "name": "user-ca",
+        "html_url": "https://gitcode.com/user-ca",
+        "assignee": true,
+        "code_owner": false,
+        "accept": true,
+        "accept_status": "approved"
+      }
+    ],
+    "labels": [
+      {
+        "id": 12740949,
+        "color": "#bfd4f2",
+        "name": "br:main",
+        "repository_id": 4195561,
+        "created_at": "2024-10-23T17:33:38+08:00",
+        "updated_at": "2026-04-09T14:32:13+08:00"
+      },
+      {
+        "id": 13123948,
+        "color": "#0e8a16",
+        "name": "CI:successful",
+        "repository_id": 4195561,
+        "created_at": "2025-09-11T11:47:52+08:00",
+        "updated_at": "2026-04-09T17:40:05+08:00"
+      },
+      {
+        "id": 12740820,
+        "color": "#0e8a16",
+        "name": "CLA:signed",
+        "repository_id": 4195561,
+        "created_at": "2024-10-23T09:34:42+08:00",
+        "updated_at": "2026-03-06T15:22:55+08:00"
+      },
+      {
+        "id": 12959808,
+        "color": "#0e8a16",
+        "name": "review:approved",
+        "repository_id": 4195561,
+        "created_at": "2024-11-19T20:02:42+08:00",
+        "updated_at": "2026-04-09T14:32:03+08:00"
+      },
+      {
+        "id": 12740931,
+        "color": "#fbca04",
+        "name": "triaged:feat",
+        "repository_id": 4195561,
+        "created_at": "2024-10-23T17:02:45+08:00",
+        "updated_at": "2026-04-09T14:32:03+08:00"
+      }
+    ],
+    "created_at": "2026-03-06T15:22:52+08:00",
+    "updated_at": "2026-04-09T18:00:55+08:00",
+    "closed_at": "2026-04-09T18:00:54+08:00",
+    "merged_at": "2026-04-09T18:00:54+08:00",
+    "merged_by": {
+      "id": "000000000000000000000c03",
+      "login": "user-ca",
+      "name": "user-ca",
+      "html_url": "https://gitcode.com/user-ca"
+    },
+    "draft": false,
+    "can_merge_check": true,
+    "prune_branch": false,
+    "mergeable": true,
+    "user": {
+      "id": "000000000000000000000c05",
+      "login": "user-cb",
+      "name": "user-cb",
+      "html_url": "https://gitcode.com/user-cb"
+    },
+    "head": {
+      "ref": "mac-asm",
+      "sha": "89ba8092bc86f232d3f4c813e562f62951a59a52",
+      "label": "mac-asm",
+      "repo": {
+        "path": "openhitls",
+        "name": "openhitls",
+        "namespace": {
+          "path": "user-cb"
+        },
+        "full_name": "user-cb/openhitls",
+        "html_url": "https://gitcode.com/user-cb/openhitls.git"
+      },
+      "user": {
+        "id": "000000000000000000000c05",
+        "login": "user-cb",
+        "name": "user-cb",
+        "html_url": "https://gitcode.com/user-cb"
+      }
+    },
+    "base": {
+      "ref": "main",
+      "sha": "ace87e3ed13832f21890768d040fb64a681b1063",
+      "label": "main",
+      "repo": {
+        "path": "openhitls",
+        "name": "openHiTLS",
+        "namespace": {
+          "path": "openHiTLS"
+        },
+        "full_name": "openHiTLS/openhitls",
+        "html_url": "https://gitcode.com/openHiTLS/openhitls.git"
+      }
+    },
+    "mergeable_state": {
+      "merge_request_id": 8385920,
+      "state": true,
+      "status_without_user_auth": true,
+      "conflict_passed": true,
+      "branch_missing_passed": true,
+      "non_ff_passed": true,
+      "mr_state_passed": true,
+      "merged_by_user_passed": true,
+      "work_in_progress_passed": true,
+      "resolve_discussion_passed": true,
+      "ci_state_passed": true,
+      "merge_by_self_passed": true,
+      "can_force_merge": true,
+      "approval_reviewers_required_passed": true,
+      "approval_approvers_required_passed": true,
+      "approval_testers_required_passed": true,
+      "merge_request_switch": {
+        "review_mode": "approval",
+        "merge_method": "merge",
+        "only_allow_merge_if_all_discussions_are_resolved": true,
+        "disable_merge_by_self": true,
+        "only_allow_merge_if_pipeline_succeeds": true,
+        "disable_squash_merge": false,
+        "squash_merge_with_no_merge_commit": true,
+        "approval_required_reviewers_count": 2,
+        "approval_required_reviewers_branch": "*",
+        "add_notes_after_merged": true,
+        "mark_auto_merged_mr_as_closed": false,
+        "can_force_merge": true,
+        "can_reopen": true
+      },
+      "reason": {},
+      "check_tasks_num": 3,
+      "all_depend_merge_request_merged_passed": true,
+      "approval_approvers_result": 2,
+      "approval_testers_result": 2
+    },
+    "visibility_reason": "public",
+    "close_related_issue": false,
+    "squash_merge": true
+  }
+}

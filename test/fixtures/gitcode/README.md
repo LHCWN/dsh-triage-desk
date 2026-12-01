@@ -1,8 +1,10 @@
 # GitCode fixtures
 
-Answers recorded from the live GitCode API on 2026-11-30 (issue #70), and
-two more on 2026-12-01 (issue #73) that confirm the exact assigned-issue and
-mention queries the adapter sends. Each file is one request:
+Answers recorded from the live GitCode API on 2026-11-30 (issue #70), two
+more on 2026-12-01 (issue #73) that confirm the exact assigned-issue and
+mention queries the adapter sends, and three more on 2026-12-01 (issue #74)
+that show how GitCode logs a push, an acceptance and a reset, and threads a
+reply. Each file is one request:
 
 ```json
 { "request": "GET /api/v5/…", "status": 200, "headers": { … }, "body": … }
@@ -26,6 +28,8 @@ for leaked personal data.
 - Long lists are cut to a few rows, and long reviewer lists to a few people.
   `headers.total_count` still shows the full count. `pull-operate-logs.json`
   is complete, because a test relies on what it lacks.
+  `pull-operate-logs-reset.json` keeps the first page without the CI label
+  churn (`ci-*` labels).
 
 ## Sanitizing
 
@@ -77,7 +81,10 @@ for leaked personal data.
 | `pull-comments.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls/2118/comments?per_page=5` | Page 1 of 2, oldest first. Bot comments, and a `diff_comment` with `resolved`. |
 | `pull-comments-desc.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls/2118/comments?per_page=3&direction=desc` | Newest first. |
 | `pull-comments-commands.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/comments` | Slash commands from people, CI notices from a bot. Comment users carry no bot flag. |
-| `pull-operate-logs.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/operate_logs?per_page=50` | The whole log, newest first: pushes (`commit`, with the new commit ID), reviewers and approvers added (`mr_change`), labels, `merged`. Comments aren't logged. |
+| `pull-operate-logs.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/operate_logs?per_page=50` | The whole log, newest first: virtual merges (`commit`, "update merge request" with the merge's commit ID, here after each `/compile` without a push), reviewers and approvers added (`mr_change`), labels, `merged`. Comments aren't logged. |
+| `pull-operate-logs-reset.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls/1120/operate_logs?per_page=50` | Pushes (`commit`, "added N commit(s), force_push=…" with the new commits' short IDs), acceptances ("Review Gate : pass", "Approval Gate : pass", by the person accepting), and a target-branch change that reset an acceptance ("Reset reviewers: …", "Reset approvers: …"), then the same person accepting again. |
+| `pull-detail-accepted.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls/1120` | The same pull request (merged): an assignee and approval reviewers who accepted (`accept: true`, `accept_status: "approved"`), with no acceptance time. |
+| `pull-comments-reply.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls/1189/comments?per_page=50` | A `diff_comment` with its thread's replies nested in `reply` (the author's "changed this line on …" after a push), which `total_count` doesn't count. |
 | `pull-operate-logs-ci-labels.json` | `GET /api/v5/repos/openHiTLS/openhitls/pulls/1968/operate_logs` | An external CI bot reporting through `CI:*` labels. |
 | `pull-commits.json` | `GET /api/v5/repos/cann/ops-nn/pulls/16771/commits` | One commit after force pushes. Author date only, with no committer date. |
 | `pull-reviews-not-found.json` | `GET /api/v5/repos/mindspore/hyper-parallel/pulls/2118/reviews` | 404 with a third error shape `{ timestamp, status, error, path }`. |

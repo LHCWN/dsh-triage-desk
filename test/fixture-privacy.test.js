@@ -41,7 +41,7 @@ const AVATAR = /avatar|cdn-img\.|\.(?:png|jpe?g|gif|webp|svg)(?:[?#]|$)/i
 const FORGE_URL = /\bhttps?:\/\/(?:api\.)?(?:gitcode|atomgit)\.com\/([^\s"'?#)]*)/g
 const SSH_REMOTE = /\bgit@[\w.-]+:([^\s"']+)/g
 const MENTION = /(?<![\w.+-])@([\w-]+(?:\.[\w-]+)*)/g
-const PEOPLE_LIST = /\b(?:Add|Remove|Delete)\s+(?:reviewers|approvers|assignees|testers):\s*([^\n]*)/gi
+const PEOPLE_LIST = /\b(?:Add|Remove|Delete|Reset)\s+(?:reviewers|approvers|assignees|testers):\s*([^\n]*)/gi
 
 const jsonFiles = (dir) => fs.readdirSync(dir, { recursive: true }).filter((file) => file.endsWith('.json')).map((file) => path.join(dir, file))
 const isPlaceholder = (value) => /^<.*>$/s.test(value)
@@ -134,6 +134,7 @@ test('the guard catches each kind of leak, one rule per sample', () => {
     [{ full_name: 'realdev/cli' }, '$.full_name: account name (realdev)'],
     [{ content: 'thanks @realdev' }, '$.content: account name (realdev)'],
     [{ content: 'Add reviewers: user-a,realdev' }, '$.content: account name (realdev)'],
+    [{ content: 'Reset approvers: realdev' }, '$.content: account name (realdev)'],
   ]
   for (const [sample, reason] of leaks) assert.deepEqual(problems(sample), [reason], JSON.stringify(sample))
   const clean = {

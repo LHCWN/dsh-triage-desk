@@ -20,7 +20,7 @@ const GATES = [
   'approval_reviewers_required_passed', 'approval_approvers_required_passed', 'approval_testers_required_passed',
   'all_depend_merge_request_merged_passed',
 ]
-const DETAILS = ['open', 'conflict', 'approval-required', 'draft', 'roles', 'merged'].map((name) => body(`pull-detail-${name}`))
+const DETAILS = ['open', 'conflict', 'approval-required', 'draft', 'roles', 'merged', 'accepted'].map((name) => body(`pull-detail-${name}`))
 const ISO_WITH_OFFSET = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?[+-]\d\d:\d\d$/
 const SHA = /^[0-9a-f]{40}$/
 
@@ -131,7 +131,7 @@ test('comments come oldest first by default, newest first with direction=desc, a
   assert.deepEqual(times, [...times].sort())
   const desc = body('pull-comments-desc').map((comment) => comment.id)
   assert.deepEqual(desc, [...desc].sort((a, b) => b - a))
-  for (const comment of [...answer.body, ...body('pull-comments-commands')]) {
+  for (const comment of [...answer.body, ...body('pull-comments-commands'), ...body('pull-comments-reply')]) {
     assert.equal(typeof comment.id, 'number')
     assert.match(comment.discussion_id, SHA)
     assert.ok(['pr_comment', 'diff_comment'].includes(comment.comment_type))
@@ -141,7 +141,7 @@ test('comments come oldest first by default, newest first with direction=desc, a
   }
 })
 
-test('operate logs are newest first and record pushes with their commit, but not comments', () => {
+test('operate logs are newest first and log virtual merges and label changes, but not comments', () => {
   const logs = body('pull-operate-logs')
   const times = logs.map((log) => log.created_at)
   assert.deepEqual(times, [...times].sort().reverse())
@@ -150,8 +150,58 @@ test('operate logs are newest first and record pushes with their commit, but not
   // The whole log of a pull request with 13 comments (pull-comments-commands): none is logged.
   assert.equal(logs.length, Number(fixture('pull-operate-logs').headers.total_count))
   assert.deepEqual([...actions].filter((action) => /comment|note/.test(action)), [])
+  // A `commit` entry is not always a push: each `/compile` command was followed by an
+  // "update merge request" (a new virtual merge), while the pull request kept its one commit.
   assert.ok(logs.some((log) => /^update merge request\[.*commit_id: [0-9a-f]{40}\]/.test(log.content)))
+  assert.equal(logs.filter((log) => /^added \d+ commits?/.test(log.content)).length, 0)
+  assert.equal(body('pull-commits').length, 1)
   assert.ok(body('pull-operate-logs-ci-labels').some((log) => log.action === 'label' && /CI:/.test(log.content)))
+})
+
+test('operate logs log a push as "added N commits" with the new head, an acceptance as a gate passing, and a reset by login', () => {
+  const logs = body('pull-operate-logs-reset')
+  const times = logs.map((log) => log.created_at)
+  assert.deepEqual(times, [...times].sort().reverse())
+  const detail = body('pull-detail-accepted')
+  // A push names its commits' short IDs, newest first; the newest push names the head.
+  const pushes = logs.filter((log) => log.action === 'commit' && /^added \d+ commits?, force_push=(?:true|false)\n/.test(log.content))
+  assert.equal(pushes.length, 3)
+  assert.equal(/<li>([0-9a-f]{8}) - /.exec(pushes[0].content)[1], detail.head.sha.slice(0, 8))
+  // The commit_id of an "update merge request" entry is the virtual merge, not the head.
+  const merges = logs.filter((log) => /^update merge request\[/.test(log.content)).map((log) => /commit_id: ([0-9a-f]{40})/.exec(log.content)[1])
+  assert.ok(merges.length > pushes.length)
+  assert.ok(!merges.includes(detail.head.sha))
+  // Accepting is logged by the person who accepted, as a gate passing: user-ca accepted as reviewer and approver.
+  const passes = logs.filter((log) => log.action === 'mr_change' && /^\w+ Gate : pass$/.test(log.content))
+  assert.deepEqual(passes.map((log) => `${log.user.login} ${log.content}`), [
+    'user-ca Approval Gate : pass', 'user-ca Review Gate : pass', 'user-cd Review Gate : pass',
+    'user-ca Approval Gate : pass', 'user-ca Review Gate : pass',
+  ])
+  // The target branch changed (no new commit): a virtual merge, and both of user-ca's acceptances
+  // reset in the same second, by the author, naming the people reset.
+  const resets = logs.filter((log) => /^Reset (?:reviewers|approvers): /.test(log.content))
+  assert.deepEqual(resets.map((log) => log.content), ['Reset reviewers: user-ca', 'Reset approvers: user-ca'])
+  assert.ok(resets.every((log) => log.user.login === detail.user.login && log.created_at === resets[0].created_at))
+  assert.ok(Date.parse(resets[0].created_at) > Date.parse(pushes[0].created_at))
+  // After accepting again, the detail shows both roles accepted, with no acceptance time.
+  const roles = [...detail.assignees, ...detail.approval_reviewers].filter((person) => person.login === 'user-ca')
+  assert.deepEqual(roles.map((person) => [person.accept, person.accept_status]), [[true, undefined], [true, 'approved']])
+  assert.deepEqual(Object.keys(roles[0]).filter((key) => /time|_at$|date/.test(key)), [])
+})
+
+test('a diff comment carries the replies of its thread in reply, outside the top-level count', () => {
+  const answer = fixture('pull-comments-reply')
+  const [review] = answer.body
+  assert.equal(review.comment_type, 'diff_comment')
+  assert.equal(review.reply.length, 1)
+  const [reply] = review.reply
+  assert.deepEqual(Object.keys(reply).sort(), ['body', 'created_at', 'id', 'updated_at', 'user'])
+  assert.notEqual(reply.user.login, review.user.login)
+  assert.ok(Date.parse(reply.created_at) > Date.parse(review.created_at))
+  // The author's push to a commented line is logged in the thread as the author's reply.
+  assert.match(reply.body, /^changed this line on \[[0-9a-f]{8}\]/)
+  // total_count counts top-level comments only (6 on the pull request, 1 reply besides).
+  assert.equal(answer.headers.total_count, '6')
 })
 
 test('pull commits have an author date but no committer date, and /reviews does not exist', () => {

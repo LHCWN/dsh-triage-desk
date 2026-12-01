@@ -43,7 +43,7 @@ test('review requests the viewer has not accepted are awaiting review, each reas
   assert.deepEqual(result.sources.map((source) => `${source.kind}:${source.login}`).sort(), ['org:atomgit-cli', 'org:openHiTLS'])
 })
 
-test('a read is one /user, the two review scopes and created_by_me newest first, assigned issues, mentions, and one detail per review request', async () => {
+test('a read is one /user, the two review scopes and created_by_me newest first, assigned issues, mentions, one detail per review request, and the log and comments of the one I accepted', async () => {
   const { adapter, api } = await setup()
   await adapter.fetch()
   const lists = api.seen.filter((entry) => entry.startsWith('/user/pulls'))
@@ -60,6 +60,9 @@ test('a read is one /user, the two review scopes and created_by_me newest first,
   assert.deepEqual(api.seen.filter((entry) => entry.startsWith('/repos/')).sort(), [
     '/repos/atomgit-cli/cli/pulls/646',
     '/repos/openHiTLS/openhitls/pulls/1881',
+    // Accepted by the viewer: what followed the acceptance decides re-review.
+    '/repos/openHiTLS/openhitls/pulls/1881/comments?direction=desc&per_page=50&page=1',
+    '/repos/openHiTLS/openhitls/pulls/1881/operate_logs?per_page=50&page=1',
     '/repos/openHiTLS/openhitls/pulls/1968',
   ], 'a pull request listed in both scopes is read once')
   assert.ok(api.tokens.every((token) => token === FAKE_TOKEN))

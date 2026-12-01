@@ -158,6 +158,7 @@ window.__ModuleLoader__.load({
       'limit.reposTruncated': 'Branch CI: the {scanned} most recently pushed of {total} repositories',
       'limit.orgsTruncated': 'Organizations: only the first {max} are scanned. Choose them in Settings',
       'limit.history': 'Long pull requests: very old reviews and comments are not read; your latest review always is',
+      'limit.rereviewLog': 'Review requests you accepted: on {pulls}, the newest {entries} log entries show neither your acceptance nor a push, so they are listed under “Awaiting my review”',
       'page.unauthHint': 'gh does not look signed in. Run `gh auth login` in a terminal and refresh.',
       'page.unavailableHint': 'gh was not found. Install the GitHub CLI and sign in with `gh auth login`.',
       'section.reviews': 'Reviews',
@@ -212,7 +213,7 @@ window.__ModuleLoader__.load({
       'settings.subtitle': 'Organization, refresh cadence, section rules, and terminal agents.',
       'settings.connections': 'Connections',
       'settings.gitcodeTitle': 'GitCode (AtomGit)',
-      'settings.gitcodeShows': 'Adds GitCode review requests to “Awaiting my review”; your own GitCode pull requests to “Feedback on my PRs”, “Ready to merge”, “Needs your action” and “CI is failing”; and issues assigned to you and unread mentions to “Needs your action”, next to GitHub’s.',
+      'settings.gitcodeShows': 'Adds GitCode review requests to “Awaiting my review”, and those you accepted that got new commits or a reply from the author to “Awaiting my re-review”; your own GitCode pull requests to “Feedback on my PRs”, “Ready to merge”, “Needs your action” and “CI is failing”; and issues assigned to you and unread mentions to “Needs your action”, next to GitHub’s.',
       'settings.gitcodeSetup': 'Create a personal access token on GitCode (AtomGit), make it available to DSH in one of these ways, then press Check again:',
       'settings.gitcodeSetupEnv': 'Export it in your shell profile:',
       'settings.gitcodeSetupEnvWindows': 'Set it for your user in PowerShell:',
@@ -583,6 +584,7 @@ window.__ModuleLoader__.load({
       'limit.reposTruncated': '分支 CI：检查 {total} 个仓库中最近推送的 {scanned} 个',
       'limit.orgsTruncated': '组织：仅扫描前 {max} 个，可在设置中选择',
       'limit.history': '较长的拉取请求：不读取很早的审核和评论；你最近的审核始终会读取',
+      'limit.rereviewLog': '你已通过的审核请求：其中 {pulls} 个的最近 {entries} 条日志中既没有你的通过记录，也没有推送，因此列在“等待我审核”中',
       'page.unauthHint': 'gh 似乎未登录。请在终端运行 `gh auth login` 后刷新。',
       'page.unavailableHint': '未找到 gh。请安装 GitHub CLI 并运行 `gh auth login` 登录。',
       'section.reviews': '审核',
@@ -637,7 +639,7 @@ window.__ModuleLoader__.load({
       'settings.subtitle': '组织、刷新频率、分类规则与终端智能体。',
       'settings.connections': '连接',
       'settings.gitcodeTitle': 'GitCode（AtomGit）',
-      'settings.gitcodeShows': '与 GitHub 一起，在“等待我审核”中显示 GitCode 的审核请求，在“我的 PR 收到的反馈”“可以合并”“需要你处理”和“CI 失败”中显示你自己的 GitCode 拉取请求，并在“需要你处理”中显示分配给你的议题和未读的提及。',
+      'settings.gitcodeShows': '与 GitHub 一起，在“等待我审核”中显示 GitCode 的审核请求，在“等待我复审”中显示你已通过、之后又有新提交或作者回复的请求，在“我的 PR 收到的反馈”“可以合并”“需要你处理”和“CI 失败”中显示你自己的 GitCode 拉取请求，并在“需要你处理”中显示分配给你的议题和未读的提及。',
       'settings.gitcodeSetup': '在 GitCode（AtomGit）上创建个人访问令牌，用以下任一方式提供给 DSH，然后点击“重新检查”：',
       'settings.gitcodeSetupEnv': '在 shell 配置文件中导出：',
       'settings.gitcodeSetupEnvWindows': '在 PowerShell 中为当前用户设置：',
@@ -4404,6 +4406,8 @@ window.__ModuleLoader__.load({
           return t('limit.orgsTruncated', { max: p.max })
         case 'truncated-history':
           return t('limit.history')
+        case 'rereview-log-truncated':
+          return t('limit.rereviewLog', { pulls: formatCount(p.pulls), entries: formatCount(p.entries) })
         default:
           return String(warning.message || warning.code)
       }

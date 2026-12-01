@@ -131,6 +131,29 @@ function detailRequests(detail) {
 }
 
 /**
+ * Whether a detail read names the viewer (`isMe(login)`) in at least one
+ * role and the viewer accepted every role that names them: GitCode asks
+ * nothing more of them, so only what followed the acceptance can ask for
+ * another look (`./scan.js` reads it).
+ */
+export function viewerAccepted(detail, isMe) {
+  const mine = detailRequests(detail).filter((request) => isMe(request.reviewer.login))
+  return mine.length > 0 && mine.every((request) => request.state === 'accepted')
+}
+
+/**
+ * The state of the viewer's review of a pull request they accepted:
+ * `changes-requested` when an approval of theirs reads rejected
+ * (`accept_status`; whether GitCode keeps `accept` true then is to be
+ * confirmed, #84), else `approved`.
+ */
+export function viewerReviewState(detail, isMe) {
+  const rejected = (Array.isArray(detail.approval_reviewers) ? detail.approval_reviewers : [])
+    .some((entry) => isMe(loginOf(entry) || '') && typeof entry.accept_status === 'string' && /reject/i.test(entry.accept_status))
+  return rejected ? 'changes-requested' : 'approved'
+}
+
+/**
  * The merge gates of `mergeable_state` (detail reads only, #70) as the
  * classifier's gate names. Every field ending in `_passed` is a gate: one
  * GitCode adds later counts as `policy`, so it blocks instead of being
@@ -259,6 +282,101 @@ export function commentFact(comment) {
 }
 
 /**
+ * A review request's comments (`rows`, any order) as `Comment`s, each thread
+ * flattened: a comment's `reply` list holds the replies of its thread (#74,
+ * `pull-comments-reply`), which GitCode does not list on their own. A reply
+ * answers the comment before it in the thread (`replyTo`), as GitCode shows
+ * a thread. The viewer's logins (`isMe`) are spelled as `viewer`, so the
+ * classifier knows them in any case.
+ * @returns {import('../../classify.js').Comment[]}
+ */
+export function threadComments(rows, isMe, viewer) {
+  const fact = (row) => {
+    const comment = commentFact(row)
+    return comment !== null && comment.author !== null && isMe(comment.author.login) ? { ...comment, author: { ...comment.author, login: viewer } } : comment
+  }
+  const comments = []
+  for (const row of rows) {
+    const first = fact(row)
+    if (first === null) continue
+    comments.push(first)
+    const replies = (Array.isArray(row.reply) ? row.reply : []).map(fact).filter((reply) => reply !== null)
+      .sort((a, b) => (a.at || '').localeCompare(b.at || ''))
+    let previous = first
+    for (const reply of replies) {
+      comments.push({ ...reply, replyTo: previous.author && previous.author.login })
+      previous = reply
+    }
+  }
+  return comments
+}
+
+/** A push in a pull request's log: "added N commit(s)" (#74). An "update merge request" entry is a new virtual merge, which GitCode also logs without a push (`/compile`, a target-branch change). */
+const PUSH = /^added \d+ commits?\b/i
+/**
+ * An acceptance, logged by the person who accepted: "Review Gate : pass",
+ * "Approval Gate : pass" (#74); a tester's "Test Gate : pass" is assumed and
+ * to be confirmed (#84). Any other gate is not the viewer's acceptance.
+ */
+const ACCEPTANCE = /^\s*(?:review|approval|test) gate\s*:\s*pass\s*$/i
+/** The newest of UTC ISO times (they order as text), skipping nulls; null for none. */
+export const latestIso = (...times) => times.reduce((newest, at) => (at !== null && at !== undefined && (newest === null || at > newest) ? at : newest), null)
+
+/** How long after a logged push the virtual merges GitCode logs with it can come. */
+const PUSH_MERGES_MS = 60_000
+/** The short ID of the newest commit a push entry names (its first `<li>`). */
+const PUSHED_COMMIT = /<li>\s*([0-9a-f]{7,40})\b/i
+
+/**
+ * What a pull request's log (`operate_logs` entries) says for a re-review,
+ * each time UTC ISO or null: `pushedAt`, the newest push by someone other
+ * than the viewer (`isMe`), `pushedSha`, the newest commit that push named,
+ * `merges`, the times of every `commit` entry by someone else (a push GitCode
+ * logs only as a new virtual merge is one of these), and `acceptedAt`, the
+ * viewer's newest acceptance. `since` is the facts of the pages read before
+ * (newer entries), which these add to.
+ */
+export function logFacts(entries, isMe, since = { pushedAt: null, pushedSha: null, merges: [], acceptedAt: null }) {
+  let { pushedAt, pushedSha, acceptedAt } = since
+  const merges = [...since.merges]
+  for (const entry of entries) {
+    if (!isObject(entry) || typeof entry.content !== 'string') continue
+    const at = utcIso(entry.created_at)
+    const login = loginOf(entry.user)
+    const mine = login !== null && isMe(login)
+    if (entry.action === 'commit' && !mine) {
+      if (at !== null) merges.push(at)
+      if (PUSH.test(entry.content) && latestIso(pushedAt, at) !== pushedAt) {
+        pushedAt = at
+        const named = PUSHED_COMMIT.exec(entry.content)
+        pushedSha = named === null ? null : named[1].toLowerCase()
+      }
+    }
+    if (entry.action === 'mr_change' && mine && ACCEPTANCE.test(entry.content)) acceptedAt = latestIso(acceptedAt, at)
+  }
+  return { pushedAt, pushedSha, merges, acceptedAt }
+}
+
+/**
+ * When the head of a pull request at `headSha` became current, judged
+ * against the viewer's review at `reviewAt`, from its log facts
+ * (`logFacts`): the newest push, unless the head is not the commit that push
+ * named. GitCode then logged the push only as one of the virtual merges
+ * since (a force push, a rebase, #74), alongside those of `/compile` or a
+ * target change: when all of them followed the review, the first does; when
+ * none did, the push is older than the review; otherwise which one was the
+ * push can't be told, and the answer is `undefined`.
+ */
+export function headTime(log, headSha, reviewAt) {
+  const unnamed = log.pushedSha !== null && typeof headSha === 'string' && !headSha.toLowerCase().startsWith(log.pushedSha)
+  // GitCode logs a virtual merge a second before and after each push (#74, `pull-operate-logs-reset`): those are the push's own.
+  const ownUntil = unnamed ? Date.parse(log.pushedAt) + PUSH_MERGES_MS : 0
+  const since = unnamed ? log.merges.filter((at) => Date.parse(at) > ownUntil) : []
+  if (since.length === 0 || since.every((at) => at <= reviewAt)) return log.pushedAt
+  return since.every((at) => at > reviewAt) ? since.reduce((first, at) => (at < first ? at : first)) : undefined
+}
+
+/**
  * A GitCode pull request as a `PullFact`. `row` is the `/user/pulls` row,
  * `detail` its detail read or null when that read failed, `roles` the
  * roles the listing scopes imply for the viewer, and `me` the viewer's logins.
@@ -272,6 +390,12 @@ export function commentFact(comment) {
  * nowhere, or was not read, the scope's role is added with an unknown state,
  * so the row is shown rather than lost. Which role each scope returns is to
  * be confirmed from real use (#84).
+ *
+ * For a review request the viewer accepted, `extra` adds what followed the
+ * acceptance (`./scan.js`): `reviews` (the viewer's last action as one
+ * review), `headAt` (the newest push) and `comments`; or `unconfirmed`, when
+ * those reads failed, which makes the viewer's accepted roles unknown, so the
+ * row is shown under review rather than lost.
  * @returns {import('../../classify.js').PullFact | null}
  */
 export function pullFact(row, detail, roles, me, extra = {}) {
@@ -281,8 +405,15 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   const stale = extra.stale || {}
   // A previous read's detail serves the gates and roles only; the fresh row shows the rest.
   const source = detail !== null && !stale.gates ? detail : row
-  const requests = detail === null ? [] : detailRequests(detail)
-  const named = requests.some((request) => me.includes(request.reviewer.login))
+  // The viewer's roles are spelled as `me[0]`: GitCode logins compare without
+  // case, the classifier's do not. Unconfirmed, an accepted one is unknown.
+  const mine = (login) => me.some((each) => each.toLowerCase() === login.toLowerCase())
+  const requests = (detail === null ? [] : detailRequests(detail)).map((request) => (!mine(request.reviewer.login) ? request : {
+    ...request,
+    reviewer: { ...request.reviewer, login: me[0] },
+    state: extra.unconfirmed && request.state === 'accepted' ? null : request.state,
+  }))
+  const named = requests.some((request) => request.reviewer.login === me[0])
   if (!named) for (const role of roles) requests.push({ role, reviewer: { type: 'user', login: me[0] }, state: null })
   const head = source.head || row.head || {}
   // The list row's `mergeable` can be stale (#70): gates come from the detail only.
@@ -304,12 +435,13 @@ export function pullFact(row, detail, roles, me, extra = {}) {
     draft: typeof source.draft === 'boolean' ? source.draft : null,
     headRef: typeof head.ref === 'string' ? head.ref : null,
     headSha: typeof head.sha === 'string' ? head.sha : (row.diff_refs && typeof row.diff_refs.head_sha === 'string' ? row.diff_refs.head_sha : null),
-    // Not in the list row or the detail read.
-    headAt: null,
+    // Not in the list row or the detail read: the push log's, for review requests the viewer accepted.
+    headAt: extra.headAt || null,
     approved: decision === 'APPROVED' ? true : decision === 'REVIEW_REQUIRED' ? false : null,
     requests,
-    // GitCode has no reviews list (#70: `/pulls/{n}/reviews` is a 404).
-    reviews: [],
+    // GitCode has no reviews list (#70: `/pulls/{n}/reviews` is a 404): the
+    // viewer's acceptance and comments stand in for their review.
+    reviews: extra.reviews || [],
     comments: extra.comments || [],
     mergeability: { blockers, unknown: [...new Set(unknown)] },
     checks: extra.checks || { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false },

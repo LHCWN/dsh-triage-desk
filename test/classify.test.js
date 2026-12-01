@@ -173,6 +173,34 @@ test('a new head after my review asks for a re-review; an author reply does too'
   assert.equal(sections.rereview[0].myReview.state, 'COMMENTED')
 })
 
+test('GitCode-shaped re-review facts: an acceptance without a commit is compared with the push time, and a thread reply names me', () => {
+  // GitCode has no reviews list: the adapter makes the viewer's acceptance one
+  // approving review with no commit, the newest push the head's time, and a
+  // reply in a thread the viewer wrote in a comment replying to the viewer.
+  const accepted = { author: person('me'), state: 'approved', at: '2026-01-06T10:00:00Z', commit: null }
+  const gitcode = (number, fields) => pullFact({
+    id: `gitcode:pr:group/app#${number}`, repo: 'group/app', number, headSha: 'head-sha', headAt: null,
+    requests: [userRequest('me', 'approver', 'accepted')], reviews: [accepted], ...fields,
+  })
+  const sections = classify(facts({
+    pulls: [
+      gitcode(1, { headAt: '2026-01-07T09:00:00Z' }),
+      gitcode(2, { comments: [{ author: person('alice'), at: '2026-01-07T09:00:00Z', body: 'fixed', replyTo: 'me' }] }),
+      // A push before the acceptance, and no push at all: nothing new.
+      gitcode(3, { headAt: '2026-01-06T09:00:00Z' }),
+      gitcode(4),
+      // Accepted but open again (a reset): awaiting review, as any open approver request.
+      gitcode(5, { requests: [userRequest('me', 'approver', 'pending')], headAt: '2026-01-07T09:00:00Z' }),
+    ],
+  }), SETTINGS, NOW)
+  assert.deepEqual(reasons(sections), {
+    review: ['gitcode:pr:group/app#5 review-requested'],
+    rereview: ['gitcode:pr:group/app#1 changes-after-my-review', 'gitcode:pr:group/app#2 author-replied'],
+  })
+  assert.equal(sections.rereview[0].reasonDetail, 'new head head-sh committed 2026-01-07T09:00:00Z; your last action was 2026-01-06T10:00:00Z')
+  assert.deepEqual(sections.rereview[0].myReview, { state: 'APPROVED', submittedAt: '2026-01-06T10:00:00Z' })
+})
+
 test('my pull request with requested changes and a conflict needs feedback; a mention needs a reply', () => {
   const sections = classify(facts({
     pulls: [pullFact({
