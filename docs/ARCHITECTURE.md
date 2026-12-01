@@ -217,7 +217,8 @@ files `npm pack` ships and fails on a missing one.
   reads an ISO time without a zone in GitCode's `+08:00`, and `gitcodeTime`,
   which writes one there; identity fields
   only, never an email), `connection.js` (the Settings
-  card's state: `checkGitcodeConnection`, `noteGitcodeRead`), `settings.js`
+  card's state: `checkGitcodeConnection`, `noteGitcodeRead`; `selfHosted`
+  from `credential.js`'s `PUBLIC_HOSTS`), `settings.js`
   (`gitcodeSettings`), `links.js` (`parseGitcodeUrl`, both web hosts),
   `slug.js` (nested owners), and its launch module ([Launching](#launching)):
   `launch.js` (`gitcodeLaunch`: the public web hosts as links and remote
@@ -792,7 +793,8 @@ an older host sends none, and the client then shows no credential line; the
 client asks about the forges of the inbox's sources (Settings) or of the rows
 it launches (launch menu), so a GitHub-only setup costs the host no lookup.
 `promptForges` (`{ id, label }` of each forge with its own built-in texts)
-adds a note under the scenario editor's preview; absent, none is shown.
+adds a note under the scenario editor's preview for those of them the inbox
+has sources of; absent, none is shown.
 `supportsForgeSettings` gates the `forges` key of a save: the client sends
 GitHub's block as `forges.github` only to a host that advertises it, else
 the top-level `orgs`/`includePersonal`, since an older host answers an

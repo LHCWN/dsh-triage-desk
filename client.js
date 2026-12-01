@@ -145,6 +145,7 @@ window.__ModuleLoader__.load({
       'limits.learnMore': 'How large organizations work',
       'limit.sourceDegraded': 'Pull requests: the {max} most recently updated in each list',
       'limit.prsTruncated': '{list}: the {read} most recently updated of {total}',
+      'limit.prsTruncatedRecent': '{list}: the {read} most recently updated',
       'limit.list.reviewRequested': 'Review requests',
       'limit.list.reviewedBy': 'Pull requests you reviewed',
       'limit.list.authored': 'Your pull requests',
@@ -225,6 +226,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeCheck': 'Check again',
       'settings.gitcodeConnected': 'Connected as @{login}',
       'settings.gitcodeSource': 'Token from {source}',
+      'settings.gitcodeHost': 'Self-hosted GitCode at {host}, set by GC_HOST.',
       'settings.gitcodeWhere.process': '{variable} in DSH’s environment',
       'settings.gitcodeWhere.shell': '{variable} in your shell profile',
       'settings.gitcodeWhere.user': '{variable} in your user environment',
@@ -574,6 +576,7 @@ window.__ModuleLoader__.load({
       'limits.learnMore': '大型组织的处理方式',
       'limit.sourceDegraded': '拉取请求：每个列表显示最近更新的 {max} 个',
       'limit.prsTruncated': '{list}：显示 {total} 个中最近更新的 {read} 个',
+      'limit.prsTruncatedRecent': '{list}：显示最近更新的 {read} 个',
       'limit.list.reviewRequested': '审核请求',
       'limit.list.reviewedBy': '你审核过的拉取请求',
       'limit.list.authored': '你的拉取请求',
@@ -654,6 +657,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeCheck': '重新检查',
       'settings.gitcodeConnected': '已连接为 @{login}',
       'settings.gitcodeSource': '令牌来自{source}',
+      'settings.gitcodeHost': '自托管 GitCode：{host}，由 GC_HOST 指定。',
       'settings.gitcodeWhere.process': ' DSH 环境中的 {variable}',
       'settings.gitcodeWhere.shell': ' shell 配置文件中的 {variable}',
       'settings.gitcodeWhere.user': '用户环境变量 {variable}',
@@ -1345,8 +1349,10 @@ window.__ModuleLoader__.load({
       .adx-gitcode-command { padding: 2px 6px; border-radius: 6px; background: var(--adx-hairline-soft);
                              font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
       .adx-gitcode-orgs { display: flex; flex-wrap: wrap; gap: 4px 0; }
-      .adx-forge-mark { display: inline-flex; align-items: center; padding: 0 5px; border: 1px solid var(--adx-hairline-soft);
+      .adx-forge-mark { display: inline-flex; align-items: center; margin-inline-end: 6px; padding: 0 5px; border: 1px solid var(--adx-hairline-soft);
                         border-radius: 4px; font-size: 10px; line-height: 16px; font-weight: 600; color: var(--adx-ink-2); }
+      /* A badge like the source pill after it: no " · " before that pill, which would draw inside it. */
+      .adx-row-meta > .adx-forge-mark + span::before { content: none; }
       .adx-form-head { display: flex; align-items: center; gap: 8px; }
       .adx-form-head h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
       .adx-form-back { font-size: 13px; line-height: 20px; color: var(--adx-ink-2); }
@@ -1639,6 +1645,7 @@ window.__ModuleLoader__.load({
       return t('time.days', { n: Math.round(hours / 24) })
     }
 
+    /** The slug without its top-level namespace (the source pill names it when shown); a nested owner keeps its lower groups (`group/team/repo` → `team/repo`). */
     function shortRepo(repo) {
       if (typeof repo !== 'string') return ''
       const slash = repo.indexOf('/')
@@ -3740,7 +3747,9 @@ window.__ModuleLoader__.load({
         (entry) => entry.id !== 'triage-issue' || item.kind === 'issue',
       )
       const hasUrl = isGithubUrl(item.url)
-      // A GitHub row also needs its github.com link, as before forges.
+      // A GitHub row also needs its github.com link, as before forges; only a
+      // forge the host can't launch from is named in the button's title.
+      const forgeLaunches = launchableForge(config, item, forgeOf(item) === 'github')
       const launchable = launchableForge(config, item, hasUrl) && (forgeOf(item) !== 'github' || hasUrl)
       const triggerRef = useRef(null)
       const menuRef = useRef(null)
@@ -3971,7 +3980,7 @@ window.__ModuleLoader__.load({
                 ref: triggerRef,
                 className: 'adx-icon-btn adx-launch-btn',
                 'data-active': menuOpen ? 'true' : 'false',
-                title: launchable ? t('launch.title') : t('launch.forgeUnavailable', { forge: forgeLabel || forgeOf(item) }),
+                title: forgeLaunches ? t('launch.title') : t('launch.forgeUnavailable', { forge: forgeLabel || forgeOf(item) }),
                 'aria-label': t('launch.title'),
                 'aria-haspopup': config?.supportsEditablePrompt ? 'dialog' : 'menu',
                 'aria-expanded': menuOpen ? 'true' : 'false',
@@ -4426,6 +4435,8 @@ window.__ModuleLoader__.load({
         case 'source-degraded':
           return t('limit.sourceDegraded', { max: formatCount(p.max) })
         case 'prs-truncated':
+          // GitCode's lists may not say how many rows they hold.
+          if (typeof p.total !== 'number') return t('limit.prsTruncatedRecent', { list: t('limit.list.' + p.list), read: formatCount(p.read) })
           return t('limit.prsTruncated', { list: t('limit.list.' + p.list), read: formatCount(p.read), total: formatCount(p.total) })
         case 'branch-scan-narrowed':
           // No repository to check, not repositories that failed to load.
@@ -5440,6 +5451,9 @@ window.__ModuleLoader__.load({
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'state', title: gitcode.message || undefined }, text))
         }
         rows.push(h('p', { className: 'adx-form-note', key: 'source' }, t('settings.gitcodeSource', { source: gitcodeSource(gitcode) })))
+        if (gitcode.selfHosted === true && gitcode.host) {
+          rows.push(h('p', { className: 'adx-form-note', key: 'host' }, t('settings.gitcodeHost', { host: gitcode.host })))
+        }
         const expires = gitcode.expiresAt ? Date.parse(gitcode.expiresAt) : NaN
         if (expires - Date.now() < GITCODE_EXPIRY_WARNING_MS) {
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'warning', key: 'expires' },
@@ -5477,6 +5491,9 @@ window.__ModuleLoader__.load({
       const renderScenarios = () => {
         const builtinIds = builtinScenarioIds()
         const linkFirst = !config.supportsEditablePrompt && form.scenarios.length > 0 && form.scenarios[0] !== undefined && form.scenarios[0].id === 'link'
+        // Only forges the inbox has sources of: a GitHub-only setup reads nothing about GitCode here.
+        const inUse = sourceForges(state)
+        const previewForges = configList(config, 'promptForges').filter(({ id }) => inUse.includes(id))
         const rows = form.scenarios.map((scenario, index) => {
           const isLink = !config.supportsEditablePrompt && scenario.id === 'link'
           const isBuiltin = builtinIds.has(scenario.id)
@@ -5604,10 +5621,10 @@ window.__ModuleLoader__.load({
                   { className: 'adx-scenario-preview' },
                   h('summary', null, t('settings.scenarioPreview')),
                   h('pre', null, scenarioPreviewText(scenario, configValue(config, 'labels'))),
-                  // The preview is a GitHub row's; forges with their own texts render their rows their own way.
-                  configList(config, 'promptForges').length > 0
+                  // The preview is a GitHub row's; forges in use with their own texts render their rows their own way.
+                  previewForges.length > 0
                     ? h('p', { className: 'adx-form-note' }, t('settings.scenarioPreviewForges',
-                      { forges: configList(config, 'promptForges').map(({ label }) => label).join(', ') })) : null,
+                      { forges: previewForges.map(({ label }) => label).join(', ') })) : null,
                 ),
                 h(
                   'div',

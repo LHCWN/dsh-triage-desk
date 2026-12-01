@@ -156,7 +156,8 @@ template with an existing local agent override, **Use machine default** clears i
 For a local repository with several working copies, open **Launch environments**,
 select **This computer**, and expand **Repository overrides**. Add the repository
 and the local folder to use. Choosing a Git working copy with **Repository**
-empty fills in its GitHub name. Save one folder per repository. For example,
+empty fills in its repository: `owner/repo` for GitHub, `gitcode:owner/repo`
+for GitCode. Save one folder per repository. For example,
 `Acme/App` and `acme/app` refer to the same repository. The collapsed section
 shows the number of overrides.
 
@@ -256,8 +257,9 @@ commit). Open issues assigned to you, and mentions from the last 30 days that
 are still unread on GitCode, go to **Needs your action**; snooze a mention you
 answered without opening it there. GitHub keeps working as before, and a GitHub-only setup shows
 nothing new apart from a collapsed GitCode line in Settings. New issues come
-from GitHub only for now, and CI that an external bot reports only through
-labels or comments isn't read. GitCode keeps no list of reviews, so a
+from GitHub only for now, CI that an external bot reports only through
+labels or comments isn't read, and GitCode requests don't go through
+`HTTPS_PROXY`. GitCode keeps no list of reviews, so a
 re-review comes from its log of pushes and acceptances and from the comments;
 a request whose acceptance GitCode reset is open again and goes back to
 **Awaiting my review**.
