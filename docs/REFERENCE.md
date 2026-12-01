@@ -394,7 +394,9 @@ reset:
   acceptance by the person accepting, as "Review Gate : pass", "Approval
   Gate : pass" or, for a tester, "Test Gate : pass" (other gates don't
   count); the detail read has no acceptance time. An approval of yours
-  that reads rejected (`accept_status`) is shown as requested changes.
+  that reads rejected (`accept_status`) is shown as requested changes (no
+  rejection has been recorded, so whether GitCode keeps `accept` true then
+  isn't known).
 - *New commits since your review*: a push after your review, logged as
   "added N commit(s)" with the commits it added. Pushes you made yourself
   don't count. An "update merge request" entry alone is not a push: GitCode
@@ -607,7 +609,10 @@ exact read and write commands against a local server on Linux, Windows
 (`curl.exe` from PowerShell 5.1) and macOS in CI, and checks the raw request:
 the header line exact, with no carriage return or byte-order mark, the token
 in no process's arguments, a redirect not followed, and a Chinese body file
-arriving byte for byte.
+arriving byte for byte. The write commands (an inline comment's `position`,
+a reply in a discussion, a Chinese comment posted from Windows) have run
+only against that local server, never against GitCode itself, and which
+shell a DSH chat on Windows runs commands in hasn't been checked.
 
 *To be confirmed from real use* ([#84](https://github.com/LHCWN/dsh-triage-desk/issues/84)):
 `gc api` / `gitcode api` and the `gc` login file with an installed CLI on
