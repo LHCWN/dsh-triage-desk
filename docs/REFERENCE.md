@@ -80,7 +80,16 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
   checks pass.
 - **Needs your action** includes PRs with a merge conflict alone, issues assigned
   to you, and unanswered mentions. When a PR has both feedback and a conflict,
-  its feedback row also shows the conflict.
+  its feedback row also shows the conflict. A GitHub mention is unanswered
+  while none of its latest five comments is yours, or a person's comment is
+  newer than your last one. A comment from a bot account (GitHub's `Bot`
+  author type) is neither a person's comment nor your reply, so a bot's
+  comment after your reply, such as a CI notice, doesn't bring the mention
+  back, even one that @-mentions you. If your agent replies through a GitHub
+  App, add its login to `meLogins` so its comments count as your reply. The
+  search doesn't say who wrote the mention, so an item a bot mentioned you
+  in is listed until you reply, as one a person did. GitCode's mentions are
+  unread notifications instead ([GitCode](#gitcode-atomgit)).
 - **CI is failing**: red checks on your PRs and on branches, in personal and
   organization repositories: a red default branch of a repository you administer
   or maintain, and any red branch (the default one included) whose latest commit
@@ -469,7 +478,10 @@ number in one repository are two rows.
   (`…/issues/<n>` or `…/merge_requests/<n>`, nested owners included); a link
   to anything else, such as a commit or an organization page, is skipped.
   The row's title is the notification's text with its HTML removed, and its
-  author is the person who mentioned you.
+  author is the person who mentioned you. No comments are read with it, so
+  there is no bot comment to ignore. A mention by an account recognised as a
+  bot is still a row, as on GitHub, and its author is marked as a bot; one by
+  a bot whose login is in `meLogins` is yours and isn't shown.
 - Several mentions of one item are one row, at the newest. A mention of an
   issue or pull request that is already in *Needs your action* (assigned to
   you, or your pull request in conflict) adds no second row; an assigned
