@@ -64,7 +64,7 @@ adapterContract({
   failures: [
     { name: 'no token found', code: 'unauthenticated', fixture: { found: null } },
     { name: 'a made-up or expired token', code: 'credential-rejected', fixture: failing('/user', 'error-invalid-token') },
-    { name: 'a token without the pull request permission', code: 'forbidden', fixture: failing('/user/pulls', 'error-forbidden') },
+    { name: 'a token without the pull request permission', code: 'forbidden', fixture: failing('/user/pulls', 'error-scope-pr') },
     { name: 'a 429', code: 'rate-limit', fixture: answering('/user', 429, { error_code: 429, error_code_name: 'UN_KNOW', error_message: 'Limited account', trace_id: 'x' }, { 'retry-after': '30' }) },
     { name: 'an unreachable host', code: 'network', fixture: throwing(new ForgeError('network', 'GitCode could not be reached (ENOTFOUND)', { reason: 'network' })) },
     { name: 'a refused redirect', code: 'server', fixture: throwing(new ForgeError('server', 'redirect refused', { reason: 'redirect' })) },

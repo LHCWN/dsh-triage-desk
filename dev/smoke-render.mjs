@@ -3052,12 +3052,16 @@ const openSettings = async (harness, t = (key) => key) => {
   // Each broken state opens the card and says what is wrong in its own words.
   const cases = [
     [gitcodeState('rejected'), 'settings.gitcodeStatus.rejected', 'settings.gitcodeRejected:settings.gitcodeWhere.shell:GITCODE_TOKEN'],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'all_pr' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.all_pr'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_pr' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.read_pr'],
     [gitcodeState('rate-limited', { retryAt: '2026-01-01T10:30:00.000Z' }), 'settings.gitcodeStatus.rate-limited', 'settings.gitcodeRateLimited:'],
     [gitcodeState('unreachable', { message: 'GitCode could not be reached (ENOTFOUND)' }), 'settings.gitcodeStatus.unreachable', 'settings.gitcodeUnreachable'],
     [gitcodeState('error', { message: 'GitCode answered HTTP 502' }), 'settings.gitcodeStatus.error', 'settings.gitcodeError:GitCode answered HTTP 502'],
     [gitcodeState('connected', { login: 'gc-user', orgs: [], expiresAt: '2026-01-05T00:00:00.000Z' }), null, 'settings.gitcodeExpiresSoon:'],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'all_groups' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.all_groups'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_groups' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.read_groups'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_note' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.read_note'],
+    // A scope GitCode names that the card has no words for is shown as GitCode spells it.
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_projects' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermissionScope:read_projects'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: null }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermissionUnknown'],
   ]
   for (const [connection, summary, detail] of cases) {
     const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig, clock: { now: Date.parse('2026-01-01T09:00:00.000Z') } })

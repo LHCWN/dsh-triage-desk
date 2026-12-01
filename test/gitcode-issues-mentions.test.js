@@ -217,10 +217,12 @@ test('a failed assigned-issue read loses only the issues, with a warning; mentio
   assert.match(result.warnings[0].message, /^GitCode assigned issues: /)
 })
 
-test('a 403 on assigned issues names the issue permission', async () => {
-  const { adapter } = await setup({ override: (path) => (path === '/user/issues' ? { status: 403, headers: {}, body: recorded('error-forbidden').body } : undefined) })
-  const result = await adapter.fetch()
-  assert.match(result.warnings[0].message, /all_issue/)
+test('a 403 on assigned issues names the issue permission as the token page does', async () => {
+  for (const name of ['error-scope-issue', 'error-forbidden']) {
+    const { adapter } = await setup({ override: (path) => (path === '/user/issues' ? { status: 403, headers: {}, body: recorded(name).body } : undefined) })
+    const result = await adapter.fetch()
+    assert.match(result.warnings[0].message, /lacks a permission: read-only access to issues \(read_issue\)/, `${name}: from the body, else from the endpoint`)
+  }
 })
 
 test('the organization filter and the personal toggle apply to issues and mentions before their cap of 50', async () => {

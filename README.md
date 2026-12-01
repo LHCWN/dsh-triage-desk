@@ -276,8 +276,11 @@ request lists, so they are found through your GitCode pull request
 notifications: a request to test shows up while its notification is less
 than 30 days old.
 
-1. Create a personal access token on GitCode (AtomGit) with read access to
-   your user, organizations, pull requests, issues, notifications and Actions ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).
+1. Create a personal access token on GitCode (AtomGit) ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).
+   On the token page, set **Users** and **Organizations** to Read-only, and give
+   it read-only access to pull requests (`read_pr`), issues (`read_issue`) and
+   notes, that is comments and logs (`read_note`), plus read access to GitCode
+   Actions. Notifications need nothing more.
 2. Make it available where DSH starts, in one of these ways:
    - export `GITCODE_TOKEN` (or `GC_TOKEN`, or `ATOMGIT_TOKEN`) in your shell
      profile, such as `~/.zshrc`; DSH finds it even when started from the dock

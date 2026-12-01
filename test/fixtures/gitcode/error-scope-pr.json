@@ -1,0 +1,11 @@
+{
+  "request": "GET /api/v5/user/pulls?state=open&sort=updated&direction=desc&scope=need_my_review&per_page=1&page=1",
+  "status": 403,
+  "headers": {},
+  "body": {
+    "error_code": 403,
+    "error_code_name": "UN_KNOW",
+    "error_message": "CH.00000403 authByApiAuthScopeHeader failed, requested scope:read_pr is not covered",
+    "trace_id": "00700b789cf0806062d83564e41304e1"
+  }
+}

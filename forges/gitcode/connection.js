@@ -103,11 +103,12 @@ export async function checkGitcodeConnection({ account, transport, clock, refres
 
 /**
  * The permissions a successful inbox read proves: it fails without them
- * (`/user`, `/user/pulls` and pull request details). Assigned issues
- * (`all_issue`), notifications and Actions runs only warn when forbidden, so
- * a read proves nothing about them.
+ * (`/user`, `/user/pulls` and pull request details). Organizations
+ * (`read_groups`) are read by a check only. Assigned issues (`read_issue`),
+ * comments and logs (`read_note`), notifications and Actions runs only warn
+ * when forbidden, so a read proves nothing about them.
  */
-const READ_PERMISSIONS = ['all_user', 'all_pr']
+const READ_PERMISSIONS = ['read_user', 'read_pr']
 
 /**
  * Keeps the account's status in step with inbox reads made with

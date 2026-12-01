@@ -186,7 +186,8 @@ files `npm pack` ships and fails on a missing one.
   (`createGitcodeClient`, whose `get(path, query, { api })` reads `v5` or
   GitCode Actions' `v8`; `createRequestLimiter` under half of the documented
   per-user limits, with `usedThisHour()`; `gitcodeError` over GitCode's error shapes,
-  `Retry-After`), `scan.js` (`scanGitcode`, every request `CONCURRENCY` at
+  `Retry-After`, and a 403's missing scope, taken from GitCode's "requested
+  scope:… is not covered" or else from the endpoint), `scan.js` (`scanGitcode`, every request `CONCURRENCY` at
   a time: `/user` and six lists, the two review scopes and `created_by_me`
   of `/user/pulls` (`need_my_review` lists approvers, `need_my_approve`
   assignees), `/user/issues?filter=assigned&state=open`, unread
