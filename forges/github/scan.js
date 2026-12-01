@@ -617,9 +617,9 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
       }
       state.issueData = { ...state.issueData, newIssues: null }
     }
-    for (const { pr } of state.pulls.values()) countTruncated(pr, truncated)
+    for (const { pr } of state.pulls.values()) countTruncated(pr, truncated, meLogins)
     const search = state.issueData || {}
-    for (const node of nodesOf(search.mentions)) countMentionTruncated(node, truncated)
+    for (const node of nodesOf(search.mentions)) countMentionTruncated(node, truncated, meLogins)
     if (['assignedIssues', 'newIssues', 'mentions'].some((alias) => search[alias] && search[alias].pageInfo && search[alias].pageInfo.hasNextPage)) {
       truncated.search += 1
     }

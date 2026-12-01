@@ -182,11 +182,14 @@ const PULL_FIELDS = [
   { ...PULL, path: ['reviewThreads', 'nodes', 'comments', 'nodes', 'author'], field: '__typename', nodes: authorsOf((pr) => nodesOf(pr.reviewThreads).flatMap(commentsOf)) },
 ]
 
-/** A mention's comment authors' types and comment bodies, by its type's fragment. */
-const MENTION_FIELDS = [
-  { fragment: 'fragment MentionIssue', matches: (node) => !isPullNode(node) },
-  { fragment: 'fragment MentionPull', matches: isPullNode },
-].flatMap((type) => [{ ...type, ...COMMENT_AUTHORS }, { ...type, ...COMMENT_BODIES }])
+/** An issue's author type, a mention's comment authors' types and comment bodies, by its type's fragment. */
+const ISSUE_FIELDS = [
+  { fragment: 'fragment IssueNode', matches: (node) => !isPullNode(node), path: ['author'], field: '__typename', nodes: (node) => (node.author ? [node.author] : []) },
+  ...[
+    { fragment: 'fragment MentionIssue', matches: (node) => !isPullNode(node) },
+    { fragment: 'fragment MentionPull', matches: isPullNode },
+  ].flatMap((type) => [{ ...type, ...COMMENT_AUTHORS }, { ...type, ...COMMENT_BODIES }]),
+]
 
 /** Whether a selection set names `field` (outside its nested selections' names). */
 const selects = (selection, field) => new RegExp(`(?:^|[^\\w$])${field}(?!\\w)`).test(selection)
@@ -267,7 +270,7 @@ export function fakeCtx(answers = {}) {
     }
     if (operation === 'IssueSearch') {
       calls.push('issues:' + login)
-      return asSelected(query, reply(answers.issues, () => issueData(), login, vars, spec), MENTION_FIELDS)
+      return asSelected(query, reply(answers.issues, () => issueData(), login, vars, spec), ISSUE_FIELDS)
     }
     if (operation === 'PullSearchPage') {
       calls.push('page:' + login)

@@ -60,6 +60,7 @@
  * under review.
  */
 
+import { commentsBy } from '../../classify.js'
 import { ForgeError } from '../contract.js'
 import { checksOf, gitcodeTime, headTime, issueFact, latestIso, logFacts, loginOf, mentionFact, namesViewer, notifiedPull, pullFact, pullRepo, threadComments, utcIso, viewerAccepted, viewerReviewState, viewerRoles } from './facts.js'
 import { parseGitcodeUrl } from './links.js'
@@ -749,19 +750,19 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   }
   // Every comment with its thread, kept as the newest from a person: the
   // viewer's own (answered) or someone else's (newer than the viewer's last,
-  // so feedback). This mirrors the feedback rule in `classify.js`. A reply
-  // in any thread counts like a top-level comment.
+  // so feedback). A reply in any thread counts like a top-level comment.
   const readComments = async (pull) => {
     if (commentsBlocked()) return
     try {
       const { rows, complete } = await readThreads(pull)
       if (aborted()) return
       // Threads flattened, with no author to answer the viewer: their own.
-      // Bots are ignored (`classify.js`), unless the viewer named one in
+      // The classifier's split drops bots unless the viewer named one in
       // `meLogins`: `threadComments` spells the viewer's logins as `me[0]`.
-      const newest = threadComments(rows, viewerIs, me[0])
-        .filter((comment) => comment.author !== null && (comment.author.isBot !== true || comment.author.login === me[0]) &&
-          !commandsOnly(comment.body) && !pushNote(comment.body))
+      // The viewer's comments come first, so a person's comment in the same
+      // second as the viewer's is answered, as the classifier counts a tie.
+      const { mine, others } = commentsBy(threadComments(rows, viewerIs, me[0]), new Set([me[0]]))
+      const newest = [...mine, ...others].filter((comment) => !commandsOnly(comment.body) && !pushNote(comment.body))
         .reduce((kept, comment) => (kept === null || (comment.at || '') > (kept.at || '') ? comment : kept), null)
       const comments = newest === null ? [] : [newest]
       pull.comments = comments

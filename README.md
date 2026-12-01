@@ -23,7 +23,7 @@ signed-in local CLI and, once you add a token, GitCode through its API.
 
 ## What it shows
 
-- **Reviews** shows whose turn it is on a PR. **Awaiting my review** lists direct or team requests for PRs you have yet to review. **Awaiting my re-review** offers a pass over changes and replies since your review when the author re-requests you (even on the same commit), pushes new commits, or replies to you. A pending team request follows the PR into re-review after new commits. **Feedback on my PRs** lists comments and requested changes on your PRs, including drafts; comments from bots (GitHub Apps, and GitCode accounts recognised by name) don't count, nor do a bot's reviews that only comment, unless *Count bot reviews as mine* is on. Open the PR from its title or use the agent button to draft a reply. Requested changes also link to the changed files.
+- **Reviews** shows whose turn it is on a PR. **Awaiting my review** lists direct or team requests for PRs you have yet to review. **Awaiting my re-review** offers a pass over changes and replies since your review when the author re-requests you (even on the same commit), pushes new commits, or replies to you. A pending team request follows the PR into re-review after new commits. **Feedback on my PRs** lists comments and requested changes on your PRs, including drafts; comments from bots (GitHub Apps, and on both forges accounts whose login has `bot` or `robot` as a word, such as `ci-bot`, but not `abbott`) don't count, nor do a bot's reviews that only comment, unless *Count bot reviews as mine* is on. A login you list in `meLogins`, such as your agent's bot account, is always you, even one that looks like a bot. Open the PR from its title or use the agent button to draft a reply. Requested changes also link to the changed files.
 - **Ready to merge** lists your mergeable PRs that have approval or need none. By default, checks must pass or be absent. A PR with failing checks appears under *CI is failing*. Once its checks pass, it enters *Ready to merge* on the next refresh if otherwise eligible.
 - **Needs your action**: merge conflicts, assigned issues, and unanswered mentions. A bot's comment after your reply doesn't bring a mention back unless it @-mentions you.
 - **CI is failing**: red checks on your PRs, on default branches you maintain, and on branches whose latest commit you authored in the last week.
@@ -331,7 +331,8 @@ host name (such as `localhost:8080`) is named as such.
 Once connected, the steps fold away: the card shows where the token came
 from with **Check again**, an organization filter (none checked means every
 organization) and the personal repositories toggle. GitCode
-has no bot flag, so bots are recognised by their names, and slash commands
+has no bot flag, so bots are recognised by their login, as on GitHub, or by
+a display name ending in `（机器人）`, and slash commands
 such as `/retest` are neither feedback nor a reply. With
 sources of both forges, source chips read "GitCode · cann" and rows show a small
 forge mark.

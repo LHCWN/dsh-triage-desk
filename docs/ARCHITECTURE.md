@@ -123,12 +123,19 @@ files `npm pack` ships and fails on a missing one.
   GitHub's and GitCode's), `normalizeSettings` (`forges.<id>`, each registered
   forge's block, plus the shared refresh, cache time and pull request rules),
   `REFRESH_SECONDS` and `TTL_MS`.
+- `forges/bots.js` — `namedBot(login, name)`, the name rule both adapters
+  use to tell a bot: `bot`, `bots`, `robot` or `robots` as a whole word of
+  the login (at its start or after `-`, `_` or `.`, at its end or before one
+  of those or a digit), or a display name ending in `（机器人）`. No login is
+  named; `meLogins` is the classifier's to apply.
 - `forges/github/` — the GitHub adapter: `index.js` (`createGithubAdapter`,
   the low-quota cache time: below 1,500 points it doubles the configured
   TTL, at least 15 and at most 60 minutes), `gh.js` (the `gh api graphql`
   runner and failure mapping), `queries.js` (query texts with their cost
   estimates), `facts.js` (GraphQL nodes into the classifier's facts:
-  `pullFact`, `branchFacts`, `issueFact`, `mentionFact`), `scan.js`
+  `pullFact`, `branchFacts`, `issueFact`, `mentionFact`; an author is a bot
+  when its `__typename` is `Bot`, a GitHub App, or `User` with a login
+  `namedBot` matches, a machine user), `scan.js`
   (`scanGithub`: the phases below), `settings.js` (`githubSettings`, its
   settings module, over `normalizeGithubSettings` and
   `validateGithubSettings`; `MAX_ORGS`), `slug.js` (two-segment slugs),
@@ -218,7 +225,8 @@ files `npm pack` ships and fails on a missing one.
   checked longest ago first, its detail, its head commit's pipeline runs and
   its comments with their threads, newest first, at most `MAX_THREAD_PAGES`
   (`threadComments`; a thread sits at its opening comment, so any thread
-  may hold the newest reply), kept as the newest from a person, bots, bot
+  may hold the newest reply), kept as the newest from a person (the
+  classifier's `commentsBy`, so bots count as on GitHub), bots, bot
   commands and GitCode's "changed this line" push notes skipped (a
   `truncated-history` limit past 150 threads); last, queued
   once its detail says so, for a request the viewer accepted in every role
@@ -260,7 +268,7 @@ files `npm pack` ships and fails on a missing one.
   `headTime`, the newest push, or, when the head is not the commit that push
   named, the first later `commit` entry if every one followed the viewer's
   review (undecided when only some did);
-  `botFlag`, from the login or a `（机器人）` display name; `utcIso`, which
+  `botFlag`, `namedBot` as true or null, never false; `utcIso`, which
   reads an ISO time without a zone in GitCode's `+08:00`, and `gitcodeTime`,
   which writes one there; identity fields
   only, never an email), `connection.js` (the Settings
@@ -298,7 +306,9 @@ files `npm pack` ships and fails on a missing one.
   - Every yes/no fact (`draft`, `approved`, team `member`, `viewerMaintains`,
     an author's `isBot`) is `true`, `false` or `null`
     (unknown). Timestamps are UTC ISO strings; each adapter converts what its
-    API returns. The adapter sets the bot flag. A comment from a bot, on a
+    API returns. The adapter sets the bot flag: GitHub's from the author
+    type (`Bot`) or, for a `User`, the shared name rule (`forges/bots.js`),
+    GitCode's from that rule alone. A comment from a bot, on a
     pull request or a mention, is ignored, neither feedback nor the viewer's
     reply, unless the bot is one of the viewer's logins. So is a bot's
     review without a verdict (`commented`, `pending`, unknown) while
@@ -964,7 +974,8 @@ binding persist.
     `PullSearchPage`, `BranchScan`, `ContributedRepos`, `BranchScanRepo`) and
     rejects queries with unused or undeclared variables. Like GitHub, its
     pull request search answers carry a review or comment author's
-    `__typename`, and its issue search answers a mention's comment author's
+    `__typename`, and its issue search answers an issue author's
+    `__typename` (`IssueNode`) and a mention's comment author's
     `__typename` and comment `body`, only when the query selects them
     (`MentionIssue` for an issue, `MentionPull` for a pull request).
     `githubSnapshot`
@@ -1069,6 +1080,8 @@ binding persist.
   - `test/launch-prompts.test.js` — characterization of the prompts a GitHub
     row and group render in each shell, pinned in
     `test/pinned/github-*-prompts.json`.
+  - `test/bots.test.js` — the name rule (`namedBot`): the logins and
+    display names that name a bot, and `bot` inside a word, which doesn't.
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written
     facts (GitHub-shaped and GitCode-shaped) and a `now` argument, no `gh`,
     no fixtures and no clock. Add a case here when changing a section rule.
@@ -1076,7 +1089,7 @@ binding persist.
     snapshot with the clock pinned (`mock.timers`, `Date` only) and fixed fixture dates, covering
     every section, the limit and degradation warnings, item and branch IDs,
     and the source keys of `profiles`. Each case but the ID-rule and
-    bot-comment and bot-review checks (on pull requests and on mentions) compares
+    bot-comment, bot-review and machine-user checks (on pull requests and on mentions) compares
     the whole snapshot (minus `meta.durationMs`) and the source keys with a
     file in `test/pinned/` by `assert.deepStrictEqual`; those assert
     directly. A query the fake `gh` rejects, or an answer

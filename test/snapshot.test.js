@@ -133,12 +133,73 @@ test('a bot\'s comment after my reply to a mention leaves it answered; a GitHub 
   assert.deepEqual((await mentioned({ meLogins: ['helper-bot[bot]'] })).map((item) => item.number).sort(), [43, 45, 46])
 })
 
+test('a machine user is a bot when its login has bot or robot as a word; bot inside a word, or a login in meLogins, is not', async () => {
+  // Each pull request: my comment at 10:00, then the login's at 11:00.
+  const logins = ['ci-bot', 'release-robot', 'abbott', 'robotics', 'my-agent-bot']
+  const own = logins.map((login, index) => {
+    const node = pr({ number: 80 + index, headOid: 'head', repo: 'me/app', author: ME })
+    node.comments.nodes = [comment(ME, '2026-01-06T10:00:00Z'), comment(login, '2026-01-06T11:00:00Z')]
+    return node
+  })
+  // Mentions I answered at 10:00, then the login's comment at 11:00.
+  const mentions = logins.map((login, index) => issue('me/app', 40 + index, {
+    comments: { nodes: [comment(ME, '2026-01-07T10:00:00Z', 'Done'), comment(login, '2026-01-07T11:00:00Z', 'Noted')] },
+  }))
+  const answers = { prs: (login) => (login === ME ? own : []), issues: (login) => ok(issueData(login === ME ? { mentions: issuePage(mentions) } : {})) }
+  const { snapshot } = await build(answers, { meLogins: ['my-agent-bot'] })
+  const numbers = (id) => snapshot.sections.find((section) => section.id === id).items.map((item) => item.number).sort()
+  assert.deepEqual(numbers('feedback'), [82, 83], 'abbott and robotics are people')
+  assert.deepEqual(numbers('respond'), [42, 43])
+})
+
+test('a machine user\'s pull request, issue and approval are marked as a bot\'s', async () => {
+  const fromBot = pr({ number: 95, headOid: 'h95', requested: true, author: 'renovate-bot' })
+  fromBot.reviewDecision = 'APPROVED'
+  fromBot.reviews.nodes = [prReview('ci-bot', 'APPROVED', '2026-01-06T12:00:00Z', 'h95'), prReview('colleague', 'APPROVED', '2026-01-06T12:30:00Z', 'h95')]
+  const fromPerson = pr({ number: 96, headOid: 'h96', requested: true, author: 'abbott' })
+  const assigned = (number, login) => issue('me/app', number, { author: { __typename: 'User', login }, assignees: { nodes: [{ login: ME }] } })
+  const { snapshot } = await build({
+    prs: (login) => (login === ME ? [fromBot, fromPerson] : []),
+    issues: (login) => ok(issueData(login === ME ? { assignedIssues: issuePage([assigned(97, 'release-bot'), assigned(98, 'abbott')]) } : {})),
+  })
+  const issues = snapshot.sections.find((section) => section.id === 'respond').items
+  assert.deepEqual(issues.map((item) => [item.number, item.author.isBot]).sort(), [[97, true], [98, false]])
+  const requests = snapshot.sections.find((section) => section.id === 'review').items
+  assert.deepEqual(requests.map((item) => [item.number, item.author.isBot]).sort(), [[95, true], [96, false]])
+  assert.deepEqual(requests.find((item) => item.number === 95).approvedBy, [{ login: 'ci-bot', bot: true }, { login: 'colleague', bot: false }])
+})
+
+test('a machine user\'s comment-only review counts like a GitHub App\'s: ignored, or mine with the bot-reviews setting', async () => {
+  const own = pr({ number: 73, headOid: 'head', repo: 'me/app', author: ME })
+  own.comments.nodes = [comment('teammate', '2026-01-06T11:00:00Z')]
+  own.reviews.nodes = [prReview('review-robot', 'COMMENTED', '2026-01-06T12:00:00Z', 'head')]
+  const feedback = async (config) => (await build({ prs: (login) => (login === ME ? [own] : []) }, config)).snapshot.sections
+    .find((section) => section.id === 'feedback').items.map((item) => item.number)
+  assert.deepEqual(await feedback(), [73])
+  assert.deepEqual(await feedback({ includeBotReviews: true }), [])
+})
+
+test('a comment window of my own machine user in meLogins is mine, not a bots-only window', async () => {
+  const own = pr({ number: 63, headOid: 'h63', repo: 'me/app', author: ME })
+  own.comments = { pageInfo: { hasPreviousPage: true }, nodes: [comment('my-agent-bot', '2026-01-06T12:00:00Z', 'Fixed')] }
+  const mention = issue('me/app', 54, { comments: { totalCount: 8, nodes: [comment('my-agent-bot', '2026-01-07T12:00:00Z', 'Fixed')] } })
+  const { snapshot } = await build({
+    prs: (login) => (login === ME ? [own] : []),
+    issues: (login) => ok(issueData(login === ME ? { mentions: issuePage([mention]) } : {})),
+  }, { meLogins: ['my-agent-bot'] })
+  const warning = snapshot.warnings.find((entry) => entry.code === 'truncated-history')
+  assert.doesNotMatch(warning.message, /from a bot/)
+})
+
 test('a comment window of bots only says so in the history warning', async () => {
   const own = pr({ number: 61, headOid: 'h61', repo: 'me/app', author: ME })
   own.comments = { pageInfo: { hasPreviousPage: true }, nodes: [comment('ci-bot', '2026-01-06T12:00:00Z', 'Preview deployed', 'Bot')] }
-  const { snapshot } = await build({ prs: (login) => (login === ME ? [own] : []) })
+  // A machine user's notices, a bot by its login.
+  const byUser = pr({ number: 62, headOid: 'h62', repo: 'me/app', author: ME })
+  byUser.comments = { pageInfo: { hasPreviousPage: true }, nodes: [comment('release-robot', '2026-01-06T12:00:00Z', 'Released')] }
+  const { snapshot } = await build({ prs: (login) => (login === ME ? [own, byUser] : []) })
   const warning = snapshot.warnings.find((entry) => entry.code === 'truncated-history')
-  assert.match(warning.message, /older comments on 1 pull request \(on 1, every comment read was from a bot\)/)
+  assert.match(warning.message, /older comments on 2 pull requests \(on 2, every comment read was from a bot\)/)
 })
 
 test('a mention whose comment window holds only bots, with older comments unread, says so in the history warning', async () => {
