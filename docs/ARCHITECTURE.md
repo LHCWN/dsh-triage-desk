@@ -210,8 +210,8 @@ files `npm pack` ships and fails on a missing one.
   `rereview-unavailable` for that repository); for a request still pending
   for the viewer, unless unchanged since the last read (its `updated_at`
   once found reset, else its head, and the viewer's role states), at most
-  `MAX_PENDING_LOGS` a read, its log up to the newest push, further only
-  after a reset of the viewer, and its comments only after a push since a logged
+  `MAX_PENDING_LOGS` a read, its log the same way (to its end, at most
+  `MAX_LOG_PAGES`, for a request never accepted), and its comments only after a push since a logged
   acceptance (`rereviewFacts` with `reset` when that push is newer than
   the viewer's last action and the reset named as many role lists as the
   viewer has roles open; a refused log decides it as not reset, warning

@@ -68,16 +68,16 @@ test('a pending request\'s log is read again only once its updated_at moved: a p
   assert.deepEqual(reasons(commented.classified), { review: [`${ID} review-requested`] })
 })
 
-test('a request I never accepted reads one log page, no comments, and no log again until a push', async () => {
+test('a request I never accepted reads its log to the end (at most three pages), no comments, and no log again until a push', async () => {
   const requests = requestsOf([syntheticRow('cann/ops-nn', 7)])
-  // A busy log: the newest push on the first page, without a reset of mine, and more entries behind it.
+  // A busy log without an acceptance or a reset of mine: 120 entries, a push among them.
   const label = acceptedLog().find((entry) => entry.action === 'label')
   const churn = Array.from({ length: 120 }, (_, index) => ({ ...label, id: index }))
   requests.logs = { 'cann/ops-nn#7': [...churn.slice(0, 10), pushLog('2026-11-30T10:00:00+08:00', 'c0ffee00'), ...churn.slice(10)] }
   const { read } = await setup(requests)
   const first = await read()
   assert.deepEqual(reasons(first.classified), { review: ['gitcode:pr:cann/ops-nn#7 review-requested'] })
-  assert.deepEqual(first.seen, ['/repos/cann/ops-nn/pulls/7', '/repos/cann/ops-nn/pulls/7/operate_logs?per_page=50&page=1'])
+  assert.deepEqual(first.seen, ['/repos/cann/ops-nn/pulls/7', ...[1, 2, 3].map((page) => `/repos/cann/ops-nn/pulls/7/operate_logs?per_page=50&page=${page}`)])
   const second = await read()
   assert.deepEqual(second.seen, ['/repos/cann/ops-nn/pulls/7'])
   // A comment moves updated_at, but only a push can bring a reset with something new to look at.
@@ -85,7 +85,7 @@ test('a request I never accepted reads one log page, no comments, and no log aga
   requests.details[key] = { ...requests.details[key], updated_at: '2026-12-01T12:00:00+08:00' }
   assert.deepEqual((await read()).seen, ['/repos/cann/ops-nn/pulls/7'])
   requests.details[key] = { ...requests.details[key], updated_at: '2026-12-01T13:00:00+08:00', head: { ...requests.details[key].head, sha: 'f'.repeat(40) } }
-  assert.deepEqual((await read()).seen, ['/repos/cann/ops-nn/pulls/7', '/repos/cann/ops-nn/pulls/7/operate_logs?per_page=50&page=1'])
+  assert.equal((await read()).seen.filter((entry) => entry.includes('/operate_logs?')).length, 3)
 })
 
 test('a reset with no push since my acceptance (a target-branch change) leaves the request awaiting my review, without reading comments', async () => {
@@ -110,7 +110,7 @@ test('my acceptance after the reset closes the request: it is mine again, read a
   assert.deepEqual(reasons(classified), {})
 })
 
-test('a reset behind a full first page without a push is found on the next pages; without a push or reset in three pages, the request stays open', async () => {
+test('a reset behind a busy first page is found on the next pages, also when a page boundary splits it from its push; with my acceptance behind three pages, the request stays open', async () => {
   const [push, reset, accept] = recorded('pull-operate-logs-reset-push').body
   const label = acceptedLog().find((entry) => entry.action === 'label')
   const churn = (count) => Array.from({ length: count }, (_, index) => ({ ...label, id: index, created_at: '2026-12-01T20:00:00+08:00' }))
@@ -119,7 +119,11 @@ test('a reset behind a full first page without a push is found on the next pages
   const found = await behind.read()
   assert.deepEqual(reasons(found.classified), { rereview: [`${ID} changes-after-my-review`] })
   assert.equal(found.seen.filter((entry) => entry.startsWith(LOGS)).length, 2)
-  // 150 newer entries: three pages without a push or a reset, read once, then kept until a push.
+  // 49 newer entries: the push ends page 1, its reset (a second older) opens page 2.
+  const boundary = await setup(resetRequest({ logs: [...churn(49), push, reset, accept] }))
+  const split = await boundary.read()
+  assert.deepEqual(reasons(split.classified), { rereview: [`${ID} changes-after-my-review`] })
+  // 150 newer entries: three pages without my acceptance, read once, then kept until a push.
   const far = await setup(resetRequest({ logs: [...churn(150), push, reset, accept] }))
   const cut = await far.read()
   assert.deepEqual(reasons(cut.classified), { review: [`${ID} review-requested`] })
