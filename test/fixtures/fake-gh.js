@@ -396,13 +396,23 @@ export function everySection() {
   merge.comments.nodes = [comment('ci-bot', '2026-01-06T12:00:00Z', 'Coverage report', 'Bot')]
   failing.reviewThreads.nodes = [{ comments: { nodes: [comment(ME, '2026-01-06T10:00:00Z'), comment('lint-bot', '2026-01-06T11:00:00Z', 'Style nit', 'Bot')] } }]
 
+  const mentionedPull = (number, isDraft) => issue('me/app', number, {
+    title: `PR ${number}`, url: `https://github.com/me/app/pull/${number}`, isDraft, state: 'OPEN', reviewDecision: 'REVIEW_REQUIRED', mergeable: 'MERGEABLE',
+    comments: { nodes: [{ author: { login: 'teammate' }, createdAt: '2026-01-07T10:00:00Z' }] },
+  })
+
   const team = pr({ number: 21, headOid: 'h21' })
   team.reviewRequests.nodes = [{ requestedReviewer: { __typename: 'Team', slug: 'platform', teamName: 'platform' } }]
 
   const personalIssues = issueData({
     assignedIssues: issuePage([issue('me/app', 30, { assignees: { nodes: [{ login: ME }] } })]),
     newIssues: { issueCount: 1, pageInfo: { hasNextPage: false }, nodes: [{ ...newIssue('me/app', 32), createdAt: '2026-01-04T08:00:00Z' }] },
-    mentions: issuePage([issue('me/app', 31, { author: { login: ME }, comments: { nodes: [{ author: { login: 'teammate' }, createdAt: '2026-01-07T11:00:00Z' }] } })]),
+    mentions: issuePage([
+      issue('me/app', 31, { author: { login: ME }, comments: { nodes: [{ author: { login: 'teammate' }, createdAt: '2026-01-07T11:00:00Z' }] } }),
+      // A teammate's draft and ready pull requests that mention me.
+      mentionedPull(33, true),
+      mentionedPull(34, false),
+    ]),
   })
 
   return {

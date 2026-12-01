@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- A GitHub mention of a draft pull request under *Needs your action* shows *Draft* instead of its review pill, as the pull request's other rows do. Its snapshot row carries `draft` (`false` for a GitCode mention, whose notification doesn't say how its pull request stands).
 - In the Chinese interface, the *Some data couldn't be loaded* warnings and launch errors (in a launch menu, the draft preview and the folder pickers) are now in Chinese instead of English, for GitHub and GitCode alike. The failure's own detail, such as an HTTP status, a `gh` message or what GitCode answered, is still quoted in English. Each host warning now carries `params` in the snapshot, a forge's failed refresh has `kind: 'refresh-failed'`, and launch errors carry the fields their text needs; a warning or error the panel doesn't know shows the host's English message.
 - A GitCode mention's reason says, on hover, that it stays unread on GitCode until you open it from GitCode's notifications: opening the issue or pull request page doesn't mark it read on GitCode. GitHub mentions still say whether you replied.
 - A comment from a GitHub App's bot on your GitHub pull request, such as a CI notice, is no longer listed under *Feedback on my PRs* and doesn't count as your reply, as on GitCode. If your agent replies through a GitHub App, add its login to `meLogins`, with or without the `[bot]` suffix. When the newest comments read on a pull request are all from bots, the history warning says so.

@@ -2407,6 +2407,10 @@ const itemLabel = (harness) => flattenTree(scenarioPicker(harness).props.childre
 
 const rowNodes = (harness, title) => harness.nodes().filter((node) => node.props?.className === 'adx-row'
   && flattenTree(node.props.children).includes(title))
+/** A row's pills as `[tone, text]`, in order. */
+const rowPills = (harness, title) => flattenTree(rowNodes(harness, title)[0].props.children)
+  .filter((node) => node?.props?.className === 'adx-pill')
+  .map((node) => [node.props['data-tone'], flattenTree(node.props.children).filter((part) => typeof part === 'string').join('')])
 const checkbox = (harness, title, nth = 0) => flattenTree(rowNodes(harness, title)[nth].props.children)
   .find((node) => node.props?.role === 'checkbox')
 const selectedTitles = (harness) => harness.nodes().filter((node) => node.props?.className === 'adx-row' && node.props['data-selected'] === 'true')
@@ -3142,8 +3146,7 @@ const openSettings = async (harness, t = (key) => key) => {
   const harness = settingsHarness({ snapshotPayload: mixed, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
   await harness.flush()
   const rowText = (title) => flattenTree(rowNodes(harness, title)[0].props.children)
-  const pills = (title) => rowText(title).filter((node) => node?.props?.className === 'adx-pill')
-    .map((node) => [node.props['data-tone'], flattenTree(node.props.children).filter((part) => typeof part === 'string').join('')])
+  const pills = (title) => rowPills(harness, title)
   const mark = (title) => rowText(title).find((node) => node?.props?.className === 'adx-forge-mark')
   for (const title of ['GitCode feedback 31', 'GitCode merge 32', 'GitCode respond 33', 'GitCode ci 34']) {
     assert.equal(mark(title).props['aria-label'], 'row.forge:GitCode', title + ' names GitCode')
@@ -3188,9 +3191,7 @@ const openSettings = async (harness, t = (key) => key) => {
   })
   await harness.flush()
   const rowText = (title) => flattenTree(rowNodes(harness, title)[0].props.children)
-  const reviewPills = (title) => rowText(title).filter((node) => node?.props?.className === 'adx-pill')
-    .map((node) => [node.props['data-tone'], flattenTree(node.props.children).filter((part) => typeof part === 'string').join('')])
-    .filter(([, text]) => !text.startsWith('checks.'))
+  const reviewPills = (title) => rowPills(harness, title).filter(([, text]) => !text.startsWith('checks.'))
   assert.deepEqual(reviewPills('PR 41'), [['success', 'review.approved']])
   assert.deepEqual(reviewPills('PR 42'), [['warning', 'review.changes-requested']])
   assert.deepEqual(reviewPills('PR 43'), [['outline', 'review.required']])
@@ -3200,6 +3201,36 @@ const openSettings = async (harness, t = (key) => key) => {
   assert.deepEqual(reviewPills('PR 47'), [], 'raw GitHub values without the neutral facts draw no pill')
   assert.ok(!rowText('PR 48').includes('meta.approvedByOthers'), 'nor do they name approvers in a review group')
   harness.dispose()
+}
+
+{
+  // Mentioned pull requests under Needs your action, as the classifier writes
+  // their rows: a GitHub draft shows Draft instead of its review pill, a
+  // ready one its review pill, alone or next to a GitCode mention, which
+  // reads no pull request state and so draws neither.
+  const mention = (number, draft) => pull('respond', number, {
+    title: 'GitHub mention ' + number, reason: 'mentioned', checks: null, draft, approved: false, mergeBlockers: ['approvals'],
+  })
+  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+  const gitcodeMention = {
+    ...pull('respond', 52), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#52',
+    url: 'https://gitcode.com/cann/ops-nn/merge_requests/52', title: 'GitCode mention 52', reason: 'mentioned', checks: null,
+    draft: false, approved: null, mergeBlockers: null,
+  }
+  const githubOnly = inbox({ respond: [mention(50, true), mention(51, false)] })
+  const mixed = {
+    ...inbox({ respond: [mention(50, true), mention(51, false), gitcodeMention] }),
+    sources: [tester, acme, { forge: 'gitcode', kind: 'user', login: 'gc-user' }, cann],
+    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
+  }
+  for (const [label, snapshotPayload] of [['GitHub only', githubOnly], ['mixed forges', mixed]]) {
+    const harness = settingsHarness({ snapshotPayload, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+    await harness.flush()
+    assert.deepEqual(rowPills(harness, 'GitHub mention 50'), [['neutral', 'meta.draft']], label + ': a mentioned draft shows Draft')
+    assert.deepEqual(rowPills(harness, 'GitHub mention 51'), [['outline', 'review.required']], label + ': a mentioned ready pull request shows its review pill')
+    if (snapshotPayload === mixed) assert.deepEqual(rowPills(harness, 'GitCode mention 52'), [], label + ': a GitCode mention draws no pull request pill')
+    harness.dispose()
+  }
 }
 
 {

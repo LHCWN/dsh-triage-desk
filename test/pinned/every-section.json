@@ -42,10 +42,10 @@
       "rereview": 3,
       "feedback": 1,
       "merge": 2,
-      "respond": 3,
+      "respond": 5,
       "ci": 3,
       "issues": 1,
-      "total": 15
+      "total": 17
     },
     "sections": [
       {
@@ -498,6 +498,90 @@
       {
         "id": "respond",
         "items": [
+          {
+            "id": "me/app#33",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me",
+              "forge": "github"
+            },
+            "section": "respond",
+            "repo": "me/app",
+            "number": 33,
+            "title": "PR 33",
+            "url": "https://github.com/me/app/pull/33",
+            "author": {
+              "login": "teammate",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-05T08:00:00Z",
+            "updatedAt": "2026-01-06T08:00:00Z",
+            "draft": true,
+            "reviewDecision": "REVIEW_REQUIRED",
+            "mergeable": "MERGEABLE",
+            "approved": false,
+            "mergeBlockers": [
+              "approvals"
+            ],
+            "checks": null,
+            "labels": [],
+            "assignees": [],
+            "reason": "mentioned",
+            "reasonDetail": "you were @-mentioned and have not replied yet",
+            "lastActivity": {
+              "kind": "comment",
+              "author": null,
+              "at": "2026-01-07T10:00:00Z",
+              "mine": false
+            },
+            "forge": "github"
+          },
+          {
+            "id": "me/app#34",
+            "kind": "pull",
+            "source": {
+              "kind": "user",
+              "login": "me",
+              "label": "me",
+              "forge": "github"
+            },
+            "section": "respond",
+            "repo": "me/app",
+            "number": 34,
+            "title": "PR 34",
+            "url": "https://github.com/me/app/pull/34",
+            "author": {
+              "login": "teammate",
+              "name": null,
+              "isBot": false,
+              "avatarUrl": null
+            },
+            "createdAt": "2026-01-05T08:00:00Z",
+            "updatedAt": "2026-01-06T08:00:00Z",
+            "draft": false,
+            "reviewDecision": "REVIEW_REQUIRED",
+            "mergeable": "MERGEABLE",
+            "approved": false,
+            "mergeBlockers": [
+              "approvals"
+            ],
+            "checks": null,
+            "labels": [],
+            "assignees": [],
+            "reason": "mentioned",
+            "reasonDetail": "you were @-mentioned and have not replied yet",
+            "lastActivity": {
+              "kind": "comment",
+              "author": null,
+              "at": "2026-01-07T10:00:00Z",
+              "mine": false
+            },
+            "forge": "github"
+          },
           {
             "id": "me/app#7",
             "kind": "pull",

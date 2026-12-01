@@ -311,14 +311,15 @@ files `npm pack` ships and fails on a missing one.
     blocker is the forge's own merge rule and blocks regardless of that
     setting. GitHub maps only the gates that decide readiness today: `BEHIND`
     and `UNSTABLE` are no blockers.
-  - A mention carries `approved` and `mergeability` too: a pull request's,
-    when the forge read them (GitHub's mention search does, without the
-    `policy` gate), else `null` (an issue, a GitCode notification).
+  - A mention carries `draft`, `approved` and `mergeability` too: a pull
+    request's, when the forge read them (GitHub's mention search does,
+    without the `policy` gate), else `null` (an issue, a GitCode
+    notification).
   - Rows keep the snapshot's row contract, including GitHub's spelling of
     review states. A pull request row, a mention's included, carries
-    `approved` and `mergeBlockers` (the `blockers` list, `null` when
-    unread), from which the client draws its conflict and review pills
-    (a `draft` row shows the draft pill instead). A fact's `display` holds forge-specific row fields the rules and
+    `draft` (`false` when unread), `approved` and `mergeBlockers` (the
+    `blockers` list, `null` when unread), from which the client draws its
+    conflict and review pills (a `draft` row shows the draft pill instead). A fact's `display` holds forge-specific row fields the rules and
     the pills don't read (GitHub: `reviewDecision`, `mergeable`,
     `mergeStateStatus`) and is copied onto the row unchanged; it cannot
     replace a field the classifier sets. GitCode's is empty.

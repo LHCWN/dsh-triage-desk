@@ -618,6 +618,7 @@ export function mentionFact(entry, parseUrl) {
     assignees: [],
     comments: [],
     // A notification does not say how the pull request stands.
+    draft: null,
     approved: null,
     mergeability: null,
     display: {},
