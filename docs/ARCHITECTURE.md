@@ -188,11 +188,17 @@ files `npm pack` ships and fails on a missing one.
   per-user limits, with `usedThisHour()`; `gitcodeError` over GitCode's error shapes,
   `Retry-After`, and a 403's missing scope, taken from GitCode's "requested
   scope:… is not covered" or else from the endpoint), `scan.js` (`scanGitcode`, every request `CONCURRENCY` at
-  a time: `/user` and six lists, the two review scopes and `created_by_me`
+  a time (`eachBounded`, which refills every free place each time an item
+  finishes, items added meanwhile included): `/user` and six lists, the two review scopes and `created_by_me`
   of `/user/pulls` (`need_my_review` lists approvers, `need_my_approve`
   assignees), `/user/issues?filter=assigned&state=open`, unread
   `type=mention` notifications and all `type=pull_request` notifications,
-  both since `MENTION_WINDOW_DAYS`, the organization
+  both since `MENTION_WINDOW_DAYS`, a list's further pages queued as soon
+  as its first page announces them (`total_page`), no list page once the
+  read is bound to fail and no further page once a 429 or the budget
+  stopped requests, and the answers
+  taken in list and page order, so the result doesn't depend on which came
+  back first; the organization
   filter before each list's cap (`MAX_PULLS`, `MAX_ITEMS`; a failed issue or
   mention list loses only its rows, and a 403 or 404 from `/notifications`
   is `mentions-unavailable`, `notified-unavailable` for pull request

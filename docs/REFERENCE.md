@@ -261,7 +261,8 @@ you or the machine.
    *Awaiting my review* rather than your pull requests unchecked.
 
 Every request of a refresh, the first ones included, goes out at most four
-at a time.
+at a time. A list's further pages start as soon as its first page says there
+are more, while the other lists' first pages are still being read.
 
 GitCode asks people to act in three roles: reviewer (`assignees` in the API),
 approver (`approval_reviewers`) and tester (`testers`), each with an `accept`

@@ -27,6 +27,10 @@ async function setup({ fake = {}, config = {}, clock = fixedClock(NOW) } = {}) {
 }
 
 const review = (result) => classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW).review
+// Waits `count` turns of the event loop.
+const ticks = (count) => Array.from({ length: count }).reduce((wait) => wait.then(() => new Promise((resolve) => setImmediate(resolve))), Promise.resolve())
+// The `page` of a request as `seen` lists it.
+const pageOf = (entry) => new URLSearchParams(entry.split('?')[1]).get('page')
 
 test('review requests the viewer has not accepted are awaiting review, each reason naming the role', async () => {
   const { adapter, api } = await setup()
@@ -226,12 +230,139 @@ test('further pages are read as total_page announces them, at most four per scop
   const rows = Array.from({ length: 210 }, (_, index) => syntheticRow(`org${index}/app`, index + 1))
   const { adapter, api } = await setup({ fake: { requests: requestsOf(rows) } })
   const result = await adapter.fetch()
-  const pages = api.seen.filter((entry) => entry.includes('scope=need_my_approve')).map((entry) => new URLSearchParams(entry.split('?')[1]).get('page'))
+  const pages = api.seen.filter((entry) => entry.includes('scope=need_my_approve')).map(pageOf)
   assert.deepEqual(pages, ['1', '2', '3', '4'])
   assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params.read, warning.params.total]), [
     ['prs-truncated', 200, 210],
     ['prs-truncated', MAX_PULLS, 200],
   ])
+})
+
+// Three review lists past one page: need_my_review three pages, need_my_approve four (the bound) of five.
+const pagedRequests = () => {
+  const reviews = Array.from({ length: 120 }, (_, index) => syntheticRow(`org${index}/app`, index + 1, `2026-11-${String(1 + (index % 28)).padStart(2, '0')}T10:00:00+08:00`))
+  const approvals = Array.from({ length: 210 }, (_, index) => syntheticRow(`team${index}/app`, index + 1, `2026-11-${String(1 + (index % 28)).padStart(2, '0')}T11:00:00+08:00`))
+  return { rows: { need_my_review: reviews, need_my_approve: approvals }, details: { ...requestsOf(reviews).details, ...requestsOf(approvals).details } }
+}
+
+test('a list\'s further pages start as soon as its first page announces them, while other first pages are still out, at most CONCURRENCY at a time', async () => {
+  const { adapter, api } = await setup({
+    // The pull request notifications, the last first page, answer slowly.
+    fake: { requests: pagedRequests(), delay: (path) => ticks(path === '/notifications' ? 30 : path.startsWith('/repos/') ? 0 : 1) },
+  })
+  await adapter.fetch()
+  const lastFirst = api.events.findIndex((event) => event.startsWith('end /notifications?type=pull_request'))
+  const secondPage = api.events.findIndex((event) => event.startsWith('start /user/pulls') && event.includes('scope=need_my_approve') && pageOf(event) === '2')
+  assert.ok(secondPage !== -1 && secondPage < lastFirst, 'need_my_approve page 2 started before the first round ended')
+  assert.equal(api.state.maxInFlight, CONCURRENCY)
+  assert.deepEqual(api.errors, [])
+})
+
+test('a first page that comes back last still has its further pages read CONCURRENCY at a time, not one by one', async () => {
+  const { adapter, api } = await setup({
+    fake: {
+      requests: pagedRequests(),
+      // need_my_approve's first page answers after every other first page.
+      delay: (path) => ticks(path === '/user/pulls' ? 1 : 0),
+      override: async (path, query) => {
+        if (path === '/user/pulls' && query.get('scope') === 'need_my_approve' && query.get('page') === '1') await ticks(30)
+      },
+    },
+  })
+  await adapter.fetch()
+  const approvals = api.events.filter((event) => event.includes('scope=need_my_approve') && pageOf(event) !== '1')
+  assert.deepEqual(approvals.slice(0, 3).map((event) => event.split(' ')[0]), ['start', 'start', 'start'], `pages 2 to 4 together: ${approvals.join(', ')}`)
+})
+
+test('whichever answer comes back first, a read sends the same requests, none twice, within the page bounds, and shows the same result', async () => {
+  const run = async (delay) => {
+    const { adapter, api } = await setup({ fake: { requests: pagedRequests(), delay } })
+    const result = await adapter.fetch()
+    return { api, result }
+  }
+  const listReads = (api) => api.seen.filter((entry) => !entry.startsWith('/repos/')).sort()
+  const kinds = (api) => api.seen.reduce((count, entry) => {
+    const kind = entry.split('?')[0].replace(/^\/repos\/[^/]+\/[^/]+\/pulls\/\d+/, 'pull')
+    return { ...count, [kind]: (count[kind] || 0) + 1 }
+  }, {})
+  const scopePages = (api, scope) => api.seen.filter((entry) => entry.includes(`scope=${scope}`)).map(pageOf)
+  const baseline = await run()
+  assert.deepEqual(scopePages(baseline.api, 'need_my_review'), ['1', '2', '3'])
+  assert.deepEqual(scopePages(baseline.api, 'need_my_approve'), ['1', '2', '3', '4'], 'MAX_PAGES, not the fifth')
+  assert.deepEqual(scopePages(baseline.api, 'created_by_me'), ['1'])
+  // /user, 3 + 4 + 1 pull request list pages, assigned issues, mentions, notifications, one detail per shown request, MAX_PENDING_LOGS logs.
+  assert.equal(baseline.api.seen.length, 1 + 8 + 3 + MAX_PULLS + MAX_PENDING_LOGS)
+  let step = 0
+  const orders = {
+    'first pages in reverse': (path) => ticks(path === '/user' ? 9 : path === '/user/pulls' ? 6 : 1),
+    'mixed': () => ticks([3, 1, 4, 1, 5, 9, 2, 6][step++ % 8]),
+    'one at a time': () => ticks(1),
+  }
+  for (const [name, delay] of Object.entries(orders)) {
+    const { api, result } = await run(delay)
+    // Which pending requests get one of the MAX_PENDING_LOGS logs follows the order their details come back.
+    assert.deepEqual(listReads(api), listReads(baseline.api), `${name}: the same list requests`)
+    assert.deepEqual(kinds(api), kinds(baseline.api), `${name}: as many requests of each kind`)
+    assert.ok(api.state.maxInFlight <= CONCURRENCY, `${name}: in flight ${api.state.maxInFlight}`)
+    assert.deepEqual(result.facts, baseline.result.facts, `${name}: the same facts, in the same order`)
+    assert.deepEqual(result.warnings, baseline.result.warnings, `${name}: the same warnings`)
+  }
+})
+
+test('no further page starts once the read is bound to fail: the viewer unread, or every pull request list', async () => {
+  const userFails = await setup({
+    fake: {
+      requests: pagedRequests(),
+      delay: (path) => ticks(path === '/user' ? 0 : 3),
+      override: (path) => (path === '/user' ? { status: 500, headers: {}, body: null } : undefined),
+    },
+  })
+  await assert.rejects(userFails.adapter.fetch(), (error) => error.code === 'server')
+  assert.deepEqual(userFails.api.seen.map((entry) => entry.split('?')[0]), ['/user', '/user/pulls', '/user/pulls', '/user/pulls'], 'only the reads already started')
+
+  const listsFail = await setup({
+    fake: {
+      delay: (path) => ticks(path === '/notifications' ? 3 : 0),
+      override: (path, query) => {
+        if (path === '/user/pulls') return { status: 500, headers: {}, body: null }
+        if (path === '/notifications' && query.get('type') === 'mention') return { status: 200, headers: { total_page: '3' }, body: { total: 150, list: [] } }
+        return undefined
+      },
+    },
+  })
+  await assert.rejects(listsFail.adapter.fetch(), (error) => error.code === 'server')
+  assert.deepEqual(listsFail.api.seen.filter((entry) => pageOf(entry) !== null && pageOf(entry) !== '1'), [], 'no mention page past the first')
+})
+
+test('a further page that failed before a 429 is still told; one failing after it is not, and no further page starts', async () => {
+  const at = (query, scope, page) => query.get('scope') === scope && query.get('page') === page
+  const { adapter, api } = await setup({
+    fake: {
+      requests: pagedRequests(),
+      delay: (path) => ticks(path.startsWith('/repos/') ? 0 : 1),
+      override: async (path, query) => {
+        if (path !== '/user/pulls') return undefined
+        if (at(query, 'need_my_approve', '2')) return { status: 500, headers: {}, body: null }
+        if (at(query, 'need_my_review', '2')) {
+          await ticks(5)
+          return { status: 429, headers: { 'retry-after': '60' }, body: null }
+        }
+        if (at(query, 'need_my_approve', '3')) {
+          await ticks(10)
+          return { status: 500, headers: {}, body: null }
+        }
+        return undefined
+      },
+    },
+  })
+  const result = await adapter.fetch()
+  assert.deepEqual(result.warnings.filter((warning) => warning.params.read === 'list').map((warning) => [warning.code, warning.params.scope]), [
+    ['rate-limit', 'need_my_review'],
+    ['request-failed', 'need_my_approve'],
+  ], 'in list order, need_my_approve once')
+  const limitedAt = api.events.findIndex((event) => event.startsWith('end /user/pulls') && event.includes('scope=need_my_review') && pageOf(event) === '2')
+  assert.ok(limitedAt !== -1 && !api.events.slice(limitedAt).some((event) => event.startsWith('start /user/pulls')), 'no list page started after the 429')
+  assert.ok(api.seen.some((entry) => entry.includes('scope=need_my_approve') && pageOf(entry) === '3'), 'need_my_approve page 3 was out, and failed after it')
 })
 
 test('a 429 without Retry-After holds requests back for a minute and says until when', async () => {

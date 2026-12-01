@@ -332,12 +332,14 @@ const fromFixture = (name) => {
  * `logs` (`{ 'slug#n': entries }`, operate logs newest first);
  * `override(path, query)` may return an answer (or
  * throw) before the default handling, for failure cases. `seen` lists every
- * request as `path?query`, `errors` every request the fake rejected as one
+ * request as `path?query`, `events` each request's start and end as
+ * `start <path?query>` and `end <path?query>`, `errors` every request the fake rejected as one
  * the adapter should not make, `tokens` the tokens sent. `pagingHeaders:
  * false` answers `/user/pulls` without `total_count`/`total_page`.
  */
 export function fakeGitcode({ requests = reviewRequests(), override, delay, pagingHeaders = true } = {}) {
   const seen = []
+  const events = []
   const errors = []
   const tokens = []
   let inFlight = 0
@@ -420,6 +422,7 @@ export function fakeGitcode({ requests = reviewRequests(), override, delay, pagi
       // v8 paths keep their prefix, so tests tell the two APIs apart.
       const pathname = v8 ? parsed.pathname.slice('/api'.length) : parsed.pathname.slice('/api/v5'.length)
       seen.push(pathname + parsed.search)
+      events.push(`start ${pathname}${parsed.search}`)
       inFlight += 1
       state.maxInFlight = Math.max(state.maxInFlight, inFlight)
       try {
@@ -431,8 +434,9 @@ export function fakeGitcode({ requests = reviewRequests(), override, delay, pagi
         return handle(pathname, parsed.searchParams)
       } finally {
         inFlight -= 1
+        events.push(`end ${pathname}${parsed.search}`)
       }
     },
   }
-  return { transport, seen, errors, tokens, state }
+  return { transport, seen, events, errors, tokens, state }
 }
