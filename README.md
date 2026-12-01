@@ -289,7 +289,10 @@ same three steps:
    - under **Repositories**: **PR** (`read_pr`), **Issue** (`read_issue`),
      **Notes** (`read_note`, comments and logs) and **Action** (CI runs).
 
-   Mentions need nothing more.
+   Mentions need nothing more. GitCode's refusal of a pipeline read names no
+   scope, so it isn't confirmed that Action set to Read-only covers it: if
+   the inbox warns that it can't read GitCode Actions runs, give **Action**
+   more access on the token page.
 2. **Add it to your shell profile**, such as `~/.zshrc`:
    `export GITCODE_TOKEN=<token>`. DSH finds it even when started from the
    dock or start menu. On Windows, run `setx GITCODE_TOKEN "<token>"`.

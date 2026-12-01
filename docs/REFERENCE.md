@@ -194,7 +194,7 @@ them):
 | **Repositories → PR** ("View, create, and update your pull requests") | `read_pr` | Pull request lists and details |
 | **Repositories → Issue** ("View, create, and update your issues") | `read_issue` | Issues assigned to you |
 | **Repositories → Notes** ("View, post, and manage your comments in projects and code snippets") | `read_note` | Pull request comments and logs (feedback, re-review) |
-| **Repositories → Action** ("View, run, update, delete your Action") | not named | Pipeline runs (CI). GitCode's 403 here is a bare `FORBIDDEN` that names no scope |
+| **Repositories → Action** ("View, run, update, delete your Action") | not named | Pipeline runs (CI). GitCode's 403 here is a bare `FORBIDDEN` that names no scope, so it isn't confirmed that Read-only covers this read: if the inbox warns that it can't read the runs, give Action more access |
 
 Everything else (Key, Kanban, OrganizationDiscussions, Enterprise, projects,
 Hook, Repository, ProjectDiscussions) can stay Forbidden; mentions need no

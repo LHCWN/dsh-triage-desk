@@ -138,7 +138,7 @@ gitcode.com 与 atomgit.com 是同一平台。连接后，它的审核请求会�
    - **Organizations**（组织，`read_groups`）；
    - **Repositories**（仓库）下的 **PR**（拉取请求，`read_pr`）、**Issue**（议题，`read_issue`）、**Notes**（评论和日志，`read_note`）和 **Action**（CI 运行）。
 
-   提及不需要额外权限。
+   提及不需要额外权限。GitCode 拒绝读取流水线时不说明缺少哪个权限，因此尚未确认把 Action 设为 Read-only 是否足够：如果收件箱提示无法读取 GitCode Actions 运行，请在令牌页面上给 **Action** 更高的权限。
 2. **添加到 shell 配置文件**（如 `~/.zshrc`）：`export GITCODE_TOKEN=<token>`。即使从程序坞或开始菜单启动 DSH 也能找到。在 Windows 上执行 `setx GITCODE_TOKEN "<token>"`。
 3. 点击**重新检查**。无需重启。
 
