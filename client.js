@@ -2050,16 +2050,17 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * `{ [item.id]: { fingerprint, until, at } }` from localStorage.
+     * The object stored under `key` in localStorage, keeping the entries
+     * `toEntry(value)` turns into non-null values, in stored order.
      * Unavailable or broken storage yields {}.
      */
-    function readSnoozed() {
+    function readStoredObject(key, toEntry) {
       const result = {}
       try {
-        const parsed = JSON.parse(window.localStorage.getItem(SNOOZE_STORAGE_KEY) || '{}')
+        const parsed = JSON.parse(window.localStorage.getItem(key) || '{}')
         if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
           for (const id of Object.keys(parsed)) {
-            const entry = snoozeEntry(parsed[id])
+            const entry = toEntry(parsed[id])
             if (entry !== null) result[id] = entry
           }
         }
@@ -2069,13 +2070,23 @@ window.__ModuleLoader__.load({
       return result
     }
 
-    /** Best effort: without storage the snoozes live in memory for this session. */
-    function writeSnoozed(snoozed) {
+    /** Best effort: missing, full or blocked storage keeps nothing. */
+    function writeStoredObject(key, value) {
       try {
-        window.localStorage.setItem(SNOOZE_STORAGE_KEY, JSON.stringify(snoozed))
+        window.localStorage.setItem(key, JSON.stringify(value))
       } catch {
-        // Storage missing, full or blocked: keep the in-memory state only.
+        // Storage missing, full or blocked: the caller's in-memory state is all there is.
       }
+    }
+
+    /** `{ [item.id]: { fingerprint, until, at } }` from localStorage. */
+    function readSnoozed() {
+      return readStoredObject(SNOOZE_STORAGE_KEY, snoozeEntry)
+    }
+
+    /** Without storage the snoozes live in memory for this session. */
+    function writeSnoozed(snoozed) {
+      writeStoredObject(SNOOZE_STORAGE_KEY, snoozed)
     }
 
     /**
@@ -3402,21 +3413,10 @@ window.__ModuleLoader__.load({
      * `{ [memoryKey]: { machine, agent } }` from localStorage, oldest launch
      * first: the Run on host ('' for this computer) and the agent (or the DSH
      * or terminal target) a row or group heading was last launched with.
-     * Unavailable or broken storage yields {}.
      */
     function readLaunchMemory() {
-      const result = {}
-      try {
-        const parsed = JSON.parse(window.localStorage.getItem(LAUNCH_MEMORY_KEY) || '{}')
-        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          for (const [key, entry] of Object.entries(parsed)) {
-            if (typeof entry?.machine === 'string' && typeof entry.agent === 'string') result[key] = { machine: entry.machine, agent: entry.agent }
-          }
-        }
-      } catch {
-        // Storage missing, blocked or unreadable: nothing is remembered.
-      }
-      return result
+      return readStoredObject(LAUNCH_MEMORY_KEY, (entry) =>
+        typeof entry?.machine === 'string' && typeof entry.agent === 'string' ? { machine: entry.machine, agent: entry.agent } : null)
     }
 
     /**
@@ -3430,11 +3430,7 @@ window.__ModuleLoader__.load({
       memory[key] = { machine, agent }
       const keys = Object.keys(memory)
       for (const old of keys.slice(0, keys.length - LAUNCH_MEMORY_LIMIT)) delete memory[old]
-      try {
-        window.localStorage.setItem(LAUNCH_MEMORY_KEY, JSON.stringify(memory))
-      } catch {
-        // Storage missing, full or blocked: the next launch starts from the defaults.
-      }
+      writeStoredObject(LAUNCH_MEMORY_KEY, memory)
     }
 
     /** The launch memory key of a row: its forge and link, shared by the sections it sits in. */
@@ -3452,7 +3448,8 @@ window.__ModuleLoader__.load({
      * is the launch/prompt body, `close` closes the menu after a success, and
      * `dshError(base)` maps a failed DSH draft to the error shown in the menu.
      * Retry repeats the last launch, or `fallbackScenario` when there was none.
-     * A successful launch remembers its host and agent under `memoryKey`.
+     * A successful launch remembers its host and agent under `memoryKey`;
+     * `rememberedTarget()` reads them back (undefined when none).
      */
     function useScenarioLaunch({ store, t, buildRequest, close, fallbackScenario, dshError, memoryKey }) {
       const [busy, setBusy] = useState(false)
@@ -3534,7 +3531,9 @@ window.__ModuleLoader__.load({
         )
       }
 
-      return { buildRequest, memoryKey, busy, launchError, setLaunchError, launch, launchDsh, copyPrompt, manualPrompt, setManualPrompt, retry }
+      const rememberedTarget = () => readLaunchMemory()[memoryKey]
+
+      return { buildRequest, rememberedTarget, busy, launchError, setLaunchError, launch, launchDsh, copyPrompt, manualPrompt, setManualPrompt, retry }
     }
 
     /**
@@ -3799,7 +3798,7 @@ window.__ModuleLoader__.load({
       // The row's last launch target: a host no longer offered drops both
       // picks; an agent no longer offered falls back below (`selected`).
       const [remembered] = useState(() => {
-        const entry = readLaunchMemory()[actions.memoryKey]
+        const entry = actions.rememberedTarget()
         return entry && (entry.machine === '' || runOnNames(targets.servers, hosts).has(entry.machine)) ? entry : { machine: '', agent: '' }
       })
       const [machine, setMachine] = useState(remembered.machine)

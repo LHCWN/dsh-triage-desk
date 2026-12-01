@@ -760,6 +760,20 @@ your action* also apply to *Feedback on my PRs* after upgrading and restarting
 the host. Settings offers the bindings supported by the running host. You can
 edit the two bindings independently.
 
+**Last launch target.** After a successful **Open**, the draft view remembers
+the **Run on** machine and the **Agent** (or *Terminal* or the DSH target) for
+that row, and selects them the next time you open its draft. Each pull
+request or issue is remembered by its forge and link, so it's the same in
+every section it appears in; a group heading is remembered by its section. A
+row you never launched keeps the defaults: the template's pinned agent, the
+machine's default agent, or the SSH host's configured agent. If the
+remembered host is no longer offered, the draft starts on *This computer* with
+the default agent; an agent that's no longer offered falls back to the
+machine's default. Choosing in the pickers without launching, a failed launch,
+and **Copy prompt** remember nothing. The choices are kept in this browser's
+local storage (`triage-desk:launch-targets:v1`), not synced between devices,
+and only the 200 most recently launched rows are kept.
+
 **Terminal** in the launch picker opens an interactive shell for a row or group.
 Local launches use the matching working copy, falling back to the workspace.
 On SSH, the terminal uses the host’s configured folders and the usual working-copy
