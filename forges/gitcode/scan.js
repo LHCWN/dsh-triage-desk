@@ -130,21 +130,26 @@ export async function scanGitcode({ settings, client, signal }) {
       listed.set(row.html_url, entry)
     }
   }
-  // The further pages `total_page` announces, all at once.
+  const full = (answer) => Array.isArray(answer.body) && answer.body.length >= PAGE_SIZE
+  const truncated = (scope, headers) => {
+    const total = Number(headers.total_count)
+    warnings.push(limitWarning('prs-truncated', { list: 'reviewRequested', read: maxPages * PAGE_SIZE, total: Number.isFinite(total) && total > 0 ? total : null },
+      `GitCode ${scope}: only the ${maxPages * PAGE_SIZE} most recently updated review requests were listed`))
+  }
+  // The further pages `total_page` announces; without it, up to the bound,
+  // and a full last page then means requests were left unread.
   const morePages = []
+  const unannounced = new Set()
   REVIEW_SCOPES.forEach(({ scope, role }, index) => {
     const first = firstPages[index]
     if (first.status === 'rejected') return failed(first.reason, scope)
     addRows(first.value, role)
     const pages = Number(first.value.headers.total_page)
-    const full = Array.isArray(first.value.body) && first.value.body.length >= PAGE_SIZE
-    const last = Number.isFinite(pages) ? Math.min(pages, maxPages) : full ? maxPages : 1
+    const known = Number.isFinite(pages) && pages > 0
+    const last = known ? Math.min(pages, maxPages) : full(first.value) ? maxPages : 1
     for (let page = 2; page <= last; page += 1) morePages.push({ scope, role, page })
-    if (pages > maxPages) {
-      const total = Number(first.value.headers.total_count)
-      warnings.push(limitWarning('prs-truncated', { list: 'reviewRequested', read: maxPages * PAGE_SIZE, total: Number.isFinite(total) ? total : null },
-        `GitCode ${scope}: only the ${maxPages * PAGE_SIZE} most recently updated review requests were listed`))
-    }
+    if (known && pages > maxPages) truncated(scope, first.value.headers)
+    if (!known && last === maxPages) unannounced.add(scope)
   })
   // DETAIL_CONCURRENCY at a time, added in page order.
   const reads = new Array(morePages.length).fill(null)
@@ -156,7 +161,10 @@ export async function scanGitcode({ settings, client, signal }) {
     }
   })
   reads.forEach((read, index) => {
-    if (read !== null) addRows(read, morePages[index].role)
+    if (read === null) return
+    const { scope, role, page } = morePages[index]
+    addRows(read, role)
+    if (page === maxPages && unannounced.has(scope) && full(read)) truncated(scope, read.headers)
   })
 
   // The filter first, then the cap, so the cap counts only rows that are shown.

@@ -100,9 +100,10 @@ const fromFixture = (name) => {
  * is what the account sees; `override(path, query)` may return an answer (or
  * throw) before the default handling, for failure cases. `seen` lists every
  * request as `path?query`, `errors` every request the fake rejected as one
- * the adapter should not make, `tokens` the tokens sent.
+ * the adapter should not make, `tokens` the tokens sent. `pagingHeaders:
+ * false` answers `/user/pulls` without `total_count`/`total_page`.
  */
-export function fakeGitcode({ requests = reviewRequests(), override, delay } = {}) {
+export function fakeGitcode({ requests = reviewRequests(), override, delay, pagingHeaders = true } = {}) {
   const seen = []
   const errors = []
   const tokens = []
@@ -121,7 +122,8 @@ export function fakeGitcode({ requests = reviewRequests(), override, delay } = {
       const perPage = Number(query.get('per_page') || 20)
       const page = Number(query.get('page') || 1)
       const pages = Math.ceil(rows.length / perPage)
-      return answer(200, rows.slice((page - 1) * perPage, page * perPage), { [PAGING.count]: String(rows.length), [PAGING.pages]: String(pages) })
+      const headers = pagingHeaders ? { [PAGING.count]: String(rows.length), [PAGING.pages]: String(pages) } : {}
+      return answer(200, rows.slice((page - 1) * perPage, page * perPage), headers)
     }
     const detail = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)$/.exec(pathname)
     if (detail !== null) {

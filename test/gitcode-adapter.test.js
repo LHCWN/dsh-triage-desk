@@ -242,3 +242,16 @@ test('with organizations selected, older pages are followed further, so a select
   assert.equal(api.seen.filter((entry) => entry.includes('scope=need_my_review')).length, 6, 'all six pages, none past the last')
   assert.deepEqual(result.warnings, [])
 })
+
+test('without a total_page header, a full last page still reports that later requests were not read', async () => {
+  const rows = Array.from({ length: 210 }, (_, index) => syntheticRow(`org${index}/app`, index + 1))
+  const { adapter, api } = await setup({ fake: { requests: requestsOf(rows), pagingHeaders: false } })
+  const result = await adapter.fetch()
+  assert.equal(api.seen.filter((entry) => entry.includes('scope=need_my_review')).length, 4)
+  assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params.read, warning.params.total]), [
+    ['prs-truncated', 200, null],
+    ['prs-truncated', MAX_PULLS, 200],
+  ])
+  const short = await (await setup({ fake: { requests: requestsOf(rows.slice(0, 120)), pagingHeaders: false } })).adapter.fetch()
+  assert.deepEqual(short.warnings.map((warning) => warning.params.read), [MAX_PULLS], 'a last page that is not full means the list ended')
+})
