@@ -19,6 +19,8 @@ const MINUTE = 60_000
 export const HOUR = 3_600_000
 /** How long a 429 without `Retry-After` holds further requests back; the read never retries in a loop. */
 const DEFAULT_RATE_LIMIT_WAIT_MS = MINUTE
+/** The longest a 429's `Retry-After` holds requests back: GitCode's longest limit window. */
+const MAX_RATE_LIMIT_WAIT_MS = HOUR
 
 /**
  * The API base of web host `host` (as `normalizeHost` spells it):
@@ -112,35 +114,58 @@ function missingPermission(path, said) {
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
 
+/** The shortest start of the token that, ending GitCode's text, is taken for the token cut short. */
+const MIN_TOKEN_PART = 4
+
+/**
+ * `text` with `token` removed: each whole token, and a start of it (at
+ * least `MIN_TOKEN_PART` characters) that ends the text, as when GitCode
+ * cut its own echo of the token short.
+ */
+function withoutToken(text, token) {
+  if (token === '') return text
+  const scrubbed = text.split(token).join('<token>')
+  for (let length = Math.min(token.length - 1, scrubbed.length); length >= MIN_TOKEN_PART; length -= 1) {
+    if (scrubbed.endsWith(token.slice(0, length))) return `${scrubbed.slice(0, -length)}<token>`
+  }
+  return scrubbed
+}
+
 /**
  * GitCode's own words for a failure, from any of its error shapes:
  * `{ error_code, error_code_name, error_message, trace_id }`, `{ message,
  * docs_url }` (401 without a token) and Spring's `{ timestamp, status, error,
- * path }` (unknown route). Cut short, and any email removed.
+ * path }` (unknown route). Any email and any part of `token` are removed
+ * before the text is cut short, so no cut keeps part of the token.
  */
-function apiMessage(body) {
+function apiMessage(body, token) {
   if (body === null || typeof body !== 'object') return ''
   const text = [body.error_message, body.message, body.error].find((value) => typeof value === 'string' && value.trim() !== '') || ''
-  return text.replace(EMAIL, '<email>').slice(0, 200)
-}
-
-/** Seconds or an HTTP date in `Retry-After`, as milliseconds since the epoch; null when absent or unreadable. */
-function retryAfterAt(header, now) {
-  if (typeof header !== 'string' || header.trim() === '') return null
-  const value = header.trim()
-  if (/^\d+$/.test(value)) return now + Number(value) * 1000
-  const at = Date.parse(value)
-  return Number.isNaN(at) ? null : at
+  return withoutToken(text.replace(EMAIL, '<email>'), token).slice(0, 200)
 }
 
 /**
- * The `ForgeError` of an answer with status `status` to `path`. A 403
- * carries `permission`, the missing scope, and `scopeNamed`, whether GitCode
- * named it (`missingPermission`): a scope is the token's, so it is missing
- * everywhere.
+ * Seconds or an HTTP date in `Retry-After`, as milliseconds since the epoch;
+ * null when absent or unreadable. A wait past `MAX_RATE_LIMIT_WAIT_MS` (a
+ * Unix time sent as seconds, a far date, a number no date can hold) is cut
+ * to it, so a bad header never holds requests back until DSH restarts.
  */
-export function gitcodeError(status, body, headers, path, now) {
-  const said = apiMessage(body)
+function retryAfterAt(header, now) {
+  if (typeof header !== 'string' || header.trim() === '') return null
+  const value = header.trim()
+  const at = /^\d+$/.test(value) ? now + Number(value) * 1000 : Date.parse(value)
+  return Number.isNaN(at) ? null : Math.min(at, now + MAX_RATE_LIMIT_WAIT_MS)
+}
+
+/**
+ * The `ForgeError` of an answer with status `status` to `path`, sent with
+ * `token`, which GitCode's words could echo: no part of it reaches the
+ * message, nor the stack built from it. A 403 carries `permission`, the
+ * missing scope, and `scopeNamed`, whether GitCode named it
+ * (`missingPermission`): a scope is the token's, so it is missing everywhere.
+ */
+export function gitcodeError(status, body, headers, path, now, token = '') {
+  const said = apiMessage(body, token)
   const detail = said === '' ? '' : `: ${said}`
   if (status === 401) {
     // GitCode tokens can expire; a made-up one answers 401 "token not found" (#70).
@@ -188,9 +213,7 @@ export function createGitcodeClient({ transport, token, host = DEFAULT_HOST, lim
         }
         return { body: answer.body, headers: answer.headers }
       }
-      const error = gitcodeError(answer.status, answer.body, answer.headers, path, clock.now())
-      // GitCode's own words could echo the token: it never reaches a message.
-      if (token !== '') error.message = error.message.split(token).join('<token>')
+      const error = gitcodeError(answer.status, answer.body, answer.headers, path, clock.now(), token)
       if (error.code === 'rate-limit') {
         const at = error.retryAt === null ? clock.now() + DEFAULT_RATE_LIMIT_WAIT_MS : Date.parse(error.retryAt)
         limiter.block(at)

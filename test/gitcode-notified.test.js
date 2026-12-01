@@ -225,3 +225,44 @@ test(`at most ${MAX_PULLS} test requests found before are read again, newest not
   assert.equal(classified(result).review.length, MAX_PULLS)
   assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.params]), [['prs-truncated', { list: 'notified', read: MAX_PULLS, total }]])
 })
+
+/**
+ * An adapter whose account's credential `switchTo(credential)` changes, over
+ * the fake serving `requests`; `limited()` says whether `/user` answers 429.
+ */
+async function switchable(requests, { limited = () => false } = {}) {
+  let credential = FAKE_CREDENTIAL
+  const api = fakeGitcode({ requests, override: (path) => (limited() && path === '/user' ? { status: 429, headers: { 'retry-after': '600' }, body: { error_message: 'Limited' } } : undefined) })
+  const clock = fixedClock(NOW)
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(credential), clock })
+  await account.refresh()
+  const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport: api.transport, clock, account })
+  const switchTo = async (next) => {
+    credential = next
+    await account.refresh()
+  }
+  return { api, adapter, switchTo }
+}
+
+// The fingerprint covers the host, the token and where it was found, so another GC_HOST is another account too.
+const OTHER_ACCOUNT = Object.freeze({ ...FAKE_CREDENTIAL, source: { file: 'gc' }, fingerprint: 'fp-other' })
+
+test('another account checks the notified pull requests the last account found naming it nowhere', async () => {
+  const requests = notifiedOnly([testRequest('cann/ops-nn', 601, { tester: false })])
+  const { adapter, switchTo } = await switchable(requests)
+  assert.deepEqual(classified(await adapter.fetch()).review, [], 'the first account is in no role')
+  await switchTo(OTHER_ACCOUNT)
+  // The other account is the pull request's tester.
+  requests.details['cann/ops-nn#601'] = withViewer(requests.details['cann/ops-nn#601'], 'testers', false)
+  assert.deepEqual(classified(await adapter.fetch()).review.map((row) => row.id), ['gitcode:pr:cann/ops-nn#601'])
+})
+
+test('a 429 holds back the account it answered, not the next one', async () => {
+  let limited = true
+  const { adapter, switchTo } = await switchable(notifiedOnly([]), { limited: () => limited })
+  await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit')
+  limited = false
+  await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit', 'the same account waits')
+  await switchTo(OTHER_ACCOUNT)
+  await adapter.fetch()
+})

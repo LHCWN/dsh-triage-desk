@@ -47,9 +47,12 @@ function cacheTime(ttlMs, cost, budget) {
  * The plugin's GitCode account: the credential the last lookup found and the
  * host it is for, the request budget every read and check share (GitCode
  * counts requests per user), and the connection state Settings shows. It
- * outlives settings saves. `lookup()` resolves `{ credential, host }`, the
- * credential null when no token is found (`lookupGitcodeCredential` bound to
- * the machine); `clock` is a `Clock`.
+ * outlives settings saves. The budget and a 429's wait belong to one
+ * credential: a lookup that finds another (another token, host or place it
+ * is kept) starts a new budget. A lookup that finds none keeps it, so a
+ * failed lookup does not lift a 429's wait. `lookup()` resolves
+ * `{ credential, host }`, the credential null when no token is found
+ * (`lookupGitcodeCredential` bound to the machine); `clock` is a `Clock`.
  */
 export function createGitcodeAccount({ lookup, clock }) {
   let current = null
@@ -57,6 +60,8 @@ export function createGitcodeAccount({ lookup, clock }) {
   let pending = null
   let first = null
   let status = null
+  // The fingerprint of the credential the request budget counts for.
+  let budgetFor = null
   const account = {
     limiter: createRequestLimiter({ clock }),
     /** The credential of the last lookup, or null. */
@@ -79,6 +84,10 @@ export function createGitcodeAccount({ lookup, clock }) {
             current = found.credential
             host = found.host
             if (changed) status = null
+            if (current !== null && current.fingerprint !== budgetFor) {
+              account.limiter = createRequestLimiter({ clock })
+              budgetFor = current.fingerprint
+            }
             return changed
           })
           .finally(() => {
@@ -125,8 +134,10 @@ export function gitcodeForge(options) {
  */
 export function createGitcodeAdapter({ settings, transport, clock, account }) {
   const own = settings.forges[GITCODE_ID]
-  // Comments and the last gate check of the viewer's pull requests, between reads.
-  const cache = createScanCache()
+  // What reads with one credential keep between them (`createScanCache`):
+  // another credential is another account, whose reads start afresh.
+  let cache = createScanCache()
+  let cacheFor = null
   // The cache time, planned from the last read's request count.
   let ttlMs = settings.ttlMs
   return {
@@ -144,6 +155,10 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
     async fetch({ signal } = {}) {
       const credential = account.current()
       if (credential === null) throw new ForgeError('unauthenticated', 'no GitCode token was found', { reason: 'no-token' })
+      if (credential.fingerprint !== cacheFor) {
+        cache = createScanCache()
+        cacheFor = credential.fingerprint
+      }
       const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
       try {
         const scanned = await scanGitcode({ settings: own, client, signal, cache, now: clock.now(), parseUrl: (url) => parseGitcodeUrl(url, readHosts(credential)) })

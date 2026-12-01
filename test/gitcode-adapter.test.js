@@ -11,7 +11,7 @@ import { ForgeError } from '../forges/contract.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { CONCURRENCY, MAX_PENDING_LOGS, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_CREDENTIAL, FAKE_TOKEN, fakeGitcode, lookedUp, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, assignedIssue, fakeGitcode, lookedUp, mentionOf, notificationOf, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
 import { tick, ticks } from './helpers/ticks.js'
 
@@ -208,6 +208,29 @@ test('no token and no email reaches a result, a warning or an error', async () =
   })
 })
 
+test('no part of the token survives a cut message: one across the 200-character cut, one GitCode cut short itself, in warnings, errors and stacks', async () => {
+  // Eight characters of the token are enough to call it leaked.
+  const leaked = (text) => [FAKE_TOKEN, FAKE_TOKEN.slice(0, 8), FAKE_TOKEN.slice(-8)].some((part) => text.includes(part))
+  const bodies = [
+    // The token starts at character 190, so a cut at 200 keeps ten of its characters.
+    { error_message: `${'x'.repeat(190)}${FAKE_TOKEN} was refused` },
+    // GitCode's own text ends inside the token.
+    { error_message: `token ${FAKE_TOKEN.slice(0, 12)}` },
+  ]
+  for (const body of bodies) {
+    const { adapter } = await setup({ fake: { override: (path) => (path === '/repos/openHiTLS/openhitls/pulls/1881' ? { status: 500, headers: {}, body } : undefined) } })
+    const result = await adapter.fetch()
+    assert.ok(result.warnings.some((warning) => warning.code === 'request-failed'))
+    assert.ok(!leaked(JSON.stringify(result.warnings)), JSON.stringify(result.warnings))
+
+    const failing = await setup({ fake: { override: () => ({ status: 403, headers: {}, body }) } })
+    await assert.rejects(failing.adapter.fetch(), (error) => {
+      assert.ok(!leaked(`${error.message} ${error.code} ${error.reason} ${error.stack}`), error.message)
+      return error.code === 'forbidden'
+    })
+  }
+})
+
 test('an aborted read starts no further request and returns what it read', async () => {
   const controller = new AbortController()
   const rows = Array.from({ length: 10 }, (_, index) => syntheticRow('cann/ops-nn', index + 1))
@@ -370,6 +393,25 @@ test('a 429 without Retry-After holds requests back for a minute and says until 
   await assert.rejects(adapter.fetch(), (error) => error.code === 'rate-limit' && error.retryAt === '2026-12-01T00:01:00.000Z')
 })
 
+test('a Retry-After too large to be a wait (an overflow, a Unix time, a far date) holds requests back for at most an hour; an HTTP date is read', async () => {
+  const cases = [
+    ['99999999999999999999', '2026-12-01T01:00:00.000Z'],
+    ['1796083200', '2026-12-01T01:00:00.000Z'],
+    ['Fri, 01 Jan 2100 00:00:00 GMT', '2026-12-01T01:00:00.000Z'],
+    ['Tue, 01 Dec 2026 00:05:00 GMT', '2026-12-01T00:05:00.000Z'],
+  ]
+  for (const [header, retryAt] of cases) {
+    let now = NOW
+    const clock = { ...fixedClock(NOW), now: () => now }
+    const { adapter, api } = await setup({ clock, fake: { override: (path) => (path === '/user' && now === NOW ? { status: 429, headers: { 'retry-after': header }, body: { error_message: 'Limited' } } : undefined) } })
+    await assert.rejects(adapter.fetch(), (error) => error instanceof ForgeError && error.code === 'rate-limit' && error.retryAt === retryAt, header)
+    const sent = api.seen.length
+    now = Date.parse(retryAt)
+    await adapter.fetch()
+    assert.ok(api.seen.length > sent, `requests resume at ${retryAt} after Retry-After: ${header}`)
+  }
+})
+
 test('a /user/pulls row without state, or with its number as a string, is still listed', async () => {
   const bare = syntheticRow('cann/ops-nn', 5)
   delete bare.state
@@ -404,6 +446,29 @@ test('without a total_page header, a full last page still reports that later req
   ])
   const short = await (await setup({ fake: { requests: requestsOf(rows.slice(0, 120)), pagingHeaders: false } })).adapter.fetch()
   assert.deepEqual(short.warnings.map((warning) => warning.params.read), [MAX_PULLS], 'a last page that is not full means the list ended')
+})
+
+test('with a self-hosted GC_HOST that names a port, issues, mentions and notified pull requests linking to that host:port are read; another port is not that host', async () => {
+  const host = 'git.corp.example:8443'
+  const selfHosted = { ...FAKE_CREDENTIAL, host, source: { file: 'gc' } }
+  const link = (path) => `https://${host}/${path}`
+  const requests = reviewRequests()
+  requests.rows = {}
+  requests.issues = [{ ...assignedIssue('team/app', 3), html_url: link('team/app/issues/3') }]
+  requests.mentions = [mentionOf(link('team/app/issues/5')), mentionOf('https://git.corp.example:9000/team/app/issues/6')]
+  requests.notified = [notificationOf(link('team/app/pull/7'))]
+  requests.details['team/app#7'] = withViewer({ ...syntheticRow('team/app', 7), html_url: link('team/app/merge_requests/7'), assignees: [] }, 'assignees', false)
+  const api = fakeGitcode({ requests })
+  // The fake answers at GitCode's API; the self-hosted one is at api.<host>.
+  const transport = { get: (url, options) => api.transport.get(url.replace(`https://api.${host}/`, 'https://api.gitcode.com/'), options) }
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(selfHosted), clock: fixedClock(NOW) })
+  await account.refresh()
+  const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport, clock: fixedClock(NOW), account })
+  const result = await adapter.fetch()
+  assert.deepEqual(api.errors, [])
+  const classified = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW)
+  assert.deepEqual(classified.respond.map((row) => row.id).sort(), ['gitcode:issue:team/app#3', 'gitcode:issue:team/app#5'])
+  assert.deepEqual(classified.review.map((row) => row.id), ['gitcode:pr:team/app#7'])
 })
 
 test('with a self-hosted GC_HOST the adapter parses links as its launch module does, so the snapshot marks that host\'s rows as not launchable', async () => {

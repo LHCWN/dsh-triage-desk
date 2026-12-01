@@ -12,6 +12,13 @@ export const WEB_HOSTS = Object.freeze(['gitcode.com', 'www.gitcode.com', 'atomg
 const ROUTE_KINDS = { merge_requests: 'pull', pull: 'pull', pulls: 'pull', issues: 'issue' }
 
 /**
+ * The host of `url` as `hosts` spell it: with its port, as a self-hosted
+ * `GC_HOST` may name one (`git.example.com:8443`). `URL` drops a scheme's
+ * default port, so `https://gitcode.com:443/` is `gitcode.com`.
+ */
+const webHost = (url) => url.host.toLowerCase()
+
+/**
  * A GitCode link (`https://gitcode.com/<owner…>/<name>[/merge_requests|pull|issues/<n>[/…]]`)
  * as a `ForgeLink`, or null. The owner may have several segments, so the
  * repository ends before the first route segment; without one, the last two
@@ -28,7 +35,7 @@ export function parseGitcodeUrl(value, hosts = WEB_HOSTS) {
     return null
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
-  if (!hosts.includes(url.hostname.toLowerCase())) return null
+  if (!hosts.includes(webHost(url))) return null
   let segments
   try {
     segments = url.pathname.split('/').filter((segment) => segment.length > 0).map((segment) => decodeURIComponent(segment))
