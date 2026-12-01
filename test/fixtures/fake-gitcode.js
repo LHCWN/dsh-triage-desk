@@ -23,6 +23,15 @@ export const recorded = (name) => JSON.parse(fs.readFileSync(path.join(DIR, `${n
 export const FAKE_TOKEN = 'fake-gitcode-token-0000'
 export const API = 'https://api.gitcode.com/api/v5'
 const SCOPES = ['need_my_review', 'need_my_approve', 'assigned_to_me', 'created_by_me']
+/** The paging headers, spelled as the recorded `/user/pulls` answer has them. */
+const PAGING = (() => {
+  const names = Object.keys(recorded('user-pulls-need_my_review').headers)
+  const pick = (name) => {
+    if (!names.includes(name)) throw new Error(`the recorded /user/pulls answer has no ${name} header`)
+    return name
+  }
+  return { count: pick('total_count'), pages: pick('total_page') }
+})()
 
 const me = { id: '000000000000000000000001', login: 'me', name: 'me', html_url: 'https://gitcode.com/me' }
 
@@ -112,7 +121,7 @@ export function fakeGitcode({ requests = reviewRequests(), override, delay } = {
       const perPage = Number(query.get('per_page') || 20)
       const page = Number(query.get('page') || 1)
       const pages = Math.ceil(rows.length / perPage)
-      return answer(200, rows.slice((page - 1) * perPage, page * perPage), { total_count: String(rows.length), total_page: String(pages) })
+      return answer(200, rows.slice((page - 1) * perPage, page * perPage), { [PAGING.count]: String(rows.length), [PAGING.pages]: String(pages) })
     }
     const detail = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)$/.exec(pathname)
     if (detail !== null) {
