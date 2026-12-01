@@ -121,7 +121,12 @@ function fingerprint(host, source, token) {
 /**
  * The active user's token for `host` in a parsed `auth.json`, or null. A
  * public host without a login of its own reads the other public host's:
- * gitcode.com and atomgit.com are one platform, as for the token variables.
+ * gitcode.com and atomgit.com are one platform. This goes further than `gc`,
+ * which reads only the login saved for its host, and is safe because a
+ * token belongs to the account, not to a host name: the same token read the
+ * same data from `api.gitcode.com` and `api.atomgit.com` (#70,
+ * `test/fixtures/gitcode/README.md`), and the token variables already serve
+ * either host. A self-hosted host never takes a public login.
  */
 function loginFileToken(auth, host) {
   const hosts = auth && typeof auth === 'object' && auth.hosts && typeof auth.hosts === 'object' ? auth.hosts : {}

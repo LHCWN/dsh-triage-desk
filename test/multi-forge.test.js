@@ -4,7 +4,9 @@
  * hand so cache times and deadlines are deterministic.
  */
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import { githubForge } from '../forges/github/index.js'
 import { githubSettings } from '../forges/github/settings.js'
@@ -545,9 +547,11 @@ test('a GitHub that fails without gh saying it is missing or signed out stays a 
     'a proxy asking for authentication': failingGithub({ stderr: 'Post "https://api.github.com/graphql": Proxy Authentication Required', failing: true }).answers,
     'gh answering without a viewer': { viewer: () => ok({ viewer: null }) },
   }
+  // A working directory that is certain not to exist: made, then removed.
+  const gone = mkdtempSync(path.join(tmpdir(), 'triage-desk-gone-'))
+  rmSync(gone, { recursive: true })
   for (const [name, answers] of Object.entries(failures)) {
-    // `/work`, the harness's working directory, does not exist.
-    const { store } = harness({ answers, fake: { sources: [teamPull(1)] } })
+    const { store } = harness({ answers, config: { cwd: gone }, fake: { sources: [teamPull(1)] } })
     const snapshot = await store().cache.read(false)
     assert.equal(snapshot.status, 'partial', name)
     assert.deepEqual(failedRefreshes(snapshot), ['github'], name)
