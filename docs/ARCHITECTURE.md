@@ -878,7 +878,16 @@ whole file.
   uses the same group-local URL list for its label and request. It deduplicates
   visible, non-snoozed rows by id, skips optional reviews by default, and uses
   the checked rows in Select mode. The row
-  snooze popover reuses the launch-menu look and `useLaunchMenu`;
+  snooze popover reuses the launch-menu look and `useLaunchMenu`.
+  `useScenarioLaunch`'s `memoryKey` (`rowLaunchKey(item)`: forge and link;
+  `sectionLaunchKey(id)` for a group heading) names where a successful launch
+  or DSH draft given a `rememberAgent` (only `DraftEditor` passes one: its
+  agent pick, or '' while the agent is the default) records
+  `{ machine, agent }` (`rememberLaunch`) under the
+  localStorage key `triage-desk:launch-targets:v1`, oldest first and capped at
+  `LAUNCH_MEMORY_LIMIT`; `DraftEditor` starts from `rememberedTarget()` when
+  the host is still a `runOnNames` choice, and its usual fallback replaces an
+  agent no longer offered;
 - `SettingsView` for the settings form, the launch-scenario editor
   (`renderScenarios`) with a live prompt preview (`scenarioPreviewText`), the
   agent editor with the **Find agents** scan, `config.invalidAgents` loaded as
