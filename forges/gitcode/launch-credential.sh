@@ -104,23 +104,32 @@ END {
 
 # Runs a command for at most td_gc_timeout seconds (one more to die), so a
 # login shell stuck in its rc files can't hold a launch or the SSH host check
-# up. timeout(1) sends SIGTERM to the command's process group, which stops a
-# command an rc file started (it would keep the output pipe open), then
-# SIGKILL a second later (`-k 1`), because an interactive bash or zsh (the
-# -lic probe) ignores SIGTERM (bash(1) and zshmisc(1), SIGNALS); measured with
-# uutils timeout 0.10 for a profile running `sleep 30` and for an interactive
-# shell looping in its profile. A timeout(1) without -k (an old busybox) is
-# not used. Without one (macOS) a watchdog stops the shell the same way, and a
-# command it started may keep the pipe open until it ends.
-# dev/smoke-gitcode-launch.mjs checks each case.
+# up. GNU and uutils timeout(1) send SIGTERM to the command's PID and to its
+# process group, which stops a command an rc file started (it would keep the
+# output pipe open), then SIGKILL a second later (`-k 1`), because an
+# interactive bash or zsh (the -lic probe) ignores SIGTERM (bash(1) and
+# zshmisc(1), SIGNALS). The PID matters: an interactive zsh that can open the
+# terminal takes a process group of its own for job control (acquire_pgrp in
+# zsh's jobs.c), and GNU signals the command "in case it has itself become
+# group leader" (cleanup() in coreutils' timeout.c); measured with uutils
+# timeout 0.10 for a command that leaves the group, a profile running
+# `sleep 30` and an interactive shell looping in its profile. Any other
+# timeout(1) is not used: macOS's (macOS 15 and later, from FreeBSD) signals
+# only its own group, so the zsh runs on, holds the pipe and the launch
+# waits for it (issue 137; FreeBSD's reaper-based kill has no macOS
+# equivalent), and an old busybox one has no -k. Without one, a watchdog
+# stops the shell by its PID instead: it pauses it (SIGSTOP), kills the
+# commands it started (pkill -P; macOS and procps have it), then kills it.
+# dev/smoke-gitcode-launch.mjs checks each case, with a BSD-style timeout(1).
 td_gc_run() {
-  if command -v timeout >/dev/null 2>&1 && timeout -k 1 1 true 2>/dev/null; then
-    timeout -k 1 "$td_gc_timeout" "$@"
-    return
-  fi
+  case $(timeout --version 2>/dev/null) in
+    *'(GNU coreutils)'*|*'(uutils coreutils)'*)
+      timeout -k 1 "$td_gc_timeout" "$@"
+      return ;;
+  esac
   "$@" &
   td_gc_pid=$!
-  { sleep "$td_gc_timeout"; kill "$td_gc_pid" 2>/dev/null; sleep 1; kill -9 "$td_gc_pid" 2>/dev/null; } </dev/null >/dev/null 2>&1 &
+  { sleep "$td_gc_timeout"; kill -s STOP "$td_gc_pid" && { pkill -KILL -P "$td_gc_pid"; kill -s KILL "$td_gc_pid"; }; } </dev/null >/dev/null 2>&1 &
   td_gc_watch=$!
   wait "$td_gc_pid" 2>/dev/null || :
   kill "$td_gc_watch" 2>/dev/null || :
