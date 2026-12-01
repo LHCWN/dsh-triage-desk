@@ -204,12 +204,16 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
   }
 
   /**
-   * Until when the composed snapshot stays fresh: the soonest end of a forge's
-   * cache time, counted from its own read; now when a forge needs reading
-   * again at once (a failure without a retry time, data lost to a reload).
+   * Until when `snapshot`, composed from `plans`, stays fresh: the soonest end
+   * of a connected forge's cache time, counted from its own read; now when
+   * one needs reading again at once (a failure without a retry time, data
+   * lost to a reload). A forge the snapshot counts as not connected (skipped:
+   * no credential, or not set up while another forge is) sets no time: it is
+   * tried again with the next build.
    */
-  const freshUntil = (plans, now) => {
-    const ends = plans.filter((part) => part.credential !== null).map(({ entry }) => {
+  const freshUntil = (plans, snapshot, now) => {
+    const connected = ({ entry }) => snapshot.meta.forges[entry.adapter.id].outcome !== 'skipped'
+    const ends = plans.filter(connected).map(({ entry }) => {
       // No read for this account yet (one cut off for another still runs): due at once.
       if (entry.failure !== null || entry.good === null) return waitUntil(entry.failure) || now
       if (entry.good.retry) return now
@@ -258,7 +262,7 @@ export function createSnapshotStore({ forges, settings, log: safeLog, previous, 
     for (const part of plans) if (part.credential !== null) forgetOtherAccount(part.entry, part.credential)
     const now = clock.now()
     const snapshot = composeSnapshot(plans.map(forgeRead), settings, { now, startedAt })
-    freshFor.set(snapshot, freshUntil(plans, now) - now)
+    freshFor.set(snapshot, freshUntil(plans, snapshot, now) - now)
     builtWith.set(snapshot, plans.map((part) => part.credential))
     if (snapshot.status === 'error') safeLog('warn', 'snapshot failed: %s', snapshot.error.message)
     if (snapshot.status === 'ok' || snapshot.status === 'partial') lastSnapshot = snapshot

@@ -478,7 +478,7 @@ export function apply(ctx, config = {}) {
     try {
       commands = await readFindCommands(req)
     } catch (error) {
-      if (!(error instanceof BadRequest)) throw error
+      // A body that breaks off (a socket error) is answered like an invalid one, as on every other route.
       sendJson(res, 400, { ok: false, error: { code: 'bad-request', message: error.message } })
       return
     }

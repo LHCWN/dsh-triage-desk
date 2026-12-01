@@ -3,6 +3,7 @@
  * (shapes in `../../classify.js`).
  */
 import { namedBot } from '../bots.js'
+import { parseGithubUrl } from './launch.js'
 
 function iso(value) {
   return typeof value === 'string' && value.length > 0 ? value : null
@@ -48,9 +49,7 @@ function labelsOf(node) {
 }
 
 function assigneesOf(node) {
-  const assignees = node.assignees && node.assignees.nodes
-  if (!Array.isArray(assignees)) return []
-  return assignees.map((entry) => entry && entry.login).filter(Boolean)
+  return nodesOf(node.assignees).map((entry) => entry.login).filter(Boolean)
 }
 
 /**
@@ -323,12 +322,11 @@ function mentionMergeability(node) {
 
 /**
  * Whether an issue search node is a pull request: the mention search selects
- * no `__typename`, so its link says, `https://<host>/<owner>/<repo>/pull/<n>`
- * with `pull` as the third path segment (an issue in a repository or
+ * no `__typename`, so its link says (`parseGithubUrl`: `pull` as the route
+ * segment after owner and repository, so an issue in a repository or
  * organization named `pull` is still an issue).
  */
-const PULL_LINK = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+(?:[/?#]|$)/
-export const isPullNode = (node) => typeof node.url === 'string' && PULL_LINK.test(node.url)
+export const isPullNode = (node) => parseGithubUrl(node.url)?.kind === 'pull'
 
 export function mentionFact(node) {
   const fields = issueFields(node)

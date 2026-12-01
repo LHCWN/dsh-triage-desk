@@ -71,7 +71,9 @@ export function createSnapshotCache(build, ttlMs, cacheable, now = Date.now) {
         inflight = null
         if (queuedForce && !retired) {
           queuedForce = false
-          void read(true)
+          // Nobody waits for this rebuild: a failure leaves the cache as it
+          // was, and the next read builds again.
+          read(true).catch(() => {})
         }
       })
     return raceAbort(inflight, signal)

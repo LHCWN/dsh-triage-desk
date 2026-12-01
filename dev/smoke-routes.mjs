@@ -830,6 +830,23 @@ await recordAsync('agent discovery skips executables of the commands the client 
   assert.equal(captured.shellCalls.length, shellCallsBefore, 'a rejected body does not start the login-shell scan')
 })
 
+await recordAsync('a request body that breaks off while agent discovery reads it gets an answer, not a rejected handler', async () => {
+  const req = new Readable({
+    read() {
+      this.destroy(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }))
+    },
+  })
+  req.method = 'POST'
+  req.url = '/triage-desk/agents/find'
+  req.headers = {}
+  const res = fakeResponse()
+  const shellCallsBefore = captured.shellCalls.length
+  await captured.routes.get('/triage-desk/agents/find').handler(req, res)
+  assert.equal(res.statusCode, 400)
+  assert.equal(JSON.parse(res.body).error.code, 'bad-request')
+  assert.equal(captured.shellCalls.length, shellCallsBefore, 'a broken body does not start the login-shell scan')
+})
+
 await recordAsync('clone scan route lists the configured directories', async () => {
   const res = await callHandler('/triage-desk/clones', 'GET')
   const payload = await json(res)
