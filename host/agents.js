@@ -8,12 +8,31 @@ import { DISCOVERABLE_AGENTS, SSH_AGENTS, sshAgentProbe, agentExecutable, isWind
 import { LaunchError } from './errors.js'
 
 const DETECTION_CACHE_MS = 120_000
+/** The time the SSH host check adds for each forge credential it looks up. */
+const CREDENTIAL_CHECK_MS = 10_000
 
 export async function probeRemoteAgents(alias, runProcess) {
-  const result = await runProcess(sshAgentProbe(alias), { timeoutMs: 15000 })
+  return (await probeRemoteHost(alias, runProcess)).agents
+}
+
+/**
+ * The SSH host check: the preset agents found on `alias` and, for each of
+ * `forges` with a `credentialCheck`, whether the host has a credential for
+ * it (`credentials[forge]`: its `label` and `state`, `present` or `missing`;
+ * never a value).
+ */
+export async function probeRemoteHost(alias, runProcess, forges = []) {
+  // The agent scan keeps its 15 s; each credential check bounds its own probe
+  // on the host (GitCode's: 8 s, LOOKUP_TIMEOUT_MS) and gets that time on top.
+  const checks = forges.filter((forge) => typeof forge.credentialCheck === 'function').length
+  const result = await runProcess(sshAgentProbe(alias, forges), { timeoutMs: 15000 + checks * CREDENTIAL_CHECK_MS })
   if (result.code !== 0 || result.timedOut) throw new LaunchError('scan-failed', result.stderr?.trim() || 'SSH connection failed')
-  const lines = new Set(result.stdout.split(/\r?\n/))
-  return SSH_AGENTS.filter(({ id }) => lines.has('__td_agent__' + id))
+  const found = new Set(result.stdout.split(/\r?\n/))
+  const credentials = {}
+  for (const { id, label } of forges) {
+    for (const state of ['present', 'missing']) if (found.has(`__td_credential__${id}\t${state}`)) credentials[id] = { label, state }
+  }
+  return { agents: SSH_AGENTS.filter(({ id }) => found.has('__td_agent__' + id)), credentials }
 }
 
 export function createAgents({ launcherSettings, platform, locateExecutables, isExecutableFile }) {

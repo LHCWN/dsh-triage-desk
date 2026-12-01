@@ -213,7 +213,7 @@ window.__ModuleLoader__.load({
       'settings.subtitle': 'Organization, refresh cadence, section rules, and terminal agents.',
       'settings.connections': 'Connections',
       'settings.gitcodeTitle': 'GitCode (AtomGit)',
-      'settings.gitcodeShows': 'Adds GitCode review requests to “Awaiting my review”, and those you accepted that got new commits or a reply from the author to “Awaiting my re-review”; your own GitCode pull requests to “Feedback on my PRs”, “Ready to merge”, “Needs your action” and “CI is failing”; and issues assigned to you and unread mentions to “Needs your action”, next to GitHub’s.',
+      'settings.gitcodeShows': 'Adds GitCode review requests to “Awaiting my review”, and those you accepted that got new commits or a reply from the author to “Awaiting my re-review”; your own GitCode pull requests to “Feedback on my PRs”, “Ready to merge”, “Needs your action” and “CI is failing”; and issues assigned to you and unread mentions to “Needs your action”, next to GitHub’s. Agents launched from GitCode rows get the GitCode token of the machine they run on.',
       'settings.gitcodeSetup': 'Create a personal access token on GitCode (AtomGit), make it available to DSH in one of these ways, then press Check again:',
       'settings.gitcodeSetupEnv': 'Export it in your shell profile:',
       'settings.gitcodeSetupEnvWindows': 'Set it for your user in PowerShell:',
@@ -341,6 +341,8 @@ window.__ModuleLoader__.load({
       'settings.manageAgents': 'Configure local agents',
       'settings.ssh.connected': 'Connected. Available agents: {agents}',
       'settings.ssh.none': 'None found',
+      'settings.ssh.credentialPresent': 'A {forge} token was found on this host, so agents launched here can call the {forge} API.',
+      'settings.ssh.credentialMissing': 'No {forge} token on this host, so agents launched here can\'t call the {forge} API.',
       'settings.ssh.folderError': 'Line {n}: enter an absolute path or ~/projects.',
       'settings.ssh.folderLimit': 'Enter up to eight folders.',
       'launch.prepare': 'Prepare draft',
@@ -483,6 +485,7 @@ window.__ModuleLoader__.load({
       'settings.scenarioEnabled': 'Enabled',
       'settings.scenarioProtected': '"Just the link" cannot be removed or disabled and must contain {url}.',
       'settings.scenarioPreview': 'Prompt preview',
+      'settings.scenarioPreviewForges': 'The preview shows a GitHub row. On a row of {forges}, an unedited built-in template uses that forge\'s own text, and an edited one gets a short note on that forge\'s tools at the end.',
       'settings.scenarioDefault': 'Default scenario',
       'settings.invalidScenarios': 'Check the scenarios: ids, labels, sections, prompts, and agents.',
     }
@@ -639,7 +642,7 @@ window.__ModuleLoader__.load({
       'settings.subtitle': '组织、刷新频率、分类规则与终端智能体。',
       'settings.connections': '连接',
       'settings.gitcodeTitle': 'GitCode（AtomGit）',
-      'settings.gitcodeShows': '与 GitHub 一起，在“等待我审核”中显示 GitCode 的审核请求，在“等待我复审”中显示你已通过、之后又有新提交或作者回复的请求，在“我的 PR 收到的反馈”“可以合并”“需要你处理”和“CI 失败”中显示你自己的 GitCode 拉取请求，并在“需要你处理”中显示分配给你的议题和未读的提及。',
+      'settings.gitcodeShows': '与 GitHub 一起，在“等待我审核”中显示 GitCode 的审核请求，在“等待我复审”中显示你已通过、之后又有新提交或作者回复的请求，在“我的 PR 收到的反馈”“可以合并”“需要你处理”和“CI 失败”中显示你自己的 GitCode 拉取请求，并在“需要你处理”中显示分配给你的议题和未读的提及。从 GitCode 的行启动的智能体使用其运行所在机器上的 GitCode 令牌。',
       'settings.gitcodeSetup': '在 GitCode（AtomGit）上创建个人访问令牌，用以下任一方式提供给 DSH，然后点击“重新检查”：',
       'settings.gitcodeSetupEnv': '在 shell 配置文件中导出：',
       'settings.gitcodeSetupEnvWindows': '在 PowerShell 中为当前用户设置：',
@@ -767,6 +770,8 @@ window.__ModuleLoader__.load({
       'settings.manageAgents': '配置本机智能体',
       'settings.ssh.connected': '已连接。可用智能体：{agents}',
       'settings.ssh.none': '未找到',
+      'settings.ssh.credentialPresent': '此主机上有 {forge} 令牌，在这里启动的智能体可以调用 {forge} API。',
+      'settings.ssh.credentialMissing': '此主机上没有 {forge} 令牌，在这里启动的智能体无法调用 {forge} API。',
       'settings.ssh.folderError': '第 {n} 行：请输入绝对路径或 ~/projects。',
       'settings.ssh.folderLimit': '最多可输入八个文件夹。',
       'launch.prepare': '准备草稿',
@@ -909,6 +914,7 @@ window.__ModuleLoader__.load({
       'settings.scenarioEnabled': '启用',
       'settings.scenarioProtected': '“仅链接”不可删除或禁用，且必须包含 {url}。',
       'settings.scenarioPreview': '提示预览',
+      'settings.scenarioPreviewForges': '预览显示的是 GitHub 条目。对于 {forges} 的条目，未修改的内置模板使用该平台自己的文本，修改过的模板会在末尾附上一段关于该平台工具的简短说明。',
       'settings.scenarioDefault': '默认场景',
       'settings.invalidScenarios': '请检查场景：ID、名称、分类、提示和智能体。',
     }
@@ -3398,33 +3404,59 @@ window.__ModuleLoader__.load({
         onAdd && h('option', { value: ':add' }, t('settings.addSshHost'))))
     }
 
-    function useRemoteAgents(alias) {
+    /**
+     * The SSH host check of `alias`. `forges` are the forge IDs in use (the
+     * launch's rows, or the inbox's sources in Settings): the host also says
+     * whether it has a credential for each forge that needs one.
+     */
+    function useRemoteAgents(alias, forges = []) {
       const [result, setResult] = useState(null)
       const [attempt, setAttempt] = useState(0)
+      const wanted = forges.join(' ')
       useEffect(() => {
         setResult(null)
         if (!alias) return undefined
         let current = true
-        postJson('/triage-desk/ssh/check', { alias }).then(({ agents }) => {
-          if (current) setResult({ alias, attempt, agents })
+        postJson('/triage-desk/ssh/check', wanted ? { alias, forges: wanted.split(' ') } : { alias }).then(({ agents, credentials }) => {
+          if (current) setResult({ alias, attempt, agents, credentials })
         }).catch((failure) => {
           if (current) setResult({ alias, attempt, error: failure.message })
         })
         return () => { current = false }
-      }, [alias, attempt])
+      }, [alias, attempt, wanted])
       return { result: result?.alias === alias && result.attempt === attempt ? result : null,
         scan: () => setAttempt((value) => value + 1) }
     }
 
-    function RemoteScan({ t, probe }) {
-      const { result, scan } = probe
-      return h('div', { className: 'adx-run-on-status' },
-        h('span', { role: 'status' }, result?.error ? t('settings.manualSshAgent', { error: result.error }) : (result
-          ? t('settings.foundAgents', { n: result.agents.length }) : t('settings.connectionChecking'))),
-        result && outlineButton(t(result.error ? 'launch.retry' : 'settings.scanAgain'), scan))
+    /**
+     * What the SSH host check says about the host's credentials for the forges
+     * the request named (`credentials[forge]`: `{ label, state }`, never a
+     * value): one line each; none from an older host.
+     */
+    function credentialNotes(t, credentials) {
+      return Object.values(credentials || {}).map(({ label, state }) =>
+        t(state === 'present' ? 'settings.ssh.credentialPresent' : 'settings.ssh.credentialMissing', { forge: label }))
     }
 
-    function DraftEditor({ t, config, actions, targets, count, group }) {
+    /** The forge IDs of the inbox's sources: the forges in use, in Settings. */
+    function sourceForges(state) {
+      const sources = (state.data && state.data.sources) || []
+      return [...new Set(sources.map(forgeOf))]
+    }
+
+    function RemoteScan({ t, probe }) {
+      const { result, scan } = probe
+      const notes = result && !result.error ? credentialNotes(t, result.credentials) : []
+      return [
+        h('div', { key: 'agents', className: 'adx-run-on-status' },
+          h('span', { role: 'status' }, result?.error ? t('settings.manualSshAgent', { error: result.error }) : (result
+            ? t('settings.foundAgents', { n: result.agents.length }) : t('settings.connectionChecking'))),
+          result && outlineButton(t(result.error ? 'launch.retry' : 'settings.scanAgain'), scan)),
+        ...notes.map((note) => h('p', { key: note, className: 'adx-form-note', role: 'status' }, note)),
+      ]
+    }
+
+    function DraftEditor({ t, config, actions, targets, count, group, forges }) {
       const textArea = useRef(null)
       useEffect(() => {
         if (actions.manualPrompt !== null) {
@@ -3435,7 +3467,7 @@ window.__ModuleLoader__.load({
       const [machine, setMachine] = useState('')
       const [choice, setChoice] = useState('')
       const shell = config.supportsTerminalTarget && choice === TERMINAL_TARGET
-      const probe = useRemoteAgents(shell ? '' : machine)
+      const probe = useRemoteAgents(shell ? '' : machine, forges)
       const [draft, setDraft] = useState(null)
       const [error, setError] = useState('')
       const [attempt, setAttempt] = useState(0)
@@ -3860,7 +3892,7 @@ window.__ModuleLoader__.load({
                   launchTargetPicker(t, targets, busy, setMenuAgent),
                   launchVia(t, config, targets),
                 ],
-            config?.supportsEditablePrompt ? h(DraftEditor, { t, config, actions, targets }) :
+            config?.supportsEditablePrompt ? h(DraftEditor, { t, config, actions, targets, forges: [forgeOf(item)] }) :
             h(ScenarioActions, { t, config, targets, actions, scenarios: itemScenarios, preferred: taskScenario(section, item) }),
           )
 
@@ -4032,6 +4064,7 @@ window.__ModuleLoader__.load({
       const menuScenarios = sectionScenarios(config, 'section', id)
       const chosen = selected || {}
       const batchUrls = []
+      const batchForges = new Set()
       const seen = new Set()
       if (!snoozedView) {
         for (const item of items) {
@@ -4041,6 +4074,7 @@ window.__ModuleLoader__.load({
           if (!launchableForge(config, item, true)) continue
           seen.add(item.id)
           batchUrls.push(item.url)
+          batchForges.add(forgeOf(item))
         }
       }
 
@@ -4166,7 +4200,7 @@ window.__ModuleLoader__.load({
             !selectMode && !snoozedView && items.some((item) => optionalReview(id, item))
               ? h('p', { className: 'adx-launch-hint' }, t('launch.optionalHint'))
               : null,
-            config?.supportsEditablePrompt ? h(DraftEditor, { t, config, actions, targets, count: batchUrls.length, group: id }) :
+            config?.supportsEditablePrompt ? h(DraftEditor, { t, config, actions, targets, count: batchUrls.length, group: id, forges: [...batchForges] }) :
             h(ScenarioActions, { t, config, targets, actions, scenarios: menuScenarios, group: id, count: batchUrls.length }),
           )
       return h(
@@ -4645,19 +4679,24 @@ window.__ModuleLoader__.load({
       return index < 0 ? '' : t('settings.ssh.folderError', { n: index + 1 })
     }
 
-    function SshCheck({ t, alias }) {
+    /** The SSH host check of an older settings layout: the agents found and the credential notes (`credentialNotes`). */
+    function SshCheck({ t, alias, forges }) {
       const [result, setResult] = useState(null)
       const check = async () => {
         setResult({ loading: true })
         try {
-          const { agents } = await postJson('/triage-desk/ssh/check', { alias })
-          setResult({ text: t('settings.ssh.connected', { agents: agents.map(({ label }) => label).join(', ') || t('settings.ssh.none') }) })
+          const { agents, credentials } = await postJson('/triage-desk/ssh/check', forges.length ? { alias, forges } : { alias })
+          setResult({
+            text: t('settings.ssh.connected', { agents: agents.map(({ label }) => label).join(', ') || t('settings.ssh.none') }),
+            notes: credentialNotes(t, credentials),
+          })
         } catch (error) { setResult({ text: error.message }) }
       }
       return h('div', { className: 'adx-scan' },
         h('button', { className: 'adx-btn adx-btn--outline', type: 'button', onClick: check,
           disabled: !alias || result?.loading }, t(result?.loading ? 'settings.connectionChecking' : 'settings.connectionCheck')),
-        result?.text && h('span', { role: 'status' }, result.text))
+        result?.text && h('span', { role: 'status' }, result.text),
+        ...(result?.notes || []).map((note) => h('span', { key: note, role: 'status' }, note)))
     }
 
     function RepositoryScan({ t, alias, disabled }) {
@@ -4707,7 +4746,7 @@ window.__ModuleLoader__.load({
       const [machine, setMachine] = useState('')
       const [folderMachine, setFolderMachine] = useState('')
       const [hostEdit, setHostEdit] = useState(null)
-      const probe = useRemoteAgents(machine)
+      const probe = useRemoteAgents(machine, sourceForges(state))
       const [findingAgents, setFindingAgents] = useState(false)
       const [invalidAgentKey, setInvalidAgentKey] = useState(null)
       const initialized = useRef(initial !== null)
@@ -5565,6 +5604,10 @@ window.__ModuleLoader__.load({
                   { className: 'adx-scenario-preview' },
                   h('summary', null, t('settings.scenarioPreview')),
                   h('pre', null, scenarioPreviewText(scenario, configValue(config, 'labels'))),
+                  // The preview is a GitHub row's; forges with their own texts render their rows their own way.
+                  configList(config, 'promptForges').length > 0
+                    ? h('p', { className: 'adx-form-note' }, t('settings.scenarioPreviewForges',
+                      { forges: configList(config, 'promptForges').map(({ label }) => label).join(', ') })) : null,
                 ),
                 h(
                   'div',
@@ -5838,7 +5881,7 @@ window.__ModuleLoader__.load({
             ...(foldersEnabled ? ['alias'] : ['alias', 'cwd']).map((key) => h('label', { key, className: 'adx-launch-agent' },
               t('settings.ssh.' + key),
               h('input', { className: 'adx-input', spellCheck: false, list: key === 'alias' ? 'adx-ssh-hosts' : undefined, value: row[key], onChange: (event) => edit(index, { [key]: event.target.value }) }))),
-            config.supportsEditablePrompt && h(SshCheck, { t, alias: row.alias.trim(), key: row.alias }),
+            config.supportsEditablePrompt && h(SshCheck, { t, alias: row.alias.trim(), key: row.alias, forges: sourceForges(state) }),
             foldersEnabled && h('label', { className: 'adx-launch-agent' }, t('settings.ssh.folders'),
               h('textarea', { className: 'adx-textarea', value: row.folders, rows: 2, placeholder: '~/projects', spellCheck: false,
                 'aria-invalid': Boolean(folderError(t, row.folders)), 'aria-describedby': 'adx-folder-error-' + index,

@@ -134,8 +134,8 @@ same way:
 | CI is failing | Your pull requests whose head commit has a failed GitCode Actions run |
 | New in your repositories | Not read |
 
-Agents can't be launched from GitCode rows: their launch button is disabled
-with the reason, and section groups leave them out.
+Agents, terminals and DSH chats launch from GitCode rows as from GitHub's (see
+**Launching from GitCode rows** below).
 
 **Token lookup.** The same lookup runs at start and on **Check again**, so a
 token added later is found without restarting DSH. The variables `GC_TOKEN`,
@@ -324,7 +324,6 @@ GitCode no longer counts as awaiting you:
   repository's log (403) or doesn't have it (404), re-review is off for that
   repository in that refresh, with one warning (`rereview-unavailable`), and
   its requests you accepted are listed under *Awaiting my review*.
-- Agents can't be launched from these rows yet, like other GitCode rows.
 
 **Assigned issues and mentions.** Both go to *Needs your action*, counted
 and snoozable like GitHub's. An issue and a pull request with the same
@@ -358,6 +357,106 @@ number in one repository are two rows.
   it answers 404 (missing) or 403 (the token may not read it), mentions are
   hidden with a warning, GitCode is marked incomplete, and its other rows
   stay. Any other failed issue or mention read also hides only its own rows.
+
+**Launching from GitCode rows.** A GitCode row's terminal button offers the
+same scenarios, machines and agents as a GitHub row's, a plain terminal
+included, and a group may mix both forges: the prompt lists each forge's
+links under its own heading, with GitCode's tooling note under GitCode's.
+
+- *Working copies.* Remotes and SSH host aliases on `gitcode.com` and
+  `atomgit.com` (HTTPS, `ssh://` and `git@host:owner/repo`, nested owners
+  included) name GitCode repositories, locally and on SSH hosts. Working
+  copies, repository overrides and remembered SSH choices are keyed by forge
+  (`gitcode:owner/repo`), so a GitHub clone of the same `owner/repo` is never
+  opened for a GitCode row, and a mirror with remotes on both forges serves
+  rows of both.
+- *The token never passes through DSH.* It is not in a prompt, a launch
+  request or answer, a copied prompt or a launch script. The launch script of
+  a GitCode row (agent or terminal) looks the token up on the machine the
+  agent runs on, with the order of **Token lookup** above: on this computer
+  `GC_TOKEN`, `GITCODE_TOKEN` and `ATOMGIT_TOKEN` in the terminal's
+  environment, then your login shell's (macOS and Linux) or your user and
+  system environment (Windows, so a `setx` made while DSH runs is found),
+  then the `gc` login file; on an SSH host the same lookup runs there, in its
+  environment, its login shell and its `gc` login file, and your local token
+  is never sent. It hands the token to the agent as `GITCODE_TOKEN` and says
+  where it came from, never its value. With no token it says so and still
+  starts the agent. Under a self-hosted `GC_HOST` the token isn't handed on,
+  since the commands call `api.gitcode.com`. Whenever no token is handed on
+  (none found, a self-hosted or invalid `GC_HOST`), the script also clears
+  `GITCODE_TOKEN` and `GC_TOKEN` for the agent, so a self-hosted token in the
+  terminal's environment can't reach the public API either (on Windows only
+  in that terminal's session, never in your user or system environment).
+  A token set only in the
+  environment of the terminal DSH was started from is seen by the host but
+  not by a macOS Terminal or iTerm2 launch, which starts a new login shell.
+- *SSH host check.* Selecting an SSH host in Settings while the inbox has
+  GitCode sources, or in the launch menu of a GitCode row or a group with
+  one, shows whether that host has a GitCode token ("found" or "missing",
+  never a value). The check runs the lookup above on the host only then.
+- *Commands.* The built-in templates have a GitCode version per scenario
+  that calls `https://api.gitcode.com/api/v5` (`/api/v8` for GitCode Actions)
+  with `curl` and uses plain `git`; no GitCode CLI is needed while a token is
+  set. The agent reads `GITCODE_TOKEN`, then `GC_TOKEN`, and passes the token
+  to `curl` only on stdin, as an `Authorization: Bearer` line read with
+  `-H @-`: never in a command argument, never printed, and never with `-L`,
+  so no redirect can send it to another host. A write sends its JSON body
+  from a UTF-8 file without a byte-order mark (`--data-binary @<file>`),
+  because stdin carries the header. With neither variable set, such as in a
+  DSH chat or a copied prompt on a machine with only a `gc` login, the agent
+  calls `gc api <path>` (`gitcode api` on Windows, where `gc` is PowerShell's
+  `Get-Content`), which signs in by itself, so no agent reads the `gc` login
+  file. Commands use PowerShell 5.1 syntax (`curl.exe`, `'@-'`,
+  `$OutputEncoding` set to ASCII, the console's UTF-8 input encoding
+  swapped for one without a byte-order mark when its code page is 65001,
+  since PowerShell 5.1 would otherwise send one in front of the header,
+  `[IO.File]::WriteAllText` without a
+  byte-order mark) only for an agent on a local Windows computer, and POSIX
+  syntax everywhere else, SSH hosts included, also from a Windows computer.
+  A DSH chat or copied prompt on Windows gets the PowerShell form.
+- *Checkout.* GitCode serves a pull request's head as
+  `refs/merge-requests/<N>/head`, also for a fork whose branch is gone. The
+  prompts fetch it from the remote whose URL is the row's repository (chosen
+  by URL, not assumed to be `origin`), check it against the API's `head.sha`,
+  fall back to the source branch (`head.ref`, from `head.repo.html_url` for a
+  fork), and otherwise work from `GET …/pulls/{number}/files`. The fix
+  templates check out `head.ref` as a branch.
+- *Review writes.* GitCode has no batched review and no "request changes":
+  `POST …/pulls/{number}/comments` posts one comment (`body`, `path`,
+  `position`, the line in the new file), and replies go to
+  `…/discussions/{discussion_id}/comments`. The review templates post a
+  summary that starts with "Reviewed at <head.sha>" (a GitCode comment has
+  no commit, so the re-review template finds the commit it reviewed there)
+  and one comment per finding. Built-in templates never approve, mark tests
+  passed, resolve a discussion or merge; their texts don't name those
+  endpoints. An edited template gets GitCode's tooling note, which allows
+  them only when the template asks for them.
+- *Self-hosted.* Rows of a self-hosted GitCode (`GC_HOST`) can't launch
+  agents yet: the launch, or a group that includes such a row, is refused
+  with the reason.
+- *Time limit.* The launch script's login-shell probe gets 8 seconds, as the
+  host's does, so a login shell stuck in its rc files can't hold the agent
+  up. GNU and busybox `timeout` stop everything the rc files started; on
+  macOS, which has no `timeout`, the shell itself is stopped, and a command
+  it started may delay the launch until that command ends. The SSH host
+  check gets that time on top of the agent scan's 15 seconds.
+
+*Checked:* every read command the templates name, run against the live API
+(`npm run smoke:host:gitcode`), and `refs/merge-requests/<N>/head` equal to
+`head.sha` for a public fork pull request. `npm run smoke:gitcode` runs the
+exact read and write commands against a local server on Linux, Windows
+(`curl.exe` from PowerShell 5.1) and macOS in CI, and checks the raw request:
+the header line exact, with no carriage return or byte-order mark, the token
+in no process's arguments, a redirect not followed, and a Chinese body file
+arriving byte for byte.
+
+*To be confirmed from real use* ([#84](https://github.com/LHCWN/dsh-triage-desk/issues/84)):
+the write commands against a sandbox repository with a write-scoped token
+(an inline comment's `position`, a reply in a discussion, a Chinese comment
+posted from Windows), `gc api` / `gitcode api` and the `gc` login file with
+an installed CLI on macOS and Windows, which shell a DSH chat on Windows runs
+commands in, a pull request link under a nested namespace, and fetching a
+second account's fork pull request through `refs/merge-requests/<N>/head`.
 
 **Request budget and rate limits.** GitCode documents 400 requests a minute
 and 4,000 an hour per user, shared by everything that uses the token. Its
@@ -454,6 +553,9 @@ local shell through `triage_desk`, use `action: "launch"`, the row’s `url`, an
 `target: "terminal"`.
 
 **What the built-in prompts ask for.** They use `gh` and work with any agent.
+On GitCode rows the same scenarios use GitCode's own texts, which call the
+GitCode API with `curl` and post single comments instead of a review (see
+[Launching from GitCode rows](#gitcode-atomgit)).
 The review scenarios (*Review this PR*, *Re-review after changes*, *Review
 everything awaiting me*) flag only problems the PR introduces that are worth
 fixing, then post **one** `COMMENT` review through
@@ -821,14 +923,17 @@ and the warning lists the rejected ones.
 - Under **Launch environments**, select **This computer** and expand **Repository
   overrides** to add, edit, or remove a repository and its local folder. The
   collapsed heading shows the number of overrides. Existing mappings appear here.
-  When editing overrides, enter each GitHub repository once, regardless of case.
+  When editing overrides, enter each repository once, regardless of case: a
+  GitHub repository as `owner/repo`, a GitCode one as `gitcode:owner/repo`.
 - **Choose folder…** opens the native picker. If the repository field is empty,
-  choosing a working copy fills it from the GitHub remote (upstream, then
-  origin, then another GitHub remote). You can also enter both fields by hand.
+  choosing a working copy fills it from its remotes (upstream, then origin,
+  then another remote of a known forge; a GitCode remote gives a
+  `gitcode:` key). You can also enter both fields by hand.
 - Each saved SSH destination searches its own folders, including each folder itself
   and three levels of visible subdirectories (up to 1,500 directories per root).
-  Nested directory symlinks are skipped. Discovery reads GitHub fetch URLs
-  from Git on the server and resolves literal GitHub SSH aliases from the
+  Nested directory symlinks are skipped. Discovery reads GitHub and GitCode
+  fetch URLs from Git on the server and resolves literal SSH aliases of their
+  hosts from the
   server's `~/.ssh/config`. Selecting **Find repositories** for a saved server needs
   non-interactive SSH authentication. Interactive launches can prompt for login.
   When several paths match, the terminal can save your choice under
@@ -837,11 +942,13 @@ and the warning lists the rejected ones.
 - The local search goes three levels deep, with an independent 400-directory budget per
   root, and skips hidden and heavy directories. Symlinked directories are
   followed, each real directory once.
-- All Git remotes that point to GitHub count, so a fork with `origin` and
+- All Git remotes that point to GitHub or GitCode (`gitcode.com`,
+  `atomgit.com`) count, so a fork with `origin` and
   `upstream` serves either repository. A working copy counts once per remote,
   so a mirror with remotes on two forges serves rows from both. HTTPS, `ssh://`, and scp-style remotes
   (with or without `git@`) are recognized, as are SSH host aliases from
-  `~/.ssh/config` whose `HostName` is `github.com` or `ssh.github.com`. Both
+  `~/.ssh/config` whose `HostName` is `github.com`, `ssh.github.com`,
+  `gitcode.com` or `atomgit.com`. Both
   searches read literal `Host` names from the configuration on their own machine.
   Local discovery reads literal patterns only. The remote lookup also checks
   applicable wildcard patterns when choosing a literal alias's `HostName`.
@@ -1048,9 +1155,11 @@ separate `Limits:` line. Warning codes: `source-degraded`,
 - **Forges**: GitHub is read by a forge adapter in `forges/github/` and
   GitCode by one in `forges/gitcode/`; each turns its answers into
   forge-neutral facts, and the section rules in `classify.js` read only those
-  facts. GitCode supplies review requests, your pull requests' feedback,
-  ready to merge, conflict and CI rows, and assigned issues and mentions; it
-  shows no re-reviews or new issues, and its rows can't launch an agent yet.
+  facts. GitCode supplies review requests, re-reviews, your pull requests'
+  feedback, ready to merge, conflict and CI rows, and assigned issues and
+  mentions; it shows no new issues. Rows of a self-hosted GitCode (`GC_HOST`)
+  can't launch an agent yet; a group that includes one is refused with the
+  reason (use **Select** to leave it out).
 - **GitCode network**: requests use Node's `fetch`, which does not use
   `HTTPS_PROXY`; behind a proxy that GitCode needs, the card shows "Can't
   reach GitCode". Whether DSH's bundled Node and a corporate certificate
@@ -1128,8 +1237,8 @@ npm test              # alias for npm run check
 Development needs Node 22 (the CI version) or later. The pre-commit hook runs `npm run check`; it is enabled by the `prepare` script
 (`git config core.hooksPath .githooks`). CI (`.github/workflows/check.yml`) runs
 the same command with `npm ci` on ubuntu and Windows (`check` and
-`check (windows-latest)`, which include `smoke:paste` and `smoke:windows`), and
-runs `smoke:paste` on macOS as `paste (macos-latest)`.
+`check (windows-latest)`, which include `smoke:paste`, `smoke:windows` and
+`smoke:gitcode`), and runs `smoke:paste` on macOS as `paste (macos-latest)`.
 Checks that need a POSIX shell, macOS, or symlink rights run only where those
 exist; each such skip is commented in the smoke. Pull requests from organization members also get an automated review
 from the DeepSeek review bot (`.github/workflows/deepseek-review.yml`); it reads
@@ -1185,12 +1294,23 @@ Checks:
   Windows with a recording agent and checks the exact arguments and working
   directory it receives, and that each launcher removes its per-launch
   directory; skipped on other platforms.
+- `npm run smoke:gitcode`: launching from GitCode rows on the machine it runs
+  on: a GitCode launch script's credential lookup under each shell and `awk`
+  found (POSIX) or PowerShell 5.1 (Windows), in the host's order, never
+  printing the token and starting the agent without one; and the read and
+  write commands GitCode's prompts give an agent, against a local raw TCP
+  server with a dummy token (the header exact, no carriage return or
+  byte-order mark, the token in no process's arguments, a redirect not
+  followed, a UTF-8 body byte for byte). CI also runs it on macOS.
 - `npm run smoke:host`: **live, opt-in only**. Runs the host half against a fake
   Cordis context and the real `gh` CLI (requires `gh auth login`); it spends
   GitHub quota, so it is not part of `npm run check` or CI.
 - `npm run smoke:host:gitcode`: **live, opt-in only**. Looks the GitCode token
   up as the host does, checks the connection as Settings does and reads the
-  review requests, your pull requests, assigned issues and mentions once (GET only). It prints the connection state, where the
+  review requests, your pull requests, assigned issues and mentions once, then
+  runs the read commands GitCode's prompts give an agent on a public pull
+  request and issue and compares `refs/merge-requests/<N>/head` with
+  `head.sha` (GET only). It prints the connection state, where the
   token came from and counts, never the token, the login or an email, and
   fails when the token or an email reaches the result. Not part of
   `npm run check` or CI.

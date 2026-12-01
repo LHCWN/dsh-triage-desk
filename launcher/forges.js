@@ -6,6 +6,7 @@
  */
 
 import { githubLaunch } from '../forges/github/launch.js'
+import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 
 /** The forge whose rows, keys and remotes need no prefix: older data is GitHub's. */
 export const GITHUB = 'github'
@@ -15,7 +16,7 @@ export const GITHUB = 'github'
  * module here (see "Adding a forge" in docs/ARCHITECTURE.md).
  * @type {readonly import('../forges/contract.js').ForgeLaunch[]}
  */
-export const FORGE_LAUNCH = Object.freeze([githubLaunch])
+export const FORGE_LAUNCH = Object.freeze([githubLaunch, gitcodeLaunch])
 
 /** A forge ID as keys and the remote scan spell it: lower case, so keys compare case-insensitively. */
 export const FORGE_ID = /^[a-z0-9][a-z0-9-]*$/

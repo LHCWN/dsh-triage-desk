@@ -2,7 +2,7 @@
  * Triage Desk launcher — Windows PowerShell 5.1 launcher scripts.
  */
 
-import { terminalTitle } from './common.js'
+import { environmentLines, terminalTitle } from './common.js'
 import { assertDraftFlag, assertSafeAgentCommand, commandWords, promptWord } from './agent-command.js'
 
 /** PowerShell 5.1 single-quoted literal: embedded quotes are doubled. */
@@ -157,8 +157,8 @@ const WINDOWS_SELF_CLEANUP_LINES = [
 ]
 
 // The terminal plan runs PowerShell with -NoExit, leaving this prompt in cwd.
-export function buildWindowsShellLauncherScript({ cwd }) {
-  return [windowsScriptCwd(cwd), ...WINDOWS_SELF_CLEANUP_LINES, ''].join('\n')
+export function buildWindowsShellLauncherScript({ cwd, environment = [] }) {
+  return [windowsScriptCwd(cwd), ...environmentLines(environment), ...WINDOWS_SELF_CLEANUP_LINES, ''].join('\n')
 }
 
 /** An exit-status report that keeps the PowerShell window open on failure. */
@@ -177,7 +177,7 @@ function windowsExitStatusLines(prefix) {
  * single argument, so the TUI opens with an unsent draft and the prompt text
  * itself never appears in the generated script.
  */
-export function buildWindowsDraftLauncherScript({ cwd, title, agentCommand, promptFile, draftFlag }) {
+export function buildWindowsDraftLauncherScript({ cwd, title, agentCommand, promptFile, draftFlag, environment = [] }) {
   if (typeof promptFile !== 'string' || promptFile.trim() === '') throw new Error('prompt file is required')
   if (/[\r\n\u0000]/.test(promptFile)) throw new Error('prompt file must be a single line')
   const invocation = windowsDraftInvocationLines(agentCommand, draftFlag)
@@ -190,6 +190,7 @@ export function buildWindowsDraftLauncherScript({ cwd, title, agentCommand, prom
     '$prompt = Get-Content -Raw -LiteralPath ' + windowsQuote(promptFile) + ' -Encoding UTF8',
     'Remove-Item -LiteralPath ' + windowsQuote(promptFile) + ' -Force -ErrorAction SilentlyContinue',
     ...WINDOWS_PROMPT_ESCAPE_LINES,
+    ...environmentLines(environment),
     ...invocation,
     ...windowsExitStatusLines('Triage Desk: the agent exited with status '),
     ...WINDOWS_SELF_CLEANUP_LINES,
@@ -202,7 +203,7 @@ export function buildWindowsDraftLauncherScript({ cwd, title, agentCommand, prom
  * Builds the PowerShell 5.1 script for clipboard mode on Windows: prints the
  * clipboard hint, runs the bare agent command, and reports a non-zero exit.
  */
-export function buildWindowsClipboardLauncherScript({ cwd, title, bareCommand }) {
+export function buildWindowsClipboardLauncherScript({ cwd, title, bareCommand, environment = [] }) {
   const invocation = windowsBareInvocation(bareCommand)
   const lines = [
     '# Triage Desk launcher (clipboard mode; generated for this launch).',
@@ -211,6 +212,7 @@ export function buildWindowsClipboardLauncherScript({ cwd, title, bareCommand })
     "Write-Host ''",
     "Write-Host 'Triage Desk: the prompt is on your clipboard. Paste it with Ctrl+V, edit it, then send it.'",
     "Write-Host ''",
+    ...environmentLines(environment),
     invocation,
     ...windowsExitStatusLines('Triage Desk: the agent exited with status '),
     ...WINDOWS_SELF_CLEANUP_LINES,
@@ -236,7 +238,7 @@ function encodedCommand(script) {
  * When the host cannot start (no ConPTY before Windows 10 1809, or a compile
  * failure) the agent runs directly and the prompt stays on the clipboard.
  */
-export function buildWindowsPasteLauncherScript({ cwd, title, bareCommand, wrapperFile, promptFile }) {
+export function buildWindowsPasteLauncherScript({ cwd, title, bareCommand, wrapperFile, promptFile, environment = [] }) {
   for (const [name, value] of [['wrapper file', wrapperFile], ['prompt file', promptFile]]) {
     if (typeof value !== 'string' || value.trim() === '' || /[\r\n\u0000]/.test(value)) throw new Error(name + ' is required')
   }
@@ -248,6 +250,7 @@ export function buildWindowsPasteLauncherScript({ cwd, title, bareCommand, wrapp
     '$tdPrompt = ' + windowsQuote(promptFile),
     '$tdHost = ' + windowsQuote(wrapperFile),
     '$tdPasted = $false',
+    ...environmentLines(environment),
     'try {',
     '  Add-Type -TypeDefinition (Get-Content -Raw -LiteralPath $tdHost -Encoding UTF8) -Language CSharp',
     // CreateProcess command line: the quoted powershell.exe path, then the

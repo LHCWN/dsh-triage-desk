@@ -4,7 +4,7 @@
  */
 
 import path from 'node:path'
-import { terminalTitle } from './common.js'
+import { environmentLines, terminalTitle } from './common.js'
 import { shellQuote } from './agent-command.js'
 
 /**
@@ -52,7 +52,7 @@ function agentPathLines(binDir) {
  * Builds the `.command` script for native draft mode: the agent starts with the
  * prompt already in its composer (unsent), and a shell is kept after exit.
  */
-export function buildDraftLauncherScript({ cwd, title, command, binDir, platform = 'darwin' }) {
+export function buildDraftLauncherScript({ cwd, title, command, binDir, platform = 'darwin', environment = [] }) {
   if (typeof command !== 'string' || command.trim() === '') throw new Error('draft command is required')
   assertAbsoluteCwd(cwd)
   const displayTitle = terminalTitle(title)
@@ -66,6 +66,7 @@ export function buildDraftLauncherScript({ cwd, title, command, binDir, platform
     '  exec ' + shell.interactive,
     '}',
     "printf '\\033]0;%s\\007' " + shellQuote(displayTitle),
+    ...environmentLines(environment),
     ...agentPathLines(binDir),
     command,
     'TD_STATUS=$?',
@@ -105,10 +106,10 @@ export function buildLoginLauncherScript({ cwd, ghCommand, platform = 'darwin' }
   return lines.join('\n')
 }
 
-export function buildShellLauncherScript({ cwd, platform }) {
+export function buildShellLauncherScript({ cwd, platform, environment = [] }) {
   assertAbsoluteCwd(cwd)
   return [posixLauncherShell(platform).shebang, ...POSIX_SELF_CLEANUP_LINES,
-    'cd -- ' + shellQuote(cwd) + ' || exit 1', 'exec "${SHELL:-/bin/sh}" -i', ''].join('\n')
+    'cd -- ' + shellQuote(cwd) + ' || exit 1', ...environmentLines(environment), 'exec "${SHELL:-/bin/sh}" -i', ''].join('\n')
 }
 
 /**
@@ -116,7 +117,7 @@ export function buildShellLauncherScript({ cwd, platform }) {
  * prompt, tells the user the prompt is on the clipboard, and keeps a shell once
  * the agent exits.
  */
-export function buildClipboardLauncherScript({ cwd, title, bareCommand, binDir, platform = 'darwin' }) {
+export function buildClipboardLauncherScript({ cwd, title, bareCommand, binDir, platform = 'darwin', environment = [] }) {
   if (typeof bareCommand !== 'string' || bareCommand.trim() === '') throw new Error('bare agent command is required')
   assertAbsoluteCwd(cwd)
   const displayTitle = terminalTitle(title)
@@ -131,6 +132,7 @@ export function buildClipboardLauncherScript({ cwd, title, bareCommand, binDir, 
     '}',
     "printf '\\033]0;%s\\007' " + shellQuote(displayTitle),
     "printf '\\nTriage Desk: the prompt is on your clipboard. Paste it with Cmd+V, edit it, then send it.\\n\\n'",
+    ...environmentLines(environment),
     ...agentPathLines(binDir),
     bareCommand,
     'TD_STATUS=$?',
@@ -150,7 +152,7 @@ export function buildClipboardLauncherScript({ cwd, title, bareCommand, binDir, 
  * host only chooses this mode when `python` is a working Python 3, so the
  * script has no fallback of its own; the prompt is also on the clipboard.
  */
-export function buildPasteLauncherScript({ cwd, title, bareCommand, python, wrapperFile, promptFile, binDir, platform = 'darwin' }) {
+export function buildPasteLauncherScript({ cwd, title, bareCommand, python, wrapperFile, promptFile, binDir, platform = 'darwin', environment = [] }) {
   if (typeof bareCommand !== 'string' || bareCommand.trim() === '') throw new Error('bare agent command is required')
   for (const [name, value] of [['python', python], ['wrapper file', wrapperFile], ['prompt file', promptFile]]) {
     if (typeof value !== 'string' || !path.isAbsolute(value) || /[\r\n\u0000]/.test(value)) throw new Error(name + ' must be absolute')
@@ -169,6 +171,7 @@ export function buildPasteLauncherScript({ cwd, title, bareCommand, python, wrap
     '}',
     "printf '\\033]0;%s\\007' " + shellQuote(displayTitle),
     "printf '\\nTriage Desk: the prompt will appear in the agent'\\''s input box. Review it, then press Enter.\\n\\n'",
+    ...environmentLines(environment),
     ...agentPathLines(binDir),
     [shellQuote(python), '-I', shellQuote(wrapperFile), shellQuote(promptFile), shellQuote(shellPath), '-c', shellQuote(bareCommand)].join(' '),
     'TD_STATUS=$?',

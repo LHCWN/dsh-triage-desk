@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, afterEach, beforeEach, mock, test } from 'node:test'
 import { githubLaunch } from '../forges/github/launch.js'
+import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { createClones } from '../host/clones.js'
 import { mergeSavedConfig, publicConfig, sanitizePatch } from '../host/config.js'
 import { BadRequest } from '../host/errors.js'
@@ -73,8 +74,8 @@ test('a bare URL is parsed by the forge whose hosts it names; a row\'s forge par
   assert.equal(parseForgeUrl('https://forge.example/group/app/pulls/3', BOTH, 'github'), null)
   assert.equal(parseForgeUrl('https://forge.example/group/app/pulls/3', BOTH, 'fake').slug, 'group/app')
   assert.equal(parseForgeUrl('https://forge.example/group/app/pulls/3', BOTH, 'unknown'), null)
-  assert.equal(parseForgeUrl('https://forge.example/group/app/pulls/3'), null, 'only GitHub is registered in production')
-  assert.deepEqual(FORGE_LAUNCH, [githubLaunch])
+  assert.equal(parseForgeUrl('https://forge.example/group/app/pulls/3'), null, 'only GitHub and GitCode are registered in production')
+  assert.deepEqual(FORGE_LAUNCH, [githubLaunch, gitcodeLaunch])
 })
 
 test('every launch module names its forge and remote hosts as plain words the remote scan can split', () => {
