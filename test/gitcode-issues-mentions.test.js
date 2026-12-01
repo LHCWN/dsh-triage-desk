@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { classify } from '../classify.js'
 import { githubForge } from '../forges/github/index.js'
 import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../forges/gitcode/index.js'
-import { CONCURRENCY, MAX_ITEMS, MENTION_WINDOW_DAYS } from '../forges/gitcode/scan.js'
+import { CONCURRENCY, MAX_ITEMS, MENTION_WINDOW_DAYS, scanGitcode } from '../forges/gitcode/scan.js'
 import { createSnapshotStore } from '../host/snapshot.js'
 import { normalizeSettings } from '../settings.js'
 import { FAKE_CREDENTIAL, FAKE_TOKEN, assignedIssue, fakeGitcode, mentionOf, myPulls, recorded } from './fixtures/fake-gitcode.js'
@@ -60,6 +60,26 @@ test('assigned issues come from /user/issues?filter=assigned&state=open, newest 
   assert.equal(row.updatedAt, '2026-11-30T14:23:41.000Z', '+08:00 times are UTC')
   assert.deepEqual(row.labels, [{ name: 'bug-report', color: 'DB2828' }])
   assert.deepEqual(row.assignees, ['me'])
+})
+
+test('a mention whose link spells the repository in another case still matches its item\'s row', async () => {
+  const mentions = [mentionOf(PULL_URL('openhitls/OpenHiTLS', 1881)), mentionOf(ISSUE_URL('CANN/Cann-Local-LM', 79))]
+  const { adapter } = await setup({ requests: account({ mentions, issues: [assignedIssue('cann/cann-local-lm', 79)] }) })
+  assert.deepEqual(respond(await adapter.fetch()), [
+    'gitcode:pr:openHiTLS/openhitls#1881 conflict',
+    'gitcode:issue:cann/cann-local-lm#79 assigned-to-you',
+  ])
+})
+
+test('an assigned issue GitCode returns for state=open is listed whatever its state says, unless closed or rejected', async () => {
+  const issues = [
+    assignedIssue('cann/ops-nn', 1, { state: 'progressing' }),
+    assignedIssue('cann/ops-nn', 2, { state: 'closed' }),
+    assignedIssue('cann/ops-nn', 3, { state: 'rejected' }),
+    assignedIssue('cann/ops-nn', 4, { state: undefined }),
+  ]
+  const { adapter } = await setup({ requests: account({ issues }) })
+  assert.deepEqual(rowsOf(await adapter.fetch()).filter((row) => row.kind === 'issue').map((row) => row.number).sort(), [1, 4])
 })
 
 test('an issue whose workflow state is "in progress" is listed: that is issue_state, while state stays open (#70)', async () => {
@@ -139,8 +159,14 @@ test('script and style blocks, tags and entities leave a mention\'s text; a ment
   assert.equal(rows.find((row) => row.number === 7).title, 'user-a 在 !12 <Fix> 中@了你 你好 &&bogus; &#0;')
   assert.equal(rows.find((row) => row.number === 8).title, 'cann/ops-nn#8')
   const long = mentionOf(ISSUE_URL('cann/ops-nn', 9), { content: 'x'.repeat(500) })
-  const cut = rowsOf(await (await setup({ requests: account({ mentions: [long] }) })).adapter.fetch()).find((row) => row.number === 9)
+  const emoji = mentionOf(ISSUE_URL('cann/ops-nn', 10), { content: 'y'.repeat(198) + '😀'.repeat(5) })
+  const tagCut = mentionOf(ISSUE_URL('cann/ops-nn', 11), { content: 'hello ' + ' '.repeat(19_990) + '<a href="https://gitcode.com/user-a">user-a</a>' })
+  const cutRows = rowsOf(await (await setup({ requests: account({ mentions: [long, emoji, tagCut] }) })).adapter.fetch())
+  const cut = cutRows.find((row) => row.number === 9)
   assert.ok(cut.title.length <= 200 && cut.title.endsWith('…'), 'a long text is cut')
+  const emojiTitle = cutRows.find((row) => row.number === 10).title
+  assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(emojiTitle), 'no character is cut in half')
+  assert.equal(cutRows.find((row) => row.number === 11).title, 'hello', 'a tag cut by the length bound leaves no markup')
 })
 
 test('a mention on an item that already needs my action adds no second row; several mentions of one item are one row at the newest', async () => {
@@ -154,9 +180,13 @@ test('a mention on an item that already needs my action adds no second row; seve
   const result = await adapter.fetch()
   assert.deepEqual(respond(result), [
     'gitcode:pr:openHiTLS/openhitls#1881 conflict',
-    'gitcode:issue:cann/cann-local-lm#79 mentioned',
+    // The assigned issue keeps its own row, title and labels; its mention adds nothing.
+    'gitcode:issue:cann/cann-local-lm#79 assigned-to-you',
     'gitcode:issue:cann/ops-nn#3 mentioned',
   ])
+  const assigned = rowsOf(result).find((row) => row.number === 79)
+  assert.equal(assigned.title, '<redacted>')
+  assert.deepEqual(assigned.labels, [{ name: 'bug-report', color: 'DB2828' }])
   const three = rowsOf(result).find((row) => row.number === 3)
   assert.equal(three.author.login, 'user-d')
   assert.equal(three.updatedAt, '2026-11-25T02:00:00.000Z')
@@ -227,6 +257,20 @@ test('mentions past one page are read as total_page announces them, with a limit
   ])
 })
 
+test('a cut mention list without total_count takes the total from the answer\'s body', async () => {
+  const mentions = Array.from({ length: 230 }, (_, index) => mentionOf(ISSUE_URL(`org${index}/app`, index + 1)))
+  const { adapter } = await setup({
+    requests: account(),
+    override: (path, query) => {
+      if (path !== '/notifications') return undefined
+      const page = Number(query.get('page'))
+      return { status: 200, headers: { total_page: '5' }, body: { total: 230, list: mentions.slice((page - 1) * 50, page * 50) } }
+    },
+  })
+  const result = await adapter.fetch()
+  assert.deepEqual(result.warnings.find((warning) => warning.params.list === 'mentions').params, { list: 'mentions', read: 200, total: 230 })
+})
+
 test('without a filter one page of assigned issues is read, since it holds the 50 newest; with one, further pages are read for the filter', async () => {
   const issues = Array.from({ length: 230 }, (_, index) => assignedIssue(`org${index}/app`, index + 1, { updated_at: `2026-11-${String(1 + (index % 28)).padStart(2, '0')}T10:00:00+08:00` }))
   const pagesOf = (api) => api.seen.filter((entry) => entry.startsWith('/user/issues')).map((entry) => new URLSearchParams(entry.split('?')[1]).get('page'))
@@ -291,4 +335,10 @@ test('in one snapshot, GitCode\'s assigned issue and mention join GitHub\'s Need
   assert.equal(snapshot.counts.respond, 3)
   assert.equal(snapshot.meta.forges.gitcode.outcome, 'complete')
   assert.equal(snapshot.meta.forges.gitcode.rateLimit.cost, 12, '/user, three pull lists, issues, mentions, and two pull requests\' detail, runs and comments')
+})
+
+test('a scan without the time to start the mention window from fails at once with a clear error', async () => {
+  const settings = normalizeSettings({}).forges.gitcode
+  const client = { requests: 0, get: () => assert.fail('no request without a time') }
+  await assert.rejects(scanGitcode({ settings, client }), (error) => error instanceof TypeError && /now/.test(error.message))
 })

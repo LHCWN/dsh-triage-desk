@@ -270,7 +270,8 @@ number in one repository are two rows.
   `state=progressing` for issues "in progress" but rejects it with a 400; "in
   progress" is a per-project workflow state in a separate field
   (`issue_state`), while `state` stays `open`, so `state=open` already
-  includes such issues. For the same reason an issue whose workflow state is
+  includes such issues; a row whose `state` reads anything but `closed` or
+  `rejected` is listed. For the same reason an issue whose workflow state is
   "done" but that nobody closed is still listed; snooze it.
 - *Mentions* are `type=mention` notifications, which GitCode keeps unread
   until you read them on GitCode; reading the list doesn't mark them read.
@@ -286,7 +287,9 @@ number in one repository are two rows.
   author is the person who mentioned you.
 - Several mentions of one item are one row, at the newest. A mention of an
   issue or pull request that is already in *Needs your action* (assigned to
-  you, or your pull request in conflict) adds no second row.
+  you, or your pull request in conflict) adds no second row; an assigned
+  issue keeps its own title and labels. Repository paths match without
+  regard to case.
 - The notifications endpoint was added to GitCode's API on 2026-11-24. When
   it answers 404 (missing) or 403 (the token may not read it), mentions are
   hidden with a warning, GitCode is marked incomplete, and its other rows

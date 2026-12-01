@@ -344,12 +344,16 @@ export function plainText(html) {
     return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole
   }
   const text = html.slice(0, 20_000)
+    // A tag the length bound cut in half.
+    .replace(/<[^>]*$/, ' ')
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, decode)
     .replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ')
     .trim()
-  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1).trimEnd()}…` : text
+  // Cut by code points, so no character is split in half.
+  const chars = Array.from(text)
+  return chars.length > MAX_TEXT ? `${chars.slice(0, MAX_TEXT - 1).join('').trimEnd()}…` : text
 }
 
 /**
@@ -366,15 +370,17 @@ function issueLink(row, parseUrl) {
 }
 
 /**
- * A `/user/issues` row as an `IssueFact`, or null when it is closed (a row
- * without `state` counts as open) or has no repository, number or link. `parseUrl` is the adapter's link parser. The ID carries
+ * A `/user/issues` row as an `IssueFact`, or null when it is closed or
+ * rejected, or has no repository, number or link. Any other `state` counts
+ * as open: the list asked for `state=open`, and whether an issue "in
+ * progress" comes back as `open` or `progressing` is to be confirmed (#84). `parseUrl` is the adapter's link parser. The ID carries
  * the kind (`gitcode:issue:…`), so an issue never collides with the pull
  * request of the same number. Whether the viewer maintains the repository is
  * not read.
  * @returns {import('../../classify.js').IssueFact | null}
  */
 export function issueFact(row, parseUrl) {
-  if (!isObject(row) || typeof row.html_url !== 'string' || (row.state !== undefined && row.state !== 'open')) return null
+  if (!isObject(row) || typeof row.html_url !== 'string' || row.state === 'closed' || row.state === 'rejected') return null
   const link = issueLink(row, parseUrl)
   const number = numberOf(row) ?? (link && link.number !== '' ? Number(link.number) : null)
   if (link === null || number === null) return null

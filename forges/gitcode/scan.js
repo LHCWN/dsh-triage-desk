@@ -180,6 +180,7 @@ const repoPath = (repo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURI
  * @returns {Promise<import('../contract.js').ForgeResult>}
  */
 export async function scanGitcode({ settings, client, signal, cache = createScanCache(), now, parseUrl = parseGitcodeUrl }) {
+  if (!Number.isFinite(now)) throw new TypeError('scanGitcode needs now, the time in milliseconds the mention window starts from')
   const warnings = []
   const aborted = () => signal !== undefined && signal.aborted
   const read = (cache.reads += 1)
@@ -266,8 +267,9 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     if (stopsRequests(error)) stopped = true
   }
   const full = (answer) => (rowsOf(answer.body) || []).length >= PAGE_SIZE
-  const truncated = (list, headers) => {
-    const total = Number(headers.total_count)
+  // The total from `total_count`, else from a `{ total, list }` body (notifications).
+  const truncated = (list, { headers, body }) => {
+    const total = Number(headers.total_count ?? (body && body.total))
     const read = list.maxPages * PAGE_SIZE
     warnings.push(limitWarning('prs-truncated', { list: list.list, read, total: Number.isFinite(total) && total > 0 ? total : null },
       `GitCode ${list.label}: only the ${read} most recently updated were listed`))
@@ -284,7 +286,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     const known = Number.isFinite(pages) && pages > 0
     const last = known ? Math.min(pages, list.maxPages) : full(first.value) ? list.maxPages : 1
     for (let page = 2; page <= last; page += 1) morePages.push({ list, page })
-    if (known && pages > list.maxPages) truncated(list, first.value.headers)
+    if (known && pages > list.maxPages) truncated(list, first.value)
     if (!known && last === list.maxPages && full(first.value)) unannounced.add(list)
   })
   // CONCURRENCY at a time, added in page order.
@@ -300,10 +302,10 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     if (answer === null) return
     const { list, page } = morePages[index]
     list.collect(rowsOf(answer.body) || [])
-    if (page === list.maxPages && unannounced.has(list) && full(answer)) truncated(list, answer.headers)
+    if (page === list.maxPages && unannounced.has(list) && full(answer)) truncated(list, answer)
   })
   // A single-page list without `total_page` that came back full was cut at its first page.
-  for (const list of unannounced) if (list.maxPages === 1) truncated(list, {})
+  for (const list of unannounced) if (list.maxPages === 1) truncated(list, firstPages[lists.indexOf(list)].value)
 
   // The filter first, then each list's cap, so a cap counts only rows that are shown.
   const requests = []
@@ -475,19 +477,29 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // notifications by `state` and `since` itself; one it marks read, or older
   // than the window, is still left out, and one without a time is kept.
   const windowStart = new Date(since).toISOString()
+  // GitCode paths compare without case, and a notification's link may spell
+  // one otherwise than the row's `full_path`: items match by lower-case ID.
+  const key = (fact) => fact.id.toLowerCase()
   const shownItems = (facts, list, what) => {
     // One row per item, at its newest: a page boundary or several mentions of one item list it twice.
-    const byId = new Map()
+    const byKey = new Map()
     for (const fact of facts) {
       if (fact === null || !included(fact.repo, sourceOf(fact.repo, me), settings)) continue
-      const kept = byId.get(fact.id)
-      if (kept === undefined || newestFirst(fact, kept) < 0) byId.set(fact.id, fact)
+      const kept = byKey.get(key(fact))
+      if (kept === undefined || newestFirst(fact, kept) < 0) byKey.set(key(fact), fact)
     }
-    return capped([...byId.values()], list, what, MAX_ITEMS)
+    return capped([...byKey.values()], list, what, MAX_ITEMS)
   }
   const issues = shownItems(items.assignedIssues.map((row) => issueFact(row, parseUrl)), 'assignedIssues', 'assigned issues')
+  // A mention of a listed assigned issue adds nothing: the issue's row has its
+  // title and labels, which a notification lacks. A mention of a listed pull
+  // request takes that pull request's ID, so the classifier shows one row
+  // where both would be under Needs your action.
+  const issueKeys = new Set(issues.map(key))
+  const pullIds = new Map(facts.map(({ fact }) => [key(fact), fact.id]))
   const mentions = shownItems(items.mentions.map((entry) => mentionFact(entry, parseUrl))
-    .filter((fact) => fact === null || fact.createdAt === null || fact.createdAt >= windowStart), 'mentions', 'mentions')
+    .filter((fact) => fact === null || ((fact.createdAt === null || fact.createdAt >= windowStart) && !issueKeys.has(key(fact))))
+    .map((fact) => (fact !== null && pullIds.has(key(fact)) ? { ...fact, id: pullIds.get(key(fact)) } : fact)), 'mentions', 'mentions')
 
   const bySource = new Map()
   const groupOf = (repo) => {
