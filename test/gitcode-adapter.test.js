@@ -18,12 +18,13 @@ import { tick, ticks } from './helpers/ticks.js'
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
 const credential = FAKE_CREDENTIAL
 
-async function setup({ fake = {}, config = {}, clock = fixedClock(NOW) } = {}) {
+/** The adapter over the fake, its account finding `found`; `wrap(transport)` may change requests on their way. */
+async function setup({ fake = {}, config = {}, clock = fixedClock(NOW), found = credential, wrap = (transport) => transport } = {}) {
   const api = fakeGitcode(fake)
-  const account = createGitcodeAccount({ lookup: async () => lookedUp(credential), clock })
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(found), clock })
   await account.refresh()
   const settings = normalizeSettings({ forges: { gitcode: config } })
-  const adapter = createGitcodeAdapter({ settings, transport: api.transport, clock, account })
+  const adapter = createGitcodeAdapter({ settings, transport: wrap(api.transport), clock, account })
   return { api, adapter, account, clock }
 }
 
@@ -458,24 +459,21 @@ test('with a self-hosted GC_HOST that names a port, issues, mentions and notifie
   requests.mentions = [mentionOf(link('team/app/issues/5')), mentionOf('https://git.corp.example:9000/team/app/issues/6')]
   requests.notified = [notificationOf(link('team/app/pull/7'))]
   requests.details['team/app#7'] = withViewer({ ...syntheticRow('team/app', 7), html_url: link('team/app/merge_requests/7'), assignees: [] }, 'assignees', false)
-  const api = fakeGitcode({ requests })
-  // The fake answers at GitCode's API; the self-hosted one is at api.<host>.
-  const transport = { get: (url, options) => api.transport.get(url.replace(`https://api.${host}/`, 'https://api.gitcode.com/'), options) }
-  const account = createGitcodeAccount({ lookup: async () => lookedUp(selfHosted), clock: fixedClock(NOW) })
-  await account.refresh()
-  const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport, clock: fixedClock(NOW), account })
+  const { api, adapter } = await setup({
+    fake: { requests },
+    found: selfHosted,
+    // The fake answers at GitCode's API; the self-hosted one is at api.<host>.
+    wrap: (transport) => ({ get: (url, options) => transport.get(url.replace(`https://api.${host}/`, 'https://api.gitcode.com/'), options) }),
+  })
   const result = await adapter.fetch()
   assert.deepEqual(api.errors, [])
-  const classified = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW)
-  assert.deepEqual(classified.respond.map((row) => row.id).sort(), ['gitcode:issue:team/app#3', 'gitcode:issue:team/app#5'])
-  assert.deepEqual(classified.review.map((row) => row.id), ['gitcode:pr:team/app#7'])
+  const respond = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW).respond
+  assert.deepEqual(respond.map((row) => row.id).sort(), ['gitcode:issue:team/app#3', 'gitcode:issue:team/app#5'])
+  assert.deepEqual(review(result).map((row) => row.id), ['gitcode:pr:team/app#7'])
 })
 
 test('with a self-hosted GC_HOST the adapter parses links as its launch module does, so the snapshot marks that host\'s rows as not launchable', async () => {
-  const selfHosted = { ...FAKE_CREDENTIAL, host: 'git.example.com', source: { file: 'gc' } }
-  const account = createGitcodeAccount({ lookup: async () => lookedUp(selfHosted), clock: fixedClock(NOW) })
-  await account.refresh()
-  const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport: fakeGitcode().transport, clock: fixedClock(NOW), account })
+  const { adapter } = await setup({ found: { ...FAKE_CREDENTIAL, host: 'git.example.com', source: { file: 'gc' } } })
   assert.equal(adapter.parseUrl('https://git.example.com/team/app/merge_requests/4'), null)
   assert.equal(adapter.parseUrl('https://gitcode.com/team/app/merge_requests/4').number, '4')
 })

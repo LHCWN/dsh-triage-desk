@@ -192,14 +192,17 @@ function rowsOf(body) {
   return null
 }
 
-/**
- * Whether `answer` is the last page of `size` rows a list has: a short page,
- * or `total_page` reached. A `total_page` of `""` or `0` announces nothing.
- */
+/** The page count an answer's `total_page` announces, or null: absent, `""`, `0` or unreadable announce nothing. */
+function announcedPages(answer) {
+  const pages = Number(answer.headers.total_page)
+  return Number.isFinite(pages) && pages > 0 ? pages : null
+}
+
+/** Whether `answer` is the last page of `size` rows a list has: a short page, or the announced page count reached. */
 function lastPage(answer, page, size) {
   const rows = rowsOf(answer.body)
-  const pages = Number(answer.headers.total_page)
-  return !Array.isArray(rows) || rows.length < size || (Number.isFinite(pages) && pages > 0 && page >= pages)
+  const pages = announcedPages(answer)
+  return !Array.isArray(rows) || rows.length < size || (pages !== null && page >= pages)
 }
 
 /**
@@ -407,8 +410,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // announces, at most `maxPages` (`cut` past that); without it, up to the
   // bound, and a full last page then means rows were left unread (`unannounced`).
   const pagingOf = (list, first) => {
-    const pages = Number(first.headers.total_page)
-    const known = Number.isFinite(pages) && pages > 0
+    const pages = announcedPages(first)
+    const known = pages !== null
     const last = known ? Math.min(pages, list.maxPages) : full(first) ? list.maxPages : 1
     return { last, cut: known && pages > list.maxPages, unannounced: !known && last === list.maxPages && full(first) }
   }

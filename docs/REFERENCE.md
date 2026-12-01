@@ -233,7 +233,8 @@ same account. They are looked for in:
    other's login when it has none of its own (`GC_HOST=atomgit.com` with a
    login saved for gitcode.com, or the reverse).
 
-`GC_HOST` names a self-hosted GitCode, read at `api.<host>`; as in `gc`, the
+`GC_HOST` names a self-hosted GitCode, read at `api.<host>` (a port, as in
+`git.example.com:8443`, is kept, and links must name the same port); as in `gc`, the
 token variables then don't count and the token comes from the `gc` login for
 that host. A `GC_HOST` that is not a host name (such as `localhost:8080`)
 finds no token at all, so a self-hosted token never reaches the public API.
@@ -488,7 +489,8 @@ reset:
   asked for again until a push. When GitCode's 403 names the notes scope
   (`read_note`), the token can read no log or comment anywhere: one warning
   (`notes-unavailable`), no further log or comment read that refresh, and
-  requests you accepted are listed under *Awaiting my review*.
+  requests you accepted are listed under *Awaiting my review*. The next
+  refresh asks again, so a scope added to the token shows at once.
 
 **Assigned issues and mentions.** Both go to *Needs your action*, counted
 and snoozable like GitHub's. An issue and a pull request with the same
@@ -673,8 +675,13 @@ allows, GitCode's own cache time is stretched (`meta.forges.gitcode.ttlMs`,
 with `rateLimit.ttlStretchedMs`; `rateLimit.cost` is the last refresh's
 request count). When the budget is used up, or GitCode answers 429, no
 request is sent before the time it gives (`Retry-After`, or a minute without
-one), the rows read so far are kept, and GitCode is marked incomplete. There
-is no retry loop. A refresh that runs into the budget or the 45-second read
+one), the rows read so far are kept, and GitCode is marked incomplete. A
+`Retry-After` further away than an hour, GitCode's longest limit window,
+counts as an hour. There is no retry loop. The budget and a 429's wait
+belong to one token: another token, another `GC_HOST`, or the same token
+found in another place starts afresh, and so does what the reads keep
+between refreshes (comments, gate checks, notified pull requests, pending
+requests' logs). A refresh that runs into the budget or the 45-second read
 deadline checks the pull requests it skipped first next time; until then
 each keeps its last state (a conflict or red CI stays listed) but is never
 listed as ready to merge.

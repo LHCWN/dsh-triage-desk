@@ -125,7 +125,7 @@ const MIN_TOKEN_PART = 4
 function withoutToken(text, token) {
   if (token === '') return text
   const scrubbed = text.split(token).join('<token>')
-  for (let length = Math.min(token.length - 1, scrubbed.length); length >= MIN_TOKEN_PART; length -= 1) {
+  for (let length = token.length - 1; length >= MIN_TOKEN_PART; length -= 1) {
     if (scrubbed.endsWith(token.slice(0, length))) return `${scrubbed.slice(0, -length)}<token>`
   }
   return scrubbed

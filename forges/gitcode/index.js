@@ -134,11 +134,12 @@ export function gitcodeForge(options) {
  */
 export function createGitcodeAdapter({ settings, transport, clock, account }) {
   const own = settings.forges[GITCODE_ID]
-  // What reads with one credential keep between them (`createScanCache`):
-  // another credential is another account, whose reads start afresh.
+  // What reads with one credential keep between them (`createScanCache`),
+  // and the cache time planned from the last read's request count. The
+  // account starts a new budget for each credential: another account,
+  // whose reads start afresh too.
   let cache = createScanCache()
   let cacheFor = null
-  // The cache time, planned from the last read's request count.
   let ttlMs = settings.ttlMs
   return {
     id: GITCODE_ID,
@@ -155,9 +156,10 @@ export function createGitcodeAdapter({ settings, transport, clock, account }) {
     async fetch({ signal } = {}) {
       const credential = account.current()
       if (credential === null) throw new ForgeError('unauthenticated', 'no GitCode token was found', { reason: 'no-token' })
-      if (credential.fingerprint !== cacheFor) {
+      if (account.limiter !== cacheFor) {
         cache = createScanCache()
-        cacheFor = credential.fingerprint
+        ttlMs = settings.ttlMs
+        cacheFor = account.limiter
       }
       const client = createGitcodeClient({ transport, token: credential.token, host: credential.host, limiter: account.limiter, clock, signal })
       try {
