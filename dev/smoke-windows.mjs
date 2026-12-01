@@ -25,7 +25,10 @@
  *     PowerShell literal in quoted values, working copies, titles, agent paths
  *     and the executable probe, and the PowerShell window opener starts a
  *     launcher whose path holds `&`, `^`, `%PATH%` and quotes without cmd.exe
- *     (issue #138).
+ *     (issue #138);
+ *   - the executable probe finds names and relative paths with `[` and `]`
+ *     as written, and reports a name with `*` or `?` missing, never a decoy
+ *     file its wildcard reading would match (issue #151).
  *
  * Run with `npm run smoke:windows`. Not shipped in the npm package.
  */
@@ -488,11 +491,6 @@ await check('the Windows executable probe looks names with [ ] * ? up literally'
   }))
   const want = Object.fromEntries(Object.entries(expected).map(([name, file]) => [name, file && realpathSync.native(file)]))
   assert.deepEqual(found, want, result.stdout + result.stderr)
-  // TEMP diagnostic: does Get-Command find an escaped name?
-  const diag = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-    "foreach($n in @('agent[1]','agent[1','sub[1]\\tool')){ $c=Get-Command ([WildcardPattern]::Escape($n)) -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1; 'DIAG {0} => [{1}]' -f $n,$c.Path }"],
-  { cwd, env, encoding: 'utf8', timeout: 60_000 })
-  console.log(diag.stdout + diag.stderr)
 })
 
 // Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is
