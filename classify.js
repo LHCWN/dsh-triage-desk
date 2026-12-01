@@ -155,6 +155,8 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {{ name: string, color: string | null }[]} labels
  * @property {string[]} assignees
  * @property {Comment[]} comments  The latest comments.
+ * @property {Tri} draft  A pull request's draft state, as `PullFact`'s;
+ *   `null` for an issue or when the forge did not read it.
  * @property {Tri} approved  A pull request's review verdict, as `PullFact`'s;
  *   `null` for an issue.
  * @property {Mergeability | null} mergeability  A pull request's merge gates,
@@ -577,6 +579,7 @@ function itemRow(fact, source, { kind = 'issue', section = 'issues', display = {
     author: fact.author,
     createdAt: fact.createdAt,
     updatedAt: fact.updatedAt,
+    ...(kind === 'pull' ? { draft: fact.draft === true } : {}),
   }
   const tail = {
     ...(kind === 'pull' ? pillFields(fact) : {}),

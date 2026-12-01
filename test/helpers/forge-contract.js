@@ -191,9 +191,9 @@ function assertResult(result, adapter) {
       assertIssue(mention, adapter, `${where} mention ${mention.id}`)
       assert.ok(['pull', 'issue'].includes(mention.kind), `${where} mention ${mention.id}: kind`)
       for (const comment of mention.comments) assertComment(comment, `${where} mention ${mention.id}`)
-      assert.ok(TRI.includes(mention.approved), `${where} mention ${mention.id}: approved is true, false or null`)
+      for (const key of ['draft', 'approved']) assert.ok(TRI.includes(mention[key]), `${where} mention ${mention.id}: ${key} is true, false or null`)
       if (mention.mergeability !== null) assertMergeability(mention.mergeability, `${where} mention ${mention.id}`)
-      if (mention.kind === 'issue') assert.ok(mention.approved === null && mention.mergeability === null, `${where} mention ${mention.id}: an issue has no review verdict`)
+      if (mention.kind === 'issue') assert.ok(mention.draft === null && mention.approved === null && mention.mergeability === null, `${where} mention ${mention.id}: an issue has no pull request state`)
     }
   }
 }

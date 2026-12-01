@@ -306,6 +306,7 @@ export function mentionFact(node) {
     ...fields,
     kind: pull ? 'pull' : 'issue',
     comments: nodesOf(node.comments).map(commentOf),
+    draft: pull ? Boolean(node.isDraft) : null,
     approved: pull ? approvedOf(node) : null,
     mergeability: pull ? mentionMergeability(node) : null,
     display: { reviewDecision: node.reviewDecision || null, mergeable: node.mergeable || null },
