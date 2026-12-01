@@ -450,6 +450,10 @@ files `npm pack` ships and fails on a missing one.
     folder-trust dialog holds the paste until the user presses Enter, then one
     bracketed paste with no Enter. `sanitizePastePrompt` strips control
     characters (keeps newline and tab) so the prompt cannot end the paste early.
+    A paste can exceed the PTY/ConPTY buffers, so neither implementation stops
+    reading the agent's output while it writes: the Python wrapper queues input
+    and writes it non-blocking from its `select` loop, and the C# host writes
+    under its own lock, never the one the output pump takes.
     `dev/smoke-paste.mjs` checks both implementations against a fake agent; CI
     runs it on ubuntu, Windows (inside `npm run check`) and macOS;
   - `clones.js` and `repo-urls.js` — `scanCloneDirs` (per-root budget, symlinks

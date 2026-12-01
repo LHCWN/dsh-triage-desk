@@ -4,12 +4,16 @@
  * folder-trust dialog that waits for Enter, then records the first bracketed
  * paste it receives.
  *
- * Usage: node fake-agent.mjs <plain|trust|busy> <result.json>
+ * Usage: node fake-agent.mjs <plain|trust|busy|echo> <result.json>
  * `busy` redraws a spinner every 100 ms forever, like Codex's start screen.
+ * `echo` writes every input chunk back several times while it reads, like a
+ * TUI redrawing its input box, and after the paste waits for Ctrl+C. It writes
+ * synchronously, so it stops reading while its output is not drained (Node's
+ * own terminal writes are asynchronous on Windows and would buffer instead).
  * Exits 7 after recording the paste (the smoke checks the status is passed
  * through), 3 when nothing arrives in time.
  */
-import { writeFileSync } from 'node:fs'
+import { writeFileSync, writeSync } from 'node:fs'
 
 const [mode, resultFile] = process.argv.slice(2)
 const events = []
@@ -17,6 +21,7 @@ let input = ''
 let trusted = mode !== 'trust'
 
 if (process.stdin.isTTY) process.stdin.setRawMode(true)
+process.stdin.setEncoding('utf8')
 process.stdout.write('\x1b[?2004h')
 if (mode === 'trust') {
   process.stdout.write('Accessing workspace\r\nDo you trust this folder?\r\n> Yes, I trust this folder\r\n')
@@ -37,8 +42,10 @@ const finish = (code) => {
 
 const timer = setTimeout(() => finish(3), 30_000)
 
+let pasted = false
 process.stdin.on('data', (chunk) => {
-  input += chunk.toString('utf8')
+  if (mode === 'echo') writeSync(1, chunk.replace(/\x1b/g, '^[').repeat(4))
+  input += chunk
   if (!trusted) {
     const enter = input.search(/[\r\n]/)
     if (enter !== -1) {
@@ -51,10 +58,17 @@ process.stdin.on('data', (chunk) => {
   }
   const start = input.indexOf('\x1b[200~')
   const end = input.indexOf('\x1b[201~')
-  if (start !== -1 && end > start) {
+  if (!pasted && start !== -1 && end > start) {
     events.push({ type: 'paste', text: input.slice(start + 6, end), before: input.slice(0, start) })
+    pasted = true
     process.stdout.write('[pasted]')
-    clearTimeout(timer)
-    setTimeout(() => finish(7), 200)
+    if (mode !== 'echo') {
+      clearTimeout(timer)
+      setTimeout(() => finish(7), 200)
+    }
+  }
+  if (pasted && mode === 'echo' && input.slice(input.indexOf('\x1b[201~')).includes('\x03')) {
+    events.push({ type: 'ctrl-c' })
+    finish(7)
   }
 })

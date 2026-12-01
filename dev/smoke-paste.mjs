@@ -6,6 +6,9 @@
  *   - the prompt arrives as one bracketed paste, byte for byte, with no Enter;
  *   - a folder-trust dialog holds the paste until the user presses Enter;
  *   - an agent that never stops redrawing still gets the paste;
+ *   - a 16k-character prompt reaches an agent that echoes while it reads (more
+ *     than the PTY/ConPTY buffers hold, so a wrapper that stops reading the
+ *     agent while it writes deadlocks), and Ctrl+C still gets through after it;
  *   - the agent's exit status is passed through.
  *
  * Run with `npm run smoke:paste`. Not shipped in the npm package.
@@ -16,7 +19,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PASTE_WRAPPER_CS, PASTE_WRAPPER_PY, sanitizePastePrompt } from '../launcher.js'
+import { MAX_RENDERED_PROMPT, PASTE_WRAPPER_CS, PASTE_WRAPPER_PY, sanitizePastePrompt } from '../launcher.js'
 import { assertUnsentPaste } from './fixtures/paste.mjs'
 import { pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
 
@@ -31,6 +34,12 @@ const PROMPT = sanitizePastePrompt(
 )
 assert.ok(!PROMPT.includes('\x1b'), 'ESC is removed before pasting')
 assert.ok(!PROMPT.includes('\r'), 'CRLF becomes LF')
+// The longest prompt a launch builds, mostly Chinese: 16k characters are about
+// 43 KB of UTF-8, more than the terminal buffers on any of the three platforms.
+const LONG_PROMPT = Array.from({ length: 500 }, (_, line) => '第 ' + line + ' 行：请审查这个拉取请求，检查测试是否覆盖了所有边界情况。')
+  .join('\n').slice(0, MAX_RENDERED_PROMPT)
+assert.equal(LONG_PROMPT.length, MAX_RENDERED_PROMPT)
+assert.equal(sanitizePastePrompt(LONG_PROMPT), LONG_PROMPT, 'a prompt the launcher would paste')
 
 let wrapperCommand
 if (windows) {
@@ -74,20 +83,31 @@ if (windows) {
     assert.equal(outcome.status, status, outcome.stderr)
     assert.ok(outcome.stderr.includes(message) && outcome.stderr.includes('Copy prompt'), outcome.stderr)
   }
+  // An agent that quits after the first bytes of a paste larger than the PTY
+  // buffers did not get the draft, though the paste was due.
+  const partialPrompt = path.join(work, 'partial-prompt.txt')
+  await fs.writeFile(partialPrompt, LONG_PROMPT)
+  const partial = spawnSync(py, ['-I', wrapperFile, '--remote', partialPrompt, py, '-c',
+    'import os, tty; tty.setraw(0); os.write(1, b"\\x1b[?2004h"); os.read(0, 100)'], { encoding: 'utf8', timeout: 10_000 })
+  assert.equal(partial.status, 1, partial.stderr)
+  assert.ok(partial.stderr.includes('closed before accepting the draft'), partial.stderr)
   wrapperCommand = (promptFile, mode, result) => [py, ['-I', wrapperFile, promptFile, process.execPath, fakeAgent, mode, result]]
 }
 
-/** Runs the wrapper around the fake agent; `onOutput` sees the accumulated screen text. */
-function runWrapper(mode, onOutput = () => {}) {
+/**
+ * Runs the wrapper around the fake agent; `onOutput` sees the accumulated
+ * screen text. A wrapper still running after `timeoutMs` is killed and fails.
+ */
+function runWrapper(mode, onOutput = () => {}, { prompt = PROMPT, timeoutMs = 60_000 } = {}) {
   return new Promise((resolve, reject) => {
     const promptFile = path.join(work, mode + '-prompt.txt')
     const result = path.join(work, mode + '-result.json')
-    fs.writeFile(promptFile, PROMPT, 'utf8').then(() => {
+    fs.writeFile(promptFile, prompt, 'utf8').then(() => {
       const [command, args] = wrapperCommand(promptFile, mode, result)
       const child = spawn(command, args, { cwd: work, stdio: ['pipe', 'pipe', 'pipe'] })
       let output = ''
       let stderr = ''
-      const timer = setTimeout(() => { child.kill(); reject(new Error(mode + ': timed out\n' + output + stderr)) }, 60_000)
+      const timer = setTimeout(() => { child.kill(); reject(new Error(mode + ': timed out (hung?)\n' + output.slice(-2000) + stderr)) }, timeoutMs)
       child.stdout.on('data', (chunk) => { output += chunk.toString('utf8'); onOutput(output, child) })
       child.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8') })
       child.on('error', reject)
@@ -119,6 +139,21 @@ assert.ok(busyPaste, 'a never-quiet agent still gets the paste: ' + JSON.stringi
 assert.equal(busyPaste.text, PROMPT)
 assert.ok(Date.now() - busyStarted < 20_000, 'the settle timeout, not the deadline, delivered it')
 console.log('ok   busy screen: pasted after the settle time (' + (Date.now() - busyStarted) + ' ms)')
+
+// An agent that echoes while it reads: the wrapper must keep draining its
+// output while it writes a paste larger than the terminal buffers.
+const echoStarted = Date.now()
+let interrupted = false
+const echo = await runWrapper('echo', (output, child) => {
+  if (!interrupted && output.includes('[pasted]')) {
+    interrupted = true
+    child.stdin.write('\x03')
+  }
+}, { prompt: LONG_PROMPT, timeoutMs: 25_000 })
+assertUnsentPaste(echo.recorded, LONG_PROMPT, echo.stderr)
+assert.ok(echo.recorded.events.some((event) => event.type === 'ctrl-c'), 'Ctrl+C reached the agent after the paste: ' + JSON.stringify(echo.recorded.events))
+assert.equal(echo.code, 7)
+console.log('ok   16k prompt to an echoing agent: pasted whole, Ctrl+C still works (' + (Date.now() - echoStarted) + ' ms)')
 
 let pressedAt = null
 const trust = await runWrapper('trust', (output, child) => {
