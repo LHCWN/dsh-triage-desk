@@ -17,7 +17,6 @@ export const gitcodeLaunch = Object.freeze({
   label: 'GitCode',
   // The public web hosts only: a self-hosted GC_HOST's links are not launched (docs/REFERENCE.md).
   parseUrl: (url) => parseGitcodeUrl(url),
-  webHosts: WEB_HOSTS,
   parseSlug,
   remoteHosts: Object.freeze({
     // HTTPS remotes and `git@gitcode.com:owner/repo.git` name the web hosts.

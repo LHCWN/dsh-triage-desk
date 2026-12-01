@@ -1795,15 +1795,13 @@ await recordAsync('GitCode without a token: the forge is skipped, the card says 
   })
 })
 
-await recordAsync('a self-hosted GC_HOST without its gc login: the card names the host, the token variable is ignored, and its rows are told apart', async () => {
+await recordAsync('a self-hosted GC_HOST without its gc login: the card names the host and the token variable is ignored', async () => {
   const host = startFiber({ agents: [claude], defaultAgent: 'claude' })
   await withGitcode(() => assert.fail('no request: the token is never sent for a self-hosted host'), async (requests) => {
     process.env.GC_HOST = 'https://Git.Example.com/'
     try {
       const card = await connection(host.routes, 'POST')
       assert.deepEqual([card.state, card.source, card.host, card.selfHosted], ['no-token', null, 'git.example.com', true])
-      const config = (await host.call('GET')).body.config
-      assert.deepEqual(config.launchHosts.gitcode, ['gitcode.com', 'www.gitcode.com', 'atomgit.com', 'www.atomgit.com'], 'a self-hosted host never launches')
       assert.deepEqual(requests, [])
     } finally {
       delete process.env.GC_HOST

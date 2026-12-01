@@ -180,7 +180,10 @@ token variables then don't count and the token comes from the `gc` login for
 that host. A `GC_HOST` that is not a host name (such as `localhost:8080`)
 finds no token at all, so a self-hosted token never reaches the public API.
 The Settings card shows which variable was used (or "the gc
-login"), never the token.
+login"), never the token, and names the host `GC_HOST` sets whether or not
+a token is found (the connection's `host`: `GC_HOST` as a host name, as set
+when it is not one, else `gitcode.com`; `selfHosted` when it is neither
+public host).
 
 **Token permissions.** The inbox only reads. Under **Select scopes** on
 GitCode's token page, each section and item is Read-write, Read-only or
@@ -551,8 +554,11 @@ links under its own heading, with GitCode's tooling note under GitCode's.
   endpoints. An edited template gets GitCode's tooling note, which allows
   them only when the template asks for them.
 - *Self-hosted.* Rows of a self-hosted GitCode (`GC_HOST`) can't launch
-  agents yet: the launch, or a group that includes such a row, is refused
-  with the reason.
+  agents yet. The snapshot marks such a row with its link's host
+  (`unsupportedHost`); its launch button is disabled with a title that says
+  why, and a group launch from the panel leaves it out. A launch or group
+  that includes such a row anyway (an older panel, a direct request) is
+  refused with the reason.
 - *Time limit.* The launch script's login-shell probe gets 8 seconds, as the
   host's does, so a login shell stuck in its rc files can't hold the agent
   up. GNU and busybox `timeout` stop everything the rc files started; on
@@ -622,7 +628,12 @@ the card shows where the token came from with **Check again**, a warning two
 weeks before the token expires (the header's dot turns to a warning then too), the organizations GitCode lists for you
 (`/users/orgs`; none checked means every organization), the personal
 repositories toggle and the folded details. With a self-hosted `GC_HOST`, it
-also names that host. A rejected token or a missing permission shows the
+also names that host. With a self-hosted `GC_HOST` and no token found, the
+steps are replaced by one line that names the host, says self-hosted GitCode
+isn't fully supported yet, that its token is read only from a `gc` login to
+that host and that its rows can't launch agents, plus **Check again**; no
+token variable is suggested there or in the folded details, which drop the
+variable order and the `gc` sign-in line for a self-hosted host. A rejected token or a missing permission shows the
 token step again, unnumbered, under what went wrong. A
 check makes three requests: `/user`, `/users/orgs` and one `/user/pulls` row.
 It tells these states apart, and opens itself for all but the first:

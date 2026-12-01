@@ -2264,21 +2264,6 @@ window.__ModuleLoader__.load({
       return Array.isArray(forges) ? forges.includes(forgeOf(item)) : fallback
     }
 
-    /**
-     * The host of a row's link when its forge launches only from other web
-     * hosts (`launchHosts`), such as a self-hosted GitCode's; else null, also
-     * for an older host without the list, which refuses such a launch itself.
-     */
-    function unlaunchableHost(config, item) {
-      const hosts = configValue(config, 'launchHosts')
-      const own = hosts && Array.isArray(hosts[forgeOf(item)]) ? hosts[forgeOf(item)] : null
-      // The link's host name, after any user info and before a port or path.
-      const match = own === null || typeof item.url !== 'string' ? null : /^https?:\/\/(?:[^/?#@]*@)?([^/?#:]+)/i.exec(item.url.trim())
-      if (match === null) return null
-      const host = match[1].toLowerCase()
-      return own.includes(host) ? null : host
-    }
-
     function itemMatchesSource(item, key) {
       if (key === 'all') return true
       return Boolean(item.source) && sourceKey(item.source) === key
@@ -4042,7 +4027,8 @@ window.__ModuleLoader__.load({
       // A GitHub row also needs its github.com link, as before forges; only a
       // forge the host can't launch from is named in the button's title.
       const forgeLaunches = launchableForge(config, item, forgeOf(item) === 'github')
-      const refusedHost = unlaunchableHost(config, item)
+      // The host names a row whose link its forge can't launch from (a self-hosted GitCode's).
+      const refusedHost = isText(item.unsupportedHost) ? item.unsupportedHost : null
       const launchable = launchableForge(config, item, hasUrl) && (forgeOf(item) !== 'github' || hasUrl) && refusedHost === null
       const triggerRef = useRef(null)
       const menuRef = useRef(null)
@@ -4377,7 +4363,7 @@ window.__ModuleLoader__.load({
           if (seen.has(item.id)) continue
           if (selectMode ? !chosen[item.id] : optionalReview(id, item)) continue
           // A row the host cannot launch from (its forge, or its link's host) stays out of the group.
-          if (!launchableForge(config, item, true) || unlaunchableHost(config, item) !== null) continue
+          if (!launchableForge(config, item, true) || isText(item.unsupportedHost)) continue
           seen.add(item.id)
           batchUrls.push(item.url)
           batchForges.add(forgeOf(item))
@@ -5880,6 +5866,8 @@ window.__ModuleLoader__.load({
       // header always shows the connection's status.
       const gitcode = state.gitcode || null
       const gitcodeBroken = gitcode !== null && gitcode.state !== 'no-token' && gitcode.state !== 'connected'
+      // A self-hosted GitCode (GC_HOST): named on the card, no public token page or token variables.
+      const gitcodeSelfHosted = gitcode !== null && gitcode.selfHosted === true && isText(gitcode.host)
       const showGitcode = gitcodeExpanded ?? gitcodeBroken
       const checkGitcode = () => {
         void store.loadGitcode(true)
@@ -5909,7 +5897,7 @@ window.__ModuleLoader__.load({
           : gitcode.state === 'forbidden' && gitcodeMissing ? t('settings.gitcodeStatus.forbiddenNamed', { name: tokenScopeName(gitcodeMissing) })
             : t('settings.gitcodeStatus.' + gitcode.state)
         const tone = gitcodeTone(gitcode)
-        return [gitcode.selfHosted === true && gitcode.host ? t('settings.gitcodeStatusHost', { status: text, host: gitcode.host }) : text, tone]
+        return [gitcodeSelfHosted ? t('settings.gitcodeStatusHost', { status: text, host: gitcode.host }) : text, tone]
       }
       const renderGitcode = () => {
         const rows = []
@@ -5925,13 +5913,12 @@ window.__ModuleLoader__.load({
         }
         // On Windows the CLI is `gitcode`: `gc` is PowerShell's Get-Content alias, and the CLI installs both names.
         const gcLogin = (windows ? 'gitcode' : 'gc') + ' auth login'
-        const selfHosted = gitcode !== null && gitcode.selfHosted === true && Boolean(gitcode.host)
         // Creating the token: GitCode's token page (a self-hosted token is made on
         // that host, whose page isn't known) and what to set to Read-only there.
         const tokenStep = () => [
           h('div', { className: 'adx-step-head', key: 'head' },
             h('span', null, t('settings.gitcodeStepToken')),
-            selfHosted ? null : h('a', {
+            gitcodeSelfHosted ? null : h('a', {
               className: 'adx-btn adx-btn--outline', href: GITCODE_TOKEN_PAGE_URL, target: '_blank', rel: 'noreferrer noopener',
             }, t('settings.gitcodeOpenTokenPage'), h('span', { 'aria-hidden': 'true' }, ' ↗'))),
           h('p', { className: 'adx-form-note', key: 'permissions' }, t('settings.gitcodeStepPermissions', { list: GITCODE_TOKEN_SCOPE_LIST })),
@@ -5940,7 +5927,7 @@ window.__ModuleLoader__.load({
         const details = h('details', { className: 'adx-gitcode-details', key: 'details' },
           h('summary', { className: 'adx-advanced-summary' }, t('settings.gitcodeDetails')),
           // The token variables and the public token guide don't apply to a self-hosted GitCode.
-          !selfHosted && [
+          !gitcodeSelfHosted && [
             h('p', { className: 'adx-form-note', key: 'gc' }, t('settings.gitcodeSetupGc', { command: gcLogin })),
             h('p', { className: 'adx-form-note', key: 'order' }, t('settings.gitcodeSetupOrder'), ' ',
               h('a', { className: 'adx-link', href: GITCODE_TOKEN_DOC_URL, target: '_blank', rel: 'noreferrer noopener' }, t('settings.gitcodeTokenHelp'))),
@@ -5951,18 +5938,14 @@ window.__ModuleLoader__.load({
               h('li', { key: id }, t('settings.gitcodeSectionLine', { section: t('section.' + id), what: t('settings.gitcodeSection.' + id) })))),
           ],
           h('p', { className: 'adx-form-note' }, t('settings.gitcodeAgents')))
-        if (selfHosted && gitcode.state === 'no-token') {
-          // The token variables don't count for a self-hosted host, so no step suggests one.
-          rows.push(h('p', { className: 'adx-form-note', key: 'intro' }, t('settings.gitcodeIntro')))
-          rows.push(h('p', { className: 'adx-form-note', key: 'self-hosted' }, t('settings.gitcodeSelfHosted', { host: gitcode.host, command: gcLogin })))
-          rows.push(h('div', { className: 'adx-auth-actions', key: 'check' }, checkButton))
-          rows.push(details)
-          return h('div', { className: 'adx-gitcode' }, rows)
-        }
         if (gitcode === null || gitcode.state === 'no-token') {
           const command = windows ? 'setx GITCODE_TOKEN "<token>"' : 'export GITCODE_TOKEN=<token>'
           rows.push(h('p', { className: 'adx-form-note', key: 'intro' }, t('settings.gitcodeIntro')))
-          rows.push(h('ol', { className: 'adx-steps', key: 'steps' },
+          // The token variables don't count for a self-hosted host, so no step suggests one.
+          if (gitcodeSelfHosted) rows.push(
+            h('p', { className: 'adx-form-note', key: 'self-hosted' }, t('settings.gitcodeSelfHosted', { host: gitcode.host, command: gcLogin })),
+            h('div', { className: 'adx-auth-actions', key: 'check' }, checkButton))
+          else rows.push(h('ol', { className: 'adx-steps', key: 'steps' },
             h('li', { key: 'token' }, tokenStep()),
             h('li', { key: 'env' },
               h('div', { className: 'adx-step-head' }, t(windows ? 'settings.gitcodeStepEnvWindows' : 'settings.gitcodeStepEnv')),
@@ -5993,7 +5976,7 @@ window.__ModuleLoader__.load({
         rows.push(h('div', { className: 'adx-auth', key: 'source' },
           h('p', { className: 'adx-auth-line' }, t('settings.gitcodeSource', { source: gitcodeSource(gitcode) })),
           h('div', { className: 'adx-auth-actions' }, checkButton)))
-        if (selfHosted) {
+        if (gitcodeSelfHosted) {
           rows.push(h('p', { className: 'adx-form-note', key: 'host' }, t('settings.gitcodeHost', { host: gitcode.host })))
         }
         if (gitcodeExpiresSoon) {

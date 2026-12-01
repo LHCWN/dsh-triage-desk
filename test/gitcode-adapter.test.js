@@ -405,3 +405,12 @@ test('without a total_page header, a full last page still reports that later req
   const short = await (await setup({ fake: { requests: requestsOf(rows.slice(0, 120)), pagingHeaders: false } })).adapter.fetch()
   assert.deepEqual(short.warnings.map((warning) => warning.params.read), [MAX_PULLS], 'a last page that is not full means the list ended')
 })
+
+test('with a self-hosted GC_HOST the adapter parses links as its launch module does, so the snapshot marks that host\'s rows as not launchable', async () => {
+  const selfHosted = { ...FAKE_CREDENTIAL, host: 'git.example.com', source: { file: 'gc' } }
+  const account = createGitcodeAccount({ lookup: async () => lookedUp(selfHosted), clock: fixedClock(NOW) })
+  await account.refresh()
+  const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport: fakeGitcode().transport, clock: fixedClock(NOW), account })
+  assert.equal(adapter.parseUrl('https://git.example.com/team/app/merge_requests/4'), null)
+  assert.equal(adapter.parseUrl('https://gitcode.com/team/app/merge_requests/4').number, '4')
+})

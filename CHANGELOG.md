@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- With a self-hosted GitCode (`GC_HOST`) and no token found, the GitCode card in Settings names that host and says self-hosted GitCode isn't fully supported yet, instead of suggesting `export GITCODE_TOKEN`, which doesn't count for that host: its token comes only from a `gc` login to it. The connection route's `host` is now set also without a token (`gitcode.com` when `GC_HOST` is unset).
+- Rows of a self-hosted GitCode have a disabled launch button whose title says why, and a group launch leaves them out, instead of offering a launch that is then refused. Their snapshot rows carry `unsupportedHost`, the host of their link.
 - A GitHub mention of a draft pull request under *Needs your action* shows *Draft* instead of its review pill, as the pull request's other rows do. Its snapshot row carries `draft` (`false` for a GitCode mention, whose notification doesn't say how its pull request stands).
 - In the Chinese interface, the *Some data couldn't be loaded* warnings and launch errors (in a launch menu, the draft preview and the folder pickers) are now in Chinese instead of English, for GitHub and GitCode alike. The failure's own detail, such as an HTTP status, a `gh` message or what GitCode answered, is still quoted in English. Each host warning now carries `params` in the snapshot, a forge's failed refresh has `kind: 'refresh-failed'`, and launch errors carry the fields their text needs; a warning or error the panel doesn't know shows the host's English message.
 - A GitCode mention's reason says, on hover, that it stays unread on GitCode until you open it from GitCode's notifications: opening the issue or pull request page doesn't mark it read on GitCode. GitHub mentions still say whether you replied.

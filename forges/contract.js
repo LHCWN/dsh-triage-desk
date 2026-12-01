@@ -192,8 +192,6 @@ export const systemClock = Object.freeze({
  * so the host parses links and matches clones of a forge that is not signed in.
  * - `parseUrl`: a link on one of the forge's web hosts, else null. Only the
  *   forge that owns a link parses it; shared code never splits a slug.
- * - `webHosts`: those web hosts, lower-case. The client disables the launch
- *   of a row whose link names another host (a self-hosted GitCode's).
  * - `remoteHosts`: the hosts a clone remote names. `any` matches remotes of
  *   every transport (HTTPS, `git://`, `ssh://` and the scp form); `ssh` adds
  *   hosts reached only over SSH (`ssh://` and the scp form). An OpenSSH
@@ -219,7 +217,6 @@ export const systemClock = Object.freeze({
  * @property {ForgeId} id
  * @property {string} label  the forge's name in prompts
  * @property {(url: string) => ForgeLink | null} parseUrl
- * @property {readonly string[]} webHosts
  * @property {(slug: string) => RepoIdentity | null} parseSlug
  * @property {{ any: readonly string[], ssh: readonly string[] }} remoteHosts
  * @property {(id: string, target: { shell: 'posix' | 'powershell' }) => string | null} [prompt]

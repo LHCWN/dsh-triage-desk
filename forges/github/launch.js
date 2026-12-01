@@ -46,7 +46,6 @@ export const githubLaunch = Object.freeze({
   id: 'github',
   label: 'GitHub',
   parseUrl: parseGithubUrl,
-  webHosts: HOSTS,
   parseSlug,
   remoteHosts: Object.freeze({
     any: HOSTS,

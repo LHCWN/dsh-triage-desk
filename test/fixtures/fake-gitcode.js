@@ -27,6 +27,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ForgeError } from '../../forges/contract.js'
+import { DEFAULT_HOST } from '../../forges/gitcode/api.js'
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gitcode')
 /** A recorded answer: `{ request, status, headers, body }`. */
@@ -37,7 +38,7 @@ export const FAKE_TOKEN = 'fake-gitcode-token-0000'
 /** A credential the token lookup could find, holding `FAKE_TOKEN`. */
 export const FAKE_CREDENTIAL = Object.freeze({ token: FAKE_TOKEN, host: 'gitcode.com', source: { variable: 'GC_TOKEN', where: 'process' }, fingerprint: 'fp' })
 /** What the account's lookup resolves: `credential` (or null) and the host it is for. */
-export const lookedUp = (credential, host = credential === null ? 'gitcode.com' : credential.host) => ({ credential, host })
+export const lookedUp = (credential, host = credential === null ? DEFAULT_HOST : credential.host) => ({ credential, host })
 export const API = 'https://api.gitcode.com/api/v5'
 /** The API version GitCode Actions is read from. */
 const API_V8 = 'https://api.gitcode.com/api/v8'

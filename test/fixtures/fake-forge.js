@@ -160,7 +160,6 @@ export const fakeForgeLaunch = Object.freeze({
   id: 'fake',
   label: 'Fake',
   parseUrl: fakeParseUrl,
-  webHosts: ['forge.example'],
   parseSlug: fakeParseSlug,
   remoteHosts: { any: ['forge.example'], ssh: ['ssh.forge.example'] },
   prompt: (id, { shell }) => ({

@@ -304,7 +304,10 @@ The card's header always shows the status: not connected, connected (with
 the account), a missing permission, a rejected or expired token, a rate
 limit, an unreachable GitCode, and the host of a self-hosted GitCode. A
 broken connection opens the card and says what to do; a missing permission
-is named as the token page names it.
+is named as the token page names it. With a self-hosted GitCode (`GC_HOST`)
+and no token found, the card names that host instead of the steps above: the
+token variables don't count there, only a `gc` login to that host does, and
+self-hosted GitCode isn't fully supported yet.
 
 **Other ways to connect and details**, folded at the bottom of the card:
 
@@ -343,7 +346,8 @@ the API through `gc api` (`gitcode api` on Windows), so it never reads the
 `gc` login file. Selecting an SSH host for a GitCode row tells whether that
 host has a token. Commands use PowerShell syntax for agents on a local Windows
 computer and POSIX syntax everywhere else, including SSH hosts. Rows of a self-hosted
-GitCode (`GC_HOST`) can't launch agents yet. Details and limits:
+GitCode (`GC_HOST`) can't launch agents yet: their launch button is disabled
+and says why, and a group launch leaves them out. Details and limits:
 [reference](docs/REFERENCE.md#gitcode-atomgit).
 
 ## Settings
