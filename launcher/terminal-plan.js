@@ -116,16 +116,21 @@ const WINDOWS_POWERSHELL_ARGV = [
  * cmd.exe, which would run `&`, `|` and `^` in the path and expand `%NAME%`
  * even inside quotes (a user name may hold them, and the script lives under
  * that user's %TEMP%). `powershell.exe -EncodedCommand` runs `Start-Process`,
- * which on Windows opens a new window by default; it joins `-ArgumentList`
- * with single spaces and passes the values without their PowerShell quotes
- * (Start-Process 5.1 docs, -ArgumentList and -NoNewWindow), so the path goes
- * in its command-line form. The payload is only [A-Za-z0-9+/=]: no command
- * line parses it. dev/smoke-windows.mjs runs this argv for real.
+ * which joins `-ArgumentList` with single spaces and passes the values
+ * without their PowerShell quotes (Start-Process 5.1 docs, -ArgumentList), so
+ * the path goes in its command-line form. `-Verb` selects its
+ * `UseShellExecute` parameter set: ShellExecute opens a new console that has
+ * its own standard handles, not the opener's pipes, so the opener exits at
+ * once and the agent gets the window (PowerShell/PowerShell Process.cs: only
+ * the CreateProcess path, taken for -NoNewWindow, redirection, -Credential or
+ * environment parameters, would hand its handles over). The payload is only
+ * [A-Za-z0-9+/=]: no command line parses it. dev/smoke-windows.mjs runs this
+ * argv for real, with the window left open while the opener returns.
  */
 function windowsConsoleArgv(scriptPath) {
   const [exe, ...args] = WINDOWS_POWERSHELL_ARGV
   const list = [...args, windowsCommandLineArg(scriptPath)].map(windowsQuote).join(',')
-  const script = 'Start-Process -FilePath (Join-Path $PSHOME ' + windowsQuote(exe) + ') -ArgumentList ' + list
+  const script = 'Start-Process -FilePath (Join-Path $PSHOME ' + windowsQuote(exe) + ') -Verb Open -ArgumentList ' + list
   return ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encodedCommand(script)]
 }
 

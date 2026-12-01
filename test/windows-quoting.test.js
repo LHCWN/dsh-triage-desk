@@ -128,11 +128,27 @@ test('a static argument with | stays on the --% line, and one PowerShell would c
   assert.equal(psVerbatimTail(line), '--model "" --pipe "a|b" --yes')
   const draftLine = verbatimLine(draft('"C:\\a.exe" --model "" --pipe "a|b" {prompt}'))
   assert.equal(psVerbatimTail(draftLine), '--model "" --pipe "a|b" --prefill %TD_PROMPT_ARG%')
-  // Its quote count runs across arguments: an unpaired U+201C moves the next `|` out.
-  for (const arg of ['"say \\"a|b\\""', '"\u201Ca|b"', '\u201Cx "a|b"']) {
-    assert.throws(() => clipboard('"C:\\a.exe" --model "" ' + arg), /cannot pass/, arg)
-    assert.throws(() => draft('"C:\\a.exe" --model "" ' + arg + ' {prompt}'), /cannot pass/, arg)
-  }
+  // A typographic double quote already keeps the `|` inside PowerShell's quotes;
+  // added quotes would move it out again.
+  const typographic = verbatimLine(clipboard('"C:\\a.exe" --sep \u201Ca|b --model ""'))
+  assert.equal(psVerbatimTail(typographic), '--sep \u201Ca|b --model ""')
+  // The quote count runs on across arguments: after an unpaired U+201C a bare `|` is inside.
+  assert.equal(psVerbatimTail(verbatimLine(clipboard('"C:\\a.exe" \u201Cx a|b --model ""'))), '\u201Cx a|b --model ""')
+  // An argument whose own quotes leave the `|` outside cannot be passed; the
+  // refusal doesn't repeat the command, which may hold a secret.
+  const refused = (error) => /cannot pass/.test(error.message) && !error.message.includes('sk-secret')
+  const arg = '"say \\"a|b\\""'
+  assert.throws(() => clipboard('"C:\\a.exe" --key sk-secret --model "" ' + arg), refused)
+  assert.throws(() => draft('"C:\\a.exe" --key sk-secret --model "" ' + arg + ' {prompt}'), refused)
+})
+
+test('a draft whose arguments PowerShell passes natively builds, and says so if its prompt needs --%', () => {
+  const script = buildWindowsDraftLauncherScript({
+    cwd: 'C:\\w', title: 't', agentCommand: '"C:\\a.exe" --settings "{\\"k\\":\\"a|b\\"}" {prompt}', promptFile: 'C:\\p.txt', draftFlag: '--prefill',
+  })
+  assert.equal(script.includes(' --% '), false)
+  assert.match(script, /^ {2}& 'C:\\a\.exe' '--settings' '\{\\"k\\":\\"a\|b\\"\}' '--prefill' \$tdArg$/m)
+  assert.match(script, /^} else \{\n {2}Write-Host 'Triage Desk: PowerShell 5\.1 cannot pass this prompt with the agent''s configured arguments\.[^\n]*'\n {2}\$global:LASTEXITCODE = 1\n\}$/m)
 })
 
 // A Windows user name may hold `&`, `^`, `%`, `!` and quotes, and the launcher
@@ -149,7 +165,7 @@ test('the PowerShell window opener keeps the script path away from cmd.exe and i
   assert.equal(script.includes('\n'), false)
   const { code, literals } = psSingleQuoted(script)
   assert.doesNotMatch(code, /pwned|PATH|Brien/, script)
-  assert.match(code, /^Start-Process -FilePath \(Join-Path \$PSHOME ''\) -ArgumentList ''(,'')+$/, script)
+  assert.match(code, /^Start-Process -FilePath \(Join-Path \$PSHOME ''\) -Verb Open -ArgumentList ''(,'')+$/, script)
   assert.deepEqual(literals, ['powershell.exe', '-NoExit', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-File', '"' + CMD_HOSTILE + '"'])
   // Windows Terminal is not involved, so its `;` escape is not applied.
   assert.equal(literals.join('').includes('\\;'), false)
@@ -175,6 +191,8 @@ test('a launch request with a non-numeric number is refused before anything is w
     await assert.rejects(launchForItem({ url, number }), refused, JSON.stringify(number))
   }
   assert.equal(launchErrorStatus('bad-number'), 400)
+  // A URL no forge launches is refused for that, whatever its number.
+  assert.throws(() => renderScenarioPrompt({ url: 'https://example.com/x', number: '12 ' }), { code: 'bad-url' })
 })
 
 test('the Windows executable probe keeps an agent name with any single quote inside one literal', async () => {

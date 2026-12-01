@@ -73,28 +73,51 @@ function escapeArgQuotes(value) {
  */
 export function windowsCommandLineArg(value) {
   const text = String(value)
-  if (text !== '' && !/[\s"|]/.test(text)) return text
+  if (text !== '' && !/[\s"]/.test(text)) return text
+  return quotedCommandLineArg(text)
+}
+
+function quotedCommandLineArg(text) {
   return '"' + escapeArgQuotes(text).replace(/(\\+)$/, '$1$1') + '"'
 }
 
 /**
- * The `--%` tail of a line from command-line arguments. `--%` lasts only to a
- * `|` outside double quotes, where any of `"` and U+201C-U+201E toggles them
+ * PowerShell's double-quote state on a `--%` line after `text`, starting from
+ * `inQuotes`, or null when a `|` falls outside its quotes. `--%` lasts only to
+ * such a `|`, and any of `"` and U+201C-U+201E toggles the quotes
  * (PowerShell/PowerShell parser: tokenizer.cs GetVerbatimCommandArgument,
  * CharTraits.cs IsDoubleQuote; about_Parsing: "effective only until the next
- * newline or pipeline character"). windowsCommandLineArg quotes an argument
- * with `|`; a tail whose own quotes still leave one outside PowerShell's
- * count cannot be passed and is refused.
+ * newline or pipeline character").
  */
-function verbatimTail(args) {
-  const tail = args.join(' ')
-  let inQuotes = false
-  for (const char of tail) {
-    if (/["\u201C-\u201E]/.test(char)) inQuotes = !inQuotes
-    else if (char === '|' && !inQuotes) throw new Error('the agent command cannot pass through PowerShell 5.1: ' + tail)
+function verbatimQuoteState(text, inQuotes) {
+  let state = inQuotes
+  for (const char of text) {
+    if (/["\u201C-\u201E]/.test(char)) state = !state
+    else if (char === '|' && !state) return null
   }
-  return tail
+  return state
 }
+
+/**
+ * The `--%` tail for these argument values, or null when PowerShell would cut
+ * it. Each value goes in its windowsCommandLineArg form, or quoted when that
+ * form leaves a `|` outside PowerShell's quotes; the quote count runs on
+ * across arguments.
+ */
+function verbatimTail(values) {
+  let inQuotes = false
+  const forms = []
+  for (const value of values) {
+    const bare = windowsCommandLineArg(value)
+    const form = [bare, quotedCommandLineArg(String(value))].find((candidate) => verbatimQuoteState(candidate, inQuotes) !== null)
+    if (form === undefined) return null
+    inQuotes = verbatimQuoteState(form, inQuotes)
+    forms.push(form)
+  }
+  return forms.join(' ')
+}
+
+const VERBATIM_REFUSAL = 'an argument of the agent command holds a | that PowerShell 5.1 cannot pass'
 
 /**
  * A static argument as PowerShell 5.1 must receive it, or null when only `--%`
@@ -125,7 +148,11 @@ function windowsBareInvocation(bareCommand) {
   if (tokens.length === 0) throw new Error('bare agent command is required')
   const [executable, ...rest] = tokens.map((token) => token.value)
   const args = rest.map(windowsNativeArg)
-  if (args.includes(null)) return '& ' + windowsQuote(executable) + ' --% ' + verbatimTail(rest.map(windowsCommandLineArg))
+  if (args.includes(null)) {
+    const tail = verbatimTail(rest)
+    if (tail === null) throw new Error(VERBATIM_REFUSAL)
+    return '& ' + windowsQuote(executable) + ' --% ' + tail
+  }
   return ['& ' + windowsQuote(executable), ...args].join(' ')
 }
 
@@ -150,13 +177,20 @@ function windowsDraftInvocationLines(agentCommand, draftFlag) {
   const nativeStatic = [...before, ...after].map(windowsNativeArg)
   const promptArg = prefix === '' ? '$tdArg' : '(' + windowsQuote(prefix) + ' + $tdArg)'
   const normal = [executable, ...before.map(windowsNativeArg), windowsQuote(draftFlag), promptArg, ...after.map(windowsNativeArg)].join(' ')
-  const verbatim = executable + ' --% ' + verbatimTail([...before.map(windowsCommandLineArg), draftFlag, '%TD_PROMPT_ARG%', ...after.map(windowsCommandLineArg)])
-  const verbatimLines = [
+  const tail = verbatimTail([...before, draftFlag, '%TD_PROMPT_ARG%', ...after])
+  // Without a `--%` form, only a prompt that needs one fails, and says so.
+  const verbatimLines = tail === null ? [
+    "  Write-Host 'Triage Desk: PowerShell 5.1 cannot pass this prompt with the agent''s configured arguments. The prompt is on your clipboard.'",
+    '  $global:LASTEXITCODE = 1',
+  ] : [
     "  $env:TD_PROMPT_ARG = " + windowsQuote(prefix) + " + '\"' + ($prompt -replace '(\\\\+)\\z', '$1$1') + '\"'",
-    '  ' + verbatim,
+    '  ' + executable + ' --% ' + tail,
     '  Remove-Item Env:TD_PROMPT_ARG -ErrorAction SilentlyContinue',
   ]
-  if (nativeStatic.includes(null)) return verbatimLines.map((line) => line.slice(2))
+  if (nativeStatic.includes(null)) {
+    if (tail === null) throw new Error(VERBATIM_REFUSAL)
+    return verbatimLines.map((line) => line.slice(2))
+  }
   return [
     '$tdArg = ' + (prefix === '' ? '$prompt' : windowsQuote(prefix) + ' + $prompt'),
     'if (Test-TdQuoted $tdArg) {',

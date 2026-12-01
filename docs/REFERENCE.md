@@ -1130,7 +1130,11 @@ program Settings reports even when its own aliases, functions or `PATH` differ:
   `.cmd`/`.bat` agent runs through `cmd.exe` (a batch file needs `cmd.exe /c`),
   as it would when found by name, so static arguments in its configured command
   are parsed by `cmd.exe`. They are your own configuration, and prompts never go
-  on that command line. A `.ps1` agent runs under the same execution policy as
+  on that command line. When PowerShell 5.1 can't pass a static argument itself (an
+  empty one, or one with spaces only inside quotes), the launcher passes the
+  command line verbatim (`--%`), which ends at a `|` outside double quotes:
+  such an argument is quoted, and one whose own quotes leave a `|` outside
+  them is refused. A `.ps1` agent runs under the same execution policy as
   when found by name. Launch windows start PowerShell with
   `-ExecutionPolicy Bypass`, which sets the Process scope for that session and
   its child sessions (the paste host's nested `powershell.exe` inherits it

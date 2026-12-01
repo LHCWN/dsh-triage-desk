@@ -454,8 +454,10 @@ await check('the Windows executable probe looks up agent names with every single
 
 // Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is
 // `md x`), drop `^`, and expand %PATH% even inside quotes. The PowerShell
-// window plan starts the launcher through Start-Process instead; the started
-// script records its own path and ends its -NoExit window.
+// window plan starts the launcher through Start-Process instead. The started
+// script records its path and process and stays open like an agent's window,
+// so the opener, spawned with piped output as the host spawns it, must return
+// without waiting for the window (it would if the window held its pipes).
 await check('the PowerShell window opener starts a launcher whose path holds cmd.exe metacharacters', async () => {
   const opener = await fs.mkdtemp(path.join(root, 'opener-'))
   for (const [index, name] of ['t&md,pwned-cmd^x', 'O\u2019Brien\'s %PATH% ^ & !OS! (x)'].entries()) {
@@ -463,14 +465,18 @@ await check('the PowerShell window opener starts a launcher whose path holds cmd
     await fs.mkdir(dir, { recursive: true })
     const scriptPath = path.join(dir, 'launch.ps1')
     const record = path.join(root, 'opened-' + index + '.json')
-    await fs.writeFile(scriptPath, '\uFEFF[System.IO.File]::WriteAllText($env:TD_RECORD, (ConvertTo-Json -InputObject $PSCommandPath))\r\n[Environment]::Exit(0)\r\n', 'utf8')
+    await fs.writeFile(scriptPath, '\uFEFF[System.IO.File]::WriteAllText($env:TD_RECORD, (ConvertTo-Json -Compress -InputObject @{ path = $PSCommandPath; pid = $PID }))\r\nStart-Sleep -Seconds 300\r\n', 'utf8')
     const plan = openTerminalPlan('win32', { scriptPath, title: 'Triage Desk', wt: '' })
+    const started = Date.now()
     const result = spawnSync(plan.argv[0], plan.argv.slice(1), { cwd: opener, env: { ...process.env, TD_RECORD: record }, encoding: 'utf8', timeout: 60_000 })
     assert.equal(result.status, 0, result.stdout + result.stderr)
+    assert.ok(Date.now() - started < 30_000, 'the opener returned while the window stayed open: ' + (Date.now() - started) + ' ms')
     const deadline = Date.now() + 60_000
     while (!existsSync(record) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 250))
     assert.ok(existsSync(record), 'the launcher ran in a new window: ' + name)
-    assert.equal(realpathSync.native(JSON.parse(await fs.readFile(record, 'utf8'))), realpathSync.native(scriptPath), name)
+    const opened = JSON.parse(await fs.readFile(record, 'utf8'))
+    try { process.kill(opened.pid) } catch { /* the window may already be gone */ }
+    assert.equal(realpathSync.native(opened.path), realpathSync.native(scriptPath), name)
   }
   assert.deepEqual(await fs.readdir(opener), [], 'cmd.exe ran nothing from the path')
 })
