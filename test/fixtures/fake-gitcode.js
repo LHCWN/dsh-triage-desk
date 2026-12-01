@@ -149,6 +149,66 @@ export function requestsOf(rows, scope = 'need_my_review') {
   return { rows: { [scope]: rows }, details }
 }
 
+/** A recorded answer's JSON with the placeholder `login` as the viewer (`me`), in people and in log texts. */
+export function asViewer(value, login = 'user-ca') {
+  return JSON.parse(JSON.stringify(value).replace(new RegExp(`(?<![\\w-])${login}(?![\\w-])`, 'g'), 'me'))
+}
+
+/** The key of openHiTLS/openhitls#1120, the recorded pull request of `acceptedRequest`. */
+export const ACCEPTED = 'openHiTLS/openhitls#1120'
+
+/**
+ * The recorded push log of openHiTLS/openhitls#1120 (`pull-operate-logs-reset`),
+ * newest first, with user-ca as the viewer and the merge left out: the viewer
+ * accepted as reviewer and approver at 14:31, a target-branch change reset both
+ * at 15:04 (no new commit), the viewer accepted again at 17:01. The last push
+ * was at 12:47:56 (+08:00).
+ */
+export const acceptedLog = () => asViewer(recorded('pull-operate-logs-reset').body).filter((entry) => entry.action !== 'merged')
+
+/** A push log entry: `login` pushed `sha` at `at` (GitCode's "added N commit" text, #74). */
+export function pushLog(at, sha, login = 'user-cb') {
+  const entry = structuredClone(recorded('pull-operate-logs-reset').body.find((each) => /^added /.test(each.content)))
+  return {
+    ...entry,
+    id: entry.id + 1_000 + Number.parseInt(sha.slice(0, 4), 16),
+    content: `added 1 commit, force_push=false\n\n<ul><li>${sha.slice(0, 8)} - <redacted></li></ul>`,
+    created_at: at,
+    updated_at: at,
+    user: { ...entry.user, name: login, login, nick_name: login, web_url: `https://gitcode.com/${login}` },
+  }
+}
+
+/**
+ * The recorded review thread (`pull-comments-reply`) on openHiTLS/openhitls#1120:
+ * the viewer's inline comment at `at` and the author's reply at `replyAt`
+ * (the reply left out without one), the author being user-cb.
+ */
+export function reviewThread({ at, replyAt, replyBody } = {}) {
+  const [thread] = asViewer(recorded('pull-comments-reply').body)
+  const author = JSON.parse(JSON.stringify(thread.reply[0].user).replaceAll('user-cc', 'user-cb'))
+  return {
+    ...thread,
+    created_at: at || thread.created_at,
+    reply: replyAt === undefined ? [] : [{ ...thread.reply[0], user: author, created_at: replyAt, updated_at: replyAt, ...(replyBody ? { body: replyBody } : {}) }],
+  }
+}
+
+/**
+ * openHiTLS/openhitls#1120 as a review request (`need_my_review`) the viewer
+ * accepted in both roles, from the recorded detail (`pull-detail-accepted`)
+ * reopened: its push log (`acceptedLog` unless `logs`), its `comments` (none
+ * by default) and `detail` fields to change. The head is the last push's.
+ */
+export function acceptedRequest({ logs = acceptedLog(), comments = [], detail = {} } = {}) {
+  const open = { ...asViewer(recorded('pull-detail-accepted').body), state: 'open', merged_at: '', closed_at: '', merged_by: null, ...detail }
+  const row = syntheticRow('openHiTLS/openhitls', 1120, open.updated_at)
+  row.user = structuredClone(open.user)
+  row.created_at = open.created_at
+  row.diff_refs = { ...row.diff_refs, head_sha: open.head.sha }
+  return { rows: { need_my_review: [row] }, details: { [ACCEPTED]: open }, logs: { [ACCEPTED]: logs }, comments: { [ACCEPTED]: comments } }
+}
+
 const firstIssue = () => recorded('repo-issues').body.find((row) => row.number === '79')
 
 /**
@@ -209,7 +269,8 @@ const fromFixture = (name) => {
  * The fake: `transport.get(url, { token, signal })` as `createFetchTransport`
  * has it. `requests` (`{ rows: { <scope>: rows }, details: { 'slug#n': detail } }`)
  * is what the account sees, with optional `issues` (`/user/issues` rows, see
- * `assignedIssue`) and `mentions` (notification entries, see `mentionOf`);
+ * `assignedIssue`), `mentions` (notification entries, see `mentionOf`) and
+ * `logs` (`{ 'slug#n': entries }`, operate logs newest first);
  * `override(path, query)` may return an answer (or
  * throw) before the default handling, for failure cases. `seen` lists every
  * request as `path?query`, `errors` every request the fake rejected as one
@@ -258,6 +319,13 @@ export function fakeGitcode({ requests = reviewRequests(), override, delay, pagi
       const key = `${decodeURIComponent(detail[1])}/${decodeURIComponent(detail[2])}#${detail[3]}`
       const body = requests.details[key]
       return body === undefined ? fromFixture('error-pull-not-found') : answer(200, body)
+    }
+    const logs = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/operate_logs$/.exec(pathname)
+    if (logs !== null) {
+      const key = `${decodeURIComponent(logs[1])}/${decodeURIComponent(logs[2])}#${logs[3]}`
+      if (requests.details[key] === undefined) return fromFixture('error-pull-not-found')
+      // Newest first, as GitCode answers (#70).
+      return paged((requests.logs && requests.logs[key]) || [], query)
     }
     const comments = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/comments$/.exec(pathname)
     if (comments !== null) {

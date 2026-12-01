@@ -1,6 +1,7 @@
 /**
  * Triage Desk — one GitCode read: the viewer, the pull requests that ask for
- * the viewer's review, the viewer's own open pull requests, the issues
+ * the viewer's review (or asked, and changed since the viewer accepted), the
+ * viewer's own open pull requests, the issues
  * assigned to the viewer, the viewer's unread mentions, and per pull request
  * the reads its sections need.
  *
@@ -18,7 +19,10 @@
  *    `MAX_ITEMS` for assigned issues and for mentions (no list has an
  *    organization parameter, so each cap counts only rows that pass the filter);
  * 4. `CONCURRENCY` at a time: `GET /repos/{owner}/{repo}/pulls/{n}` for each
- *    review request (list rows leave the roles empty, #70), then for each of
+ *    review request (list rows leave the roles empty, #70), and for one the
+ *    viewer accepted in every role that names them, its log
+ *    (`…/operate_logs`, newest first until the viewer's newest acceptance)
+ *    and its comments with their threads, for re-review (#74); then for each of
  *    the viewer's pull requests its detail (the merge gates: list rows lack
  *    `mergeable_state`, and their `mergeable` can be stale, #70), its
  *    pipeline runs (`/api/v8/…/actions/runs?pull_request_id=N`) and, unless
@@ -31,10 +35,16 @@
  * requests checked longest ago go first, so a refresh the budget or the
  * deadline cuts short checks the rest next time; one left unchecked keeps
  * its last state, which never counts as ready to merge.
+ *
+ * The log and comments of an accepted request are read on every refresh as
+ * well: whether a push or a threaded reply changes `updated_at` or `notes`
+ * is to be confirmed (#84), and missing one would hide the row. When they
+ * can't be read, the viewer's acceptance counts as unknown, so the request
+ * is shown under review rather than lost.
  */
 
 import { ForgeError } from '../contract.js'
-import { checksOf, commentFact, gitcodeTime, issueFact, mentionFact, pullFact, pullRepo } from './facts.js'
+import { checksOf, commentFact, gitcodeTime, issueFact, logFacts, mentionFact, pullFact, pullRepo, threadComments, utcIso, viewerAccepted } from './facts.js'
 import { parseGitcodeUrl } from './links.js'
 
 /**
@@ -74,6 +84,19 @@ const MAX_FILTERED_PAGES = 10
 /** Comments are read newest first, this many a page, until the newest one from a person. */
 const COMMENT_PAGE_SIZE = 20
 const MAX_COMMENT_PAGES = 3
+/**
+ * A review request the viewer accepted: its log (`operate_logs`, newest
+ * first) this many a page, until the viewer's newest acceptance, and its
+ * comments with their threads, this many a page. GitCode has no reviews list
+ * (#70), so these say what followed the acceptance: a push, logged as "added
+ * N commit(s)", or the author's reply. How a person's acceptance and its
+ * reset are logged comes from public pull requests (#74); with a second
+ * account it is to be confirmed from real use (#84).
+ */
+const LOG_PAGE_SIZE = 50
+const MAX_LOG_PAGES = 3
+const THREAD_PAGE_SIZE = 50
+const MAX_THREAD_PAGES = 3
 /** Pipeline runs of one pull request, this many a page. */
 const RUN_PAGE_SIZE = 50
 const MAX_RUN_PAGES = 2
@@ -105,7 +128,7 @@ function failureWarning(error, what) {
 }
 
 /** Whether `login` is one of the viewer's logins `me`; GitCode logins compare without case. */
-const isViewer = (me, login) => me.some((each) => lower(each) === lower(login))
+const isViewer = (me, login) => typeof login === 'string' && me.some((each) => lower(each) === lower(login))
 
 /** The rows of a list answer: a JSON array, `{ total, list }` (notifications) or `{ workflow_runs }` (v8), else null. */
 function rowsOf(body) {
@@ -166,6 +189,25 @@ const headOf = (detail) => (detail && detail.head && typeof detail.head.sha === 
 
 /** The repository API path of a pull request; a nested owner is one `%2F`-encoded segment. */
 const repoPath = (repo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`
+
+/**
+ * The re-review facts of a review request (`pullFact`'s `extra`): for one
+ * the viewer accepted, their last action as one approving review (the
+ * newest of their acceptance and their comments), the newest push as the
+ * head's time, and the comments. When the log has no acceptance of the
+ * viewer (not logged, or older than the pages read), the pull request's
+ * creation stands in for it, so a push since shows the row rather than
+ * hiding it. `unconfirmed` when that could not be read.
+ */
+function rereviewFacts(pull, isMe, viewer) {
+  if (!pull.detail || !viewerAccepted(pull.detail, isMe)) return {}
+  if (!pull.history) return { unconfirmed: true }
+  const { log, comments } = pull.history
+  const mine = comments.filter((comment) => comment.author !== null && comment.author.login === viewer).map((comment) => comment.at)
+  const at = [log.acceptedAt || utcIso(pull.detail.created_at), ...mine].filter(Boolean).sort().pop()
+  if (at === undefined) return { unconfirmed: true }
+  return { reviews: [{ author: { login: viewer, isBot: null }, state: 'approved', at, commit: null }], headAt: log.pushedAt, comments }
+}
 
 /**
  * Reads GitCode for `settings` (the normalized `forges.gitcode` block)
@@ -355,6 +397,49 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       else failed(error, `GitCode pull request ${pull.repo.slug}#${pull.number}`)
     }
   }
+  // What followed the viewer's acceptance of a review request: the log
+  // until the viewer's newest acceptance, then every comment with its
+  // thread. Unread (a failure, the budget, the deadline), the request stays
+  // `unconfirmed`. A 403 or 404 on the log hides re-review for this read.
+  const viewerIs = (login) => isViewer(me, login)
+  let logsUnavailable = false
+  const readHistory = async (pull) => {
+    if (logsUnavailable || stopped || aborted()) return
+    const what = `${pull.repo.slug}#${pull.number}`
+    const entries = []
+    let complete
+    try {
+      complete = await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/operate_logs`, {}, { size: LOG_PAGE_SIZE, max: MAX_LOG_PAGES, api: 'v5' }, ({ body }) => {
+        if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered a log with something other than a list', { reason: 'bad-response' })
+        entries.push(...body)
+        return logFacts(body, viewerIs).acceptedAt !== null
+      })
+    } catch (error) {
+      if (error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
+        if (!logsUnavailable) warnings.push({ code: 'rereview-unavailable', message: `GitCode re-review is hidden: ${error.message}`, source: null })
+        logsUnavailable = true
+      } else failed(error, `GitCode log of ${what}`)
+      return
+    }
+    const log = logFacts(entries, viewerIs)
+    // Cut before the viewer's acceptance and without a push, the log can't
+    // say whether a push followed the acceptance: the request stays unconfirmed.
+    if (!complete && log.pushedAt === null) return
+    try {
+      const rows = []
+      await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/comments`, { direction: 'desc' }, { size: THREAD_PAGE_SIZE, max: MAX_THREAD_PAGES, api: 'v5' }, ({ body }) => {
+        if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered comments with something other than a list', { reason: 'bad-response' })
+        rows.push(...body)
+        return false
+      })
+      if (aborted()) return
+      // A slash command to a bot from someone else answers nobody; the viewer's own counts as their action.
+      const comments = threadComments(rows, viewerIs, me[0]).filter((comment) => comment.author === null || viewerIs(comment.author.login) || !commandsOnly(comment.body))
+      pull.history = { log, comments }
+    } catch (error) {
+      failed(error, `GitCode comments of ${what}`)
+    }
+  }
   // Pages of one list, at most `max` of `size`, until `take(answer)` says it
   // has what it needs; resolves whether the list was read to its end or there.
   const readPages = async (path, query, { size, max, api }, take) => {
@@ -424,7 +509,10 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // A stable sort: equally old checks keep the newest first.
   const checkOrder = [...shownMine].sort((a, b) => lastChecked(a) - lastChecked(b))
   const work = [
-    ...shownRequests.map((pull) => () => readDetail(pull)),
+    ...shownRequests.map((pull) => async () => {
+      await readDetail(pull)
+      if (pull.detail && viewerAccepted(pull.detail, viewerIs)) await readHistory(pull)
+    }),
     ...checkOrder.flatMap((pull) => [
       () => readDetail(pull),
       () => readRuns(pull),
@@ -435,7 +523,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
 
   const facts = []
   for (const pull of shownRequests) {
-    if (!gone.has(pull.id)) facts.push({ pull, fact: pullFact(pull.row, pull.detail || null, pull.roles, me) })
+    if (!gone.has(pull.id)) facts.push({ pull, fact: pullFact(pull.row, pull.detail || null, pull.roles, me, rereviewFacts(pull, viewerIs, me[0])) })
   }
   const seen = new Set()
   for (const pull of shownMine) {

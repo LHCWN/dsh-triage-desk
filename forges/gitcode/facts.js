@@ -131,6 +131,17 @@ function detailRequests(detail) {
 }
 
 /**
+ * Whether a detail read names the viewer (`isMe(login)`) in at least one
+ * role and the viewer accepted every role that names them: GitCode asks
+ * nothing more of them, so only what followed the acceptance can ask for
+ * another look (`./scan.js` reads it).
+ */
+export function viewerAccepted(detail, isMe) {
+  const mine = detailRequests(detail).filter((request) => isMe(request.reviewer.login))
+  return mine.length > 0 && mine.every((request) => request.state === 'accepted')
+}
+
+/**
  * The merge gates of `mergeable_state` (detail reads only, #70) as the
  * classifier's gate names. Every field ending in `_passed` is a gate: one
  * GitCode adds later counts as `policy`, so it blocks instead of being
@@ -259,6 +270,59 @@ export function commentFact(comment) {
 }
 
 /**
+ * A review request's comments (`rows`, any order) as `Comment`s, each thread
+ * flattened: a comment's `reply` list holds the replies of its thread (#74,
+ * `pull-comments-reply`), which GitCode does not list on their own. A reply
+ * answers the viewer when the viewer wrote in the thread before it, else the
+ * thread's first comment (`replyTo`). The viewer's logins (`isMe`) are
+ * spelled as `viewer`, so the classifier knows them in any case.
+ * @returns {import('../../classify.js').Comment[]}
+ */
+export function threadComments(rows, isMe, viewer) {
+  const comments = []
+  const asViewer = (comment) => (comment.author !== null && isMe(comment.author.login) ? { ...comment, author: { ...comment.author, login: viewer } } : comment)
+  for (const row of rows) {
+    const first = commentFact(row)
+    if (first === null) continue
+    comments.push(asViewer(first))
+    const replies = (Array.isArray(row.reply) ? row.reply : []).map(commentFact).filter((reply) => reply !== null)
+      .sort((a, b) => (a.at || '').localeCompare(b.at || ''))
+    let viewerWrote = first.author !== null && isMe(first.author.login)
+    for (const reply of replies) {
+      const mine = reply.author !== null && isMe(reply.author.login)
+      comments.push(asViewer({ ...reply, replyTo: viewerWrote && !mine ? viewer : first.author && first.author.login }))
+      if (mine) viewerWrote = true
+    }
+  }
+  return comments
+}
+
+/** A push in a pull request's log: "added N commit(s)" (#74). An "update merge request" entry is a new virtual merge, which GitCode also logs without a push (`/compile`, a target-branch change). */
+const PUSH = /^added \d+ commits?\b/i
+/** An acceptance, logged by the person who accepted: "Review Gate : pass", "Approval Gate : pass" (#74; a tester's is to be confirmed). */
+const ACCEPTANCE = /^\s*\w+ gate\s*:\s*pass\s*$/i
+const later = (a, b) => (a === null || (b !== null && b > a) ? b : a)
+
+/**
+ * What a pull request's log (`operate_logs` entries) says for a re-review:
+ * `pushedAt`, the newest push by someone other than the viewer (`isMe`), and
+ * `acceptedAt`, the viewer's newest acceptance; each UTC ISO or null.
+ */
+export function logFacts(entries, isMe) {
+  let pushedAt = null
+  let acceptedAt = null
+  for (const entry of entries) {
+    if (!isObject(entry) || typeof entry.content !== 'string') continue
+    const at = utcIso(entry.created_at)
+    const login = loginOf(entry.user)
+    const mine = login !== null && isMe(login)
+    if (entry.action === 'commit' && !mine && PUSH.test(entry.content)) pushedAt = later(pushedAt, at)
+    if (entry.action === 'mr_change' && mine && ACCEPTANCE.test(entry.content)) acceptedAt = later(acceptedAt, at)
+  }
+  return { pushedAt, acceptedAt }
+}
+
+/**
  * A GitCode pull request as a `PullFact`. `row` is the `/user/pulls` row,
  * `detail` its detail read or null when that read failed, `roles` the
  * roles the listing scopes imply for the viewer, and `me` the viewer's logins.
@@ -272,6 +336,12 @@ export function commentFact(comment) {
  * nowhere, or was not read, the scope's role is added with an unknown state,
  * so the row is shown rather than lost. Which role each scope returns is to
  * be confirmed from real use (#84).
+ *
+ * For a review request the viewer accepted, `extra` adds what followed the
+ * acceptance (`./scan.js`): `reviews` (the viewer's last action as one
+ * review), `headAt` (the newest push) and `comments`; or `unconfirmed`, when
+ * those reads failed, which makes the viewer's accepted roles unknown, so the
+ * row is shown under review rather than lost.
  * @returns {import('../../classify.js').PullFact | null}
  */
 export function pullFact(row, detail, roles, me, extra = {}) {
@@ -283,6 +353,7 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   const source = detail !== null && !stale.gates ? detail : row
   const requests = detail === null ? [] : detailRequests(detail)
   const named = requests.some((request) => me.includes(request.reviewer.login))
+  if (extra.unconfirmed) for (const request of requests) if (request.state === 'accepted' && me.includes(request.reviewer.login)) request.state = null
   if (!named) for (const role of roles) requests.push({ role, reviewer: { type: 'user', login: me[0] }, state: null })
   const head = source.head || row.head || {}
   // The list row's `mergeable` can be stale (#70): gates come from the detail only.
@@ -304,12 +375,13 @@ export function pullFact(row, detail, roles, me, extra = {}) {
     draft: typeof source.draft === 'boolean' ? source.draft : null,
     headRef: typeof head.ref === 'string' ? head.ref : null,
     headSha: typeof head.sha === 'string' ? head.sha : (row.diff_refs && typeof row.diff_refs.head_sha === 'string' ? row.diff_refs.head_sha : null),
-    // Not in the list row or the detail read.
-    headAt: null,
+    // Not in the list row or the detail read: the push log's, for review requests the viewer accepted.
+    headAt: extra.headAt || null,
     approved: decision === 'APPROVED' ? true : decision === 'REVIEW_REQUIRED' ? false : null,
     requests,
-    // GitCode has no reviews list (#70: `/pulls/{n}/reviews` is a 404).
-    reviews: [],
+    // GitCode has no reviews list (#70: `/pulls/{n}/reviews` is a 404): the
+    // viewer's acceptance and comments stand in for their review.
+    reviews: extra.reviews || [],
     comments: extra.comments || [],
     mergeability: { blockers, unknown: [...new Set(unknown)] },
     checks: extra.checks || { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false },

@@ -8,7 +8,9 @@
  * - `spec.create(fixture, clock)`: returns `{ adapter, done? }` for one
  *   fixture, the adapter reading it through a fake transport; `done()`
  *   asserts what the fake transport saw after a successful read;
- * - `spec.scenarios`: `[{ name, fixture }]` reads that must succeed;
+ * - `spec.scenarios`: `[{ name, fixture }]` reads that must succeed; each
+ *   section the adapter declares must have rows in at least one of them, and
+ *   no section it does not declare may have any;
  * - `spec.failures`: `[{ name, fixture, code }]` reads that must fail with
  *   that shared error code;
  * - `spec.slugs`: `{ valid: [[slug, owner, name]], invalid: [slug] }`;
@@ -204,6 +206,8 @@ export function adapterContract({ name, now, create, scenarios, failures, slugs,
     assert.ok(Array.isArray(summary.orgs) && summary.orgs.every((login) => typeof login === 'string'), 'settingsSummary().orgs')
   })
 
+  // The sections each scenario filled, for the capability check after them.
+  const supplied = new Set()
   for (const scenario of scenarios) {
     test(`${name} adapter: ${scenario.name} reads into contract facts without the system clock or network`, async () => {
       const clock = fixedClock(now)
@@ -214,11 +218,17 @@ export function adapterContract({ name, now, create, scenarios, failures, slugs,
       const sections = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, now)
       for (const [id, items] of Object.entries(sections)) {
         if (items.length > 0) assert.ok(adapter.capabilities.sections.includes(id), `${id} has rows but is no capability`)
+        if (items.length > 0) supplied.add(id)
       }
       const ttl = adapter.cacheTtlMs()
       assert.ok(Number.isFinite(ttl) && ttl > 0, 'cacheTtlMs is a positive time')
     })
   }
+
+  test(`${name} adapter: every section it declares has rows in one of its scenarios`, () => {
+    const { adapter } = create(scenarios[0].fixture, fixedClock(now))
+    assert.deepEqual(adapter.capabilities.sections.filter((id) => !supplied.has(id)), [], 'declared sections no scenario filled')
+  })
 
   for (const failure of failures) {
     test(`${name} adapter: ${failure.name} fails with the shared code ${failure.code}`, async () => {

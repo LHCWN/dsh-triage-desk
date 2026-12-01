@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { ForgeError } from '../forges/contract.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { normalizeSettings } from '../settings.js'
-import { FAKE_TOKEN, assignedIssue, fakeGitcode, mentionOf, myPulls, recorded } from './fixtures/fake-gitcode.js'
+import { ACCEPTED, FAKE_TOKEN, acceptedLog, acceptedRequest, assignedIssue, commenter, fakeGitcode, mentionOf, myPulls, pushLog, recorded } from './fixtures/fake-gitcode.js'
 import { adapterContract } from './helpers/forge-contract.js'
 
 const credential = { token: FAKE_TOKEN, host: 'gitcode.com', source: { variable: 'GITCODE_TOKEN', where: 'process' }, fingerprint: 'fp-test' }
@@ -15,6 +15,22 @@ const credential = { token: FAKE_TOKEN, host: 'gitcode.com', source: { variable:
 const answering = (path, status, body, headers = {}) => ({ fake: { override: (pathname) => (pathname === path ? { status, headers, body } : undefined) } })
 const failing = (path, name) => answering(path, recorded(name).status, recorded(name).body, recorded(name).headers)
 const throwing = (error) => ({ fake: { override: () => { throw error } } })
+
+/** My pull requests with a person's comment on #646 and a failed pipeline run on #646's head. */
+function feedbackAndRedCi() {
+  const requests = myPulls()
+  const key = 'atomgit-cli/cli#646'
+  requests.comments[key] = [{ ...recorded('pull-comments-commands').body[1], body: 'please rename this', user: commenter('user-a') }]
+  requests.runs[key] = requests.runs[key].map((run) => ({ ...run, status: 'FAILED' }))
+  return requests
+}
+
+/** The recorded request I accepted (openHiTLS/openhitls#1120), with a push by its author since. */
+function acceptedThenPushed() {
+  const sha = 'c0ffee00d15ea5e0000000000000000000000001'
+  const head = { ...acceptedRequest().details[ACCEPTED].head, sha }
+  return acceptedRequest({ logs: [pushLog('2026-11-30T09:30:00+08:00', sha), ...acceptedLog()], detail: { head } })
+}
 
 adapterContract({
   name: 'GitCode',
@@ -31,6 +47,8 @@ adapterContract({
     { name: 'review requests', fixture: {} },
     { name: 'an account without review requests', fixture: { fake: { requests: { rows: {}, details: {} } } } },
     { name: 'my pull requests: ready, in conflict, with CI', fixture: { fake: { requests: myPulls() } } },
+    { name: 'my pull requests: feedback and failing CI', fixture: { fake: { requests: feedbackAndRedCi() } } },
+    { name: 'a review request I accepted, with a push since', fixture: { fake: { requests: acceptedThenPushed() } } },
     {
       name: 'assigned issues and mentions of an issue and a pull request',
       fixture: {

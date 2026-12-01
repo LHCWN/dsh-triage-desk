@@ -3,8 +3,8 @@
  * It reads GitCode's REST API through the injected HTTP transport with the
  * token of the plugin's GitCode account (`createGitcodeAccount`), and owns
  * how GitCode is read: the request plan (`./scan.js`), the request budget and
- * the 429 wait (`./api.js`). It supplies review requests, the sections of
- * the viewer's own pull requests, assigned issues and mentions.
+ * the 429 wait (`./api.js`). It supplies review requests and re-reviews, the
+ * sections of the viewer's own pull requests, assigned issues and mentions.
  */
 
 import { ForgeError } from '../contract.js'
@@ -17,13 +17,15 @@ import { parseSlug } from './slug.js'
 
 const GITCODE_ID = gitcodeSettings.id
 /**
- * The sections GitCode's facts fill: *Awaiting my review*; for the viewer's
- * own pull requests *Feedback on my PRs*, *Ready to merge*, merge conflicts
- * under *Needs your action* and *CI is failing*; and assigned issues and
- * mentions under *Needs your action*. Re-review needs review history (#74),
- * and new issues are not read: that would mean listing repositories.
+ * The sections GitCode's facts fill: *Awaiting my review*, and *Awaiting my
+ * re-review* for requests the viewer accepted that a push or the author's
+ * reply followed (from the log and the comments, `./scan.js`); for the
+ * viewer's own pull requests *Feedback on my PRs*, *Ready to merge*, merge
+ * conflicts under *Needs your action* and *CI is failing*; and assigned
+ * issues and mentions under *Needs your action*. New issues are not read:
+ * that would mean listing repositories.
  */
-const GITCODE_SECTIONS = Object.freeze(['review', 'feedback', 'merge', 'respond', 'ci'])
+const GITCODE_SECTIONS = Object.freeze(['review', 'rereview', 'feedback', 'merge', 'respond', 'ci'])
 /**
  * The share of the hourly request budget timed refreshes plan for: half of
  * it (1,000 an hour, a quarter of GitCode's limit), so Refresh, Check again
