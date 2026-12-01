@@ -131,7 +131,11 @@ files `npm pack` ships and fails on a missing one.
   `pullFact`, `branchFacts`, `issueFact`, `mentionFact`), `scan.js`
   (`scanGithub`: the phases below), `settings.js` (`githubSettings`, its
   settings module, over `normalizeGithubSettings` and
-  `validateGithubSettings`; `MAX_ORGS`) and `slug.js` (two-segment slugs).
+  `validateGithubSettings`; `MAX_ORGS`), `slug.js` (two-segment slugs),
+  and its launch module ([Launching](#launching)): `launch.js`
+  (`githubLaunch`: links, remote hosts) and `prompts.js` (`githubPrompt`,
+  the `gh` text of each built-in scenario, the same in every shell, and
+  `githubToolingNote`).
   The adapter reads `settings.forges.github` and the shared `ttlMs`. Query operations:
   `ViewerSources` (viewer and up to 11 memberships, so the 10-organization
   cap `MAX_ORGS` can report `orgs-truncated`), `PullSearch`
@@ -663,19 +667,24 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   remote, so a mirror with remotes on two forges serves rows of both. The
   same hosts reach the remote scan as `forge_hosts` lines.
 - **Prompts.** The built-in scenario texts in `launcher/scenarios.js` are
-  GitHub's and stay the editor's defaults; an unedited built-in is saved
-  empty, so a save of other settings never turns it into an edited prompt.
+  forge-neutral (what to do, no tool names) and are the editor's defaults;
+  an unedited built-in is saved empty, so a save of other settings never
+  turns it into an edited prompt, and a saved copy of an earlier default
+  (GitHub's text included, in `LEGACY_BUILTIN_PROMPTS`) reads as unedited.
   For rows of one forge, `scenarioTemplate` picks that forge's
-  `prompt(id, { shell })` for an unedited built-in, else the built-in
-  default; when the text is not the forge's own (an edited prompt, a missing
-  forge text), its `toolingNote({ shell })` is added at the end. A group
-  spanning forges keeps the scenario's template and lists each forge's links
-  under `### <label>` with that forge's note. `shell` is where the agent runs
+  `prompt(id, { shell })` for an unedited built-in, else the neutral
+  built-in; when the text is not the forge's own (an edited prompt, the
+  neutral built-in), its `toolingNote({ shell })` is added at the end. A
+  group spanning forges gets the neutral built-in (or the user's text) and
+  lists each forge's links under `### <label>` with that forge's note. `shell` is where the agent runs
   commands: `posix` for macOS, Linux and every SSH host, `powershell` for a
   local Windows launch (also the DSH chat and Copy prompt on a Windows host).
-  GitHub has neither a forge text nor a note, so its prompts are unchanged
-  (`test/launch-prompts.test.js` pins them); GitCode's are pinned in
-  `test/pinned/gitcode-*-prompts.json`.
+  GitHub's texts (`forges/github/prompts.js`) were the built-in defaults
+  before they became neutral, so its rows render them byte for byte
+  (`test/launch-prompts.test.js` pins them in both shells); GitCode's are
+  pinned in `test/pinned/gitcode-*-prompts.json`. `publicConfig` lists the
+  forges with their own texts as `promptForges`; the scenario editor names
+  those the inbox has sources of under the preview.
 - **Credentials.** A credential never passes through the host on its way to
   an agent. A forge's `launchEnvironment({ shell, where })` gives
   lines its launcher scripts run on the machine the agent runs on, before the
@@ -711,9 +720,12 @@ bare URL (tool) ───────► first forge whose hosts ─┴► { for
   - **Remote host patterns**: `remoteHosts.any` and `remoteHosts.ssh`, the
     hosts clone remotes and SSH aliases name, locally and over SSH
     (self-hosted deployments add theirs);
-  - **Prompt texts**: `prompt(id, { shell })` for the built-in scenarios
-    the forge's tools change, in POSIX and PowerShell syntax, and
-    `toolingNote({ shell })` for edited prompts and mixed groups;
+  - **Prompt texts**: `prompt(id, { shell })` for the built-in scenarios,
+    in POSIX and PowerShell syntax, and `toolingNote({ shell })`, which
+    edited prompts, mixed groups and built-ins without the forge's own text
+    get. A forge supplies its own texts or at least a tooling note (the
+    built-ins name no tools; `test/forge-launch.test.js` checks every
+    registered forge);
   - **Credentials for agents**: `launchEnvironment` and `credentialCheck`
     when agents need a credential the forge's own CLI doesn't keep
     ([Launching](#launching)), with an executing smoke of both shells.
@@ -978,7 +990,9 @@ binding persist.
     module (`fakeForgeLaunch`) registered next to GitHub's: link parsing,
     scenario selection, clone lookups by repository key (local scans,
     manual paths, mirrors), key validation, and per-forge prompt texts,
-    tooling notes and mixed groups ([Launching](#launching)).
+    tooling notes and mixed groups, a forge without texts of its own (the
+    neutral built-ins and its note, no `gh`), saved copies of GitHub's former
+    default read as unedited ([Launching](#launching)).
     `dev/smoke-ssh.mjs` runs the same forges through the remote scan and
     remembered choices.
   - `test/fixtures/gitcode/` — sanitized GitCode API answers recorded live,
@@ -1043,7 +1057,8 @@ binding persist.
     `test/fixtures/` holds a credential, an email, an avatar URL or a person
     whose login or name is not a placeholder; the rules are in the test.
   - `test/launch-prompts.test.js` — characterization of the prompts a GitHub
-    row and group render, pinned in `test/pinned/github-*-prompts.json`.
+    row and group render in each shell, pinned in
+    `test/pinned/github-*-prompts.json`.
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written
     facts (GitHub-shaped and GitCode-shaped) and a `now` argument, no `gh`,
     no fixtures and no clock. Add a case here when changing a section rule.

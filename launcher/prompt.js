@@ -164,9 +164,9 @@ export function buildItemsBlock(items, forges = FORGE_LAUNCH) {
   return { text: block.text, shown: block.shown, total: block.total }
 }
 
-/** What forge `forge` tells an agent whose template is `owner`'s text: nothing for its own. */
-function toolingNote(forge, owner, target) {
-  if (owner === forge.id || typeof forge.toolingNote !== 'function') return ''
+/** What forge `forge` tells an agent whose template is not its `own` text. */
+function toolingNote(forge, own, target) {
+  if (own || typeof forge.toolingNote !== 'function') return ''
   return forge.toolingNote(target)
 }
 
@@ -234,14 +234,14 @@ export function buildScenarioPrompt(scenario, context) {
     const vars = linkVars(item, link)
     if (vars === null) throw new Error('the item has no link of a known forge')
     const forge = forgeLaunch(link.forge, forges)
-    const { text: template, owner } = scenarioTemplate(scenario, forge, target)
+    const { text: template, own } = scenarioTemplate(scenario, forge, target)
     const block = itemsBlock(entries, 1).text
     const rendered = renderScenarioTemplate(template, { ...vars, links: block, count: '1', date: todayStamp() })
     let text = rendered.trim()
     if (text === '') text = block
     else if (!template.includes('{url}') && !template.includes('{links}')) text = text + '\n\n' + block
     // The note is kept whole: a long text is cut before it.
-    const note = toolingNote(forge, owner, target)
+    const note = toolingNote(forge, own, target)
     const room = note === '' ? MAX_RENDERED_PROMPT : MAX_RENDERED_PROMPT - codePointLength(note) - 2
     return { prompt: withNote(truncatePrompt(text, room), note), trimmed: null }
   }
@@ -252,9 +252,9 @@ export function buildScenarioPrompt(scenario, context) {
   const total = entries.length
   const spanned = [...new Set(entries.map((entry) => entry.link.forge))].map((id) => forgeLaunch(id, forges))
   const single = spanned.length === 1 ? spanned[0] : null
-  const { text: template, owner } = scenarioTemplate(scenario, single, target)
-  const note = single === null ? '' : toolingNote(single, owner, target)
-  const groups = spanned.length > 1 ? spanned.map((forge) => ({ forge, note: toolingNote(forge, owner, target) })) : null
+  const { text: template, own } = scenarioTemplate(scenario, single, target)
+  const note = single === null ? '' : toolingNote(single, own, target)
+  const groups = spanned.length > 1 ? spanned.map((forge) => ({ forge, note: toolingNote(forge, own, target) })) : null
   const hasLinks = template.includes('{links}')
   const vars = {
     section: scenarioSectionLabel(input, items),

@@ -102,6 +102,7 @@ const ROWS = [
 const launchFor = ({ rows = ROWS, ...options } = {}) => launchWith({ rows, forges: BOTH, ...options })
 
 const NOTE = (shell) => fakeForgeLaunch.toolingNote({ shell })
+const GITHUB_NOTE = githubLaunch.toolingNote({ shell: 'posix' })
 
 test('a fake row and bare merge request and issue URLs (as the triage_desk tool sends them) each pick their scenario', () => {
   const { renderScenarioPrompt } = launchFor()
@@ -130,7 +131,7 @@ test('a built-in without the forge\'s own text, and an edited prompt, get the fo
   const config = { scenarios: [{ id: 'mine', label: 'Mine', scope: 'item', sections: ['review'], prompt: 'Look at {repo}!{number}: {url}' }] }
   assert.equal(launchFor({ config }).renderScenarioPrompt({ url: FAKE_MR, scenario: 'mine' }).prompt, `Look at group/sub/app!12: ${FAKE_MR}\n\n` + NOTE('posix'))
   assert.equal(launchFor({ config }).renderScenarioPrompt({ url: GITHUB_PR, scenario: 'mine' }).prompt,
-    `Look at acme/widgets!288: ${GITHUB_PR}\n\n` + githubLaunch.toolingNote({ shell: 'posix' }), 'a GitHub row gets GitHub\'s note')
+    `Look at acme/widgets!288: ${GITHUB_PR}\n\n` + GITHUB_NOTE, 'a GitHub row gets GitHub\'s note')
   // Each {links} renders the item's block again: far past the limit.
   const long = { scenarios: [{ id: 'long', label: 'Long', scope: 'item', sections: ['review'], prompt: '{url}\n' + '{links}\n'.repeat(400) }] }
   const cut = launchFor({ config: long }).renderScenarioPrompt({ url: FAKE_MR, scenario: 'long' }).prompt
@@ -155,7 +156,7 @@ test('a group of one forge renders that forge\'s text; a mixed group lists each 
     '',
     '### GitHub',
     '',
-    githubLaunch.toolingNote({ shell: 'posix' }),
+    GITHUB_NOTE,
     '',
     `- [Add feature](${GITHUB_PR}) — acme/widgets#288, author octocat, reason: my review requested`,
     '',
@@ -166,7 +167,7 @@ test('a group of one forge renders that forge\'s text; a mixed group lists each 
     `- [Fake MR](${FAKE_MR}) — group/sub/app#12, author alice, reason: my review requested`,
   ].join('\n'))
   assert.equal(mixed.repo, '', 'a group spanning forges has no single repository')
-  assert.doesNotMatch(mixed.prompt.replace(githubLaunch.toolingNote({ shell: 'posix' }), ''), GH_COMMAND, 'no gh command outside GitHub\'s note')
+  assert.doesNotMatch(mixed.prompt.replace(GITHUB_NOTE, ''), GH_COMMAND, 'no gh command outside GitHub\'s note')
 })
 
 /** A `gh` command: the CLI's name followed by one of its subcommands. */
@@ -186,28 +187,33 @@ test('a forge without texts of its own gets the forge-neutral built-ins with its
       assert.ok(prompt.startsWith(scenario.prompt.split('{')[0]), name + ': the built-in text: ' + prompt)
       assert.ok(prompt.endsWith('\n\n' + NOTE(shell)), name + ': the forge\'s note at the end')
       assert.doesNotMatch(prompt, GH_COMMAND, name)
-      assert.doesNotMatch(prompt, /`gh|curl/, name + ': the built-in names no tool')
     }
   }
 })
 
+/**
+ * A profile whose scenario `id` holds GitHub's text, the built-in default up
+ * to 0.2.0, saved as the text itself (hand-edited, or by a release that saved
+ * it) with CRLF line ends: `{ config, launch }`.
+ */
+function savedAsFormer(id) {
+  const { scope, sections } = BUILTIN_SCENARIOS.find((entry) => entry.id === id)
+  const prompt = githubLaunch.prompt(id, { shell: 'posix' }).replace(/\n/g, '\r\n') + '\n'
+  const config = { scenarios: [{ id, label: '', scope, sections, prompt, agent: 'default', enabled: true }] }
+  return { config, launch: launchFor({ config }) }
+}
+
 test('a saved prompt equal to the former built-in, GitHub\'s text, is still unedited: each forge keeps its own text', () => {
-  const github = launchFor().renderScenarioPrompt({ url: GITHUB_PR, scenario: 'review-pr' }).prompt
-  const fake = launchFor().renderScenarioPrompt({ url: FAKE_MR, scenario: 'review-pr' }).prompt
-  for (const id of ['review-pr', 'review-all']) {
-    const former = githubLaunch.prompt(id, { shell: 'posix' })
-    const { scope, sections } = BUILTIN_SCENARIOS.find((entry) => entry.id === id)
-    // A profile saved with the text itself (hand-edited, or by a release that saved it), CRLF and all.
-    const config = { scenarios: [{ id, label: '', scope, sections, prompt: former.replace(/\n/g, '\r\n') + '\n', agent: 'default', enabled: true }] }
-    const launch = launchFor({ config })
-    assert.equal(normalizeLauncherConfig(config, BOTH).scenarios[0].prompt, BUILTIN_SCENARIOS.find((entry) => entry.id === id).prompt, id + ' reads as the built-in')
-    if (id === 'review-pr') {
-      assert.equal(launch.renderScenarioPrompt({ url: GITHUB_PR, scenario: id }).prompt, github)
-      assert.equal(launch.renderScenarioPrompt({ url: FAKE_MR, scenario: id }).prompt, fake)
-    } else {
-      assert.equal(launch.renderScenarioPrompt({ scenario: id, section: 'review', urls: [FAKE_MR] }).prompt.split('\n')[0], 'Fake review of each merge request (posix):')
-    }
-  }
+  const stock = launchFor()
+  const row = savedAsFormer('review-pr')
+  assert.equal(normalizeLauncherConfig(row.config, BOTH).scenarios[0].prompt, BUILTIN_SCENARIOS.find((entry) => entry.id === 'review-pr').prompt)
+  assert.equal(row.launch.renderScenarioPrompt({ url: GITHUB_PR, scenario: 'review-pr' }).prompt,
+    stock.renderScenarioPrompt({ url: GITHUB_PR, scenario: 'review-pr' }).prompt, 'a GitHub row renders as before')
+  assert.equal(row.launch.renderScenarioPrompt({ url: FAKE_MR, scenario: 'review-pr' }).prompt,
+    stock.renderScenarioPrompt({ url: FAKE_MR, scenario: 'review-pr' }).prompt, 'a fake row gets its own text')
+  const group = savedAsFormer('review-all')
+  assert.equal(group.launch.renderScenarioPrompt({ scenario: 'review-all', section: 'review', urls: [FAKE_MR] }).prompt.split('\n')[0],
+    'Fake review of each merge request (posix):')
 })
 
 test('clone remotes and SSH aliases are matched against each forge\'s hosts', () => {

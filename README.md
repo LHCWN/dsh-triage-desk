@@ -97,6 +97,9 @@ Open the terminal button on a row or section. The **Prompt** field contains the
 configured template filled in for this task. First reviews, re-reviews and issues
 use their respective templates. Change reusable instructions in **Settings →
 Agents → Prompt templates**. You can edit the draft for this launch without changing its template.
+The built-in templates name no tools: on a GitHub row an unedited one becomes
+GitHub's own text with `gh` commands, on a GitCode row GitCode's. An edited
+template, or a group that mixes forges, gets a short note on each forge's tools.
 Choose the local computer or an SSH host, then an agent. Switching machines keeps
 your edits. **Open** delivers the draft without sending it. **Copy prompt** copies
 your edited text and the row's **Copy link** copies the URL. An inbox refresh keeps
