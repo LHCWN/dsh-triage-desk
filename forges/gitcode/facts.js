@@ -279,19 +279,22 @@ export function commentFact(comment) {
  * @returns {import('../../classify.js').Comment[]}
  */
 export function threadComments(rows, isMe, viewer) {
+  const fact = (row) => {
+    const comment = commentFact(row)
+    return comment !== null && comment.author !== null && isMe(comment.author.login) ? { ...comment, author: { ...comment.author, login: viewer } } : comment
+  }
+  const byViewer = (comment) => comment.author !== null && comment.author.login === viewer
   const comments = []
-  const asViewer = (comment) => (comment.author !== null && isMe(comment.author.login) ? { ...comment, author: { ...comment.author, login: viewer } } : comment)
   for (const row of rows) {
-    const first = commentFact(row)
+    const first = fact(row)
     if (first === null) continue
-    comments.push(asViewer(first))
-    const replies = (Array.isArray(row.reply) ? row.reply : []).map(commentFact).filter((reply) => reply !== null)
+    comments.push(first)
+    const replies = (Array.isArray(row.reply) ? row.reply : []).map(fact).filter((reply) => reply !== null)
       .sort((a, b) => (a.at || '').localeCompare(b.at || ''))
-    let viewerWrote = first.author !== null && isMe(first.author.login)
+    let viewerWrote = byViewer(first)
     for (const reply of replies) {
-      const mine = reply.author !== null && isMe(reply.author.login)
-      comments.push(asViewer({ ...reply, replyTo: viewerWrote && !mine ? viewer : first.author && first.author.login }))
-      if (mine) viewerWrote = true
+      comments.push({ ...reply, replyTo: viewerWrote && !byViewer(reply) ? viewer : first.author && first.author.login })
+      viewerWrote ||= byViewer(reply)
     }
   }
   return comments
@@ -301,23 +304,24 @@ export function threadComments(rows, isMe, viewer) {
 const PUSH = /^added \d+ commits?\b/i
 /** An acceptance, logged by the person who accepted: "Review Gate : pass", "Approval Gate : pass" (#74; a tester's is to be confirmed). */
 const ACCEPTANCE = /^\s*\w+ gate\s*:\s*pass\s*$/i
-const later = (a, b) => (a === null || (b !== null && b > a) ? b : a)
+/** The newest of UTC ISO times (they order as text), skipping nulls; null for none. */
+export const latestIso = (...times) => times.reduce((newest, at) => (at !== null && at !== undefined && (newest === null || at > newest) ? at : newest), null)
 
 /**
  * What a pull request's log (`operate_logs` entries) says for a re-review:
  * `pushedAt`, the newest push by someone other than the viewer (`isMe`), and
- * `acceptedAt`, the viewer's newest acceptance; each UTC ISO or null.
+ * `acceptedAt`, the viewer's newest acceptance; each UTC ISO or null. `since`
+ * is the facts of the pages read before, which these entries add to.
  */
-export function logFacts(entries, isMe) {
-  let pushedAt = null
-  let acceptedAt = null
+export function logFacts(entries, isMe, since = { pushedAt: null, acceptedAt: null }) {
+  let { pushedAt, acceptedAt } = since
   for (const entry of entries) {
     if (!isObject(entry) || typeof entry.content !== 'string') continue
     const at = utcIso(entry.created_at)
     const login = loginOf(entry.user)
     const mine = login !== null && isMe(login)
-    if (entry.action === 'commit' && !mine && PUSH.test(entry.content)) pushedAt = later(pushedAt, at)
-    if (entry.action === 'mr_change' && mine && ACCEPTANCE.test(entry.content)) acceptedAt = later(acceptedAt, at)
+    if (entry.action === 'commit' && !mine && PUSH.test(entry.content)) pushedAt = latestIso(pushedAt, at)
+    if (entry.action === 'mr_change' && mine && ACCEPTANCE.test(entry.content)) acceptedAt = latestIso(acceptedAt, at)
   }
   return { pushedAt, acceptedAt }
 }
@@ -351,9 +355,15 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   const stale = extra.stale || {}
   // A previous read's detail serves the gates and roles only; the fresh row shows the rest.
   const source = detail !== null && !stale.gates ? detail : row
-  const requests = detail === null ? [] : detailRequests(detail)
-  const named = requests.some((request) => me.includes(request.reviewer.login))
-  if (extra.unconfirmed) for (const request of requests) if (request.state === 'accepted' && me.includes(request.reviewer.login)) request.state = null
+  // The viewer's roles are spelled as `me[0]`: GitCode logins compare without
+  // case, the classifier's do not. Unconfirmed, an accepted one is unknown.
+  const mine = (login) => me.some((each) => each.toLowerCase() === login.toLowerCase())
+  const requests = (detail === null ? [] : detailRequests(detail)).map((request) => (!mine(request.reviewer.login) ? request : {
+    ...request,
+    reviewer: { ...request.reviewer, login: me[0] },
+    state: extra.unconfirmed && request.state === 'accepted' ? null : request.state,
+  }))
+  const named = requests.some((request) => request.reviewer.login === me[0])
   if (!named) for (const role of roles) requests.push({ role, reviewer: { type: 'user', login: me[0] }, state: null })
   const head = source.head || row.head || {}
   // The list row's `mergeable` can be stale (#70): gates come from the detail only.

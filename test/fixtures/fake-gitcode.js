@@ -149,10 +149,15 @@ export function requestsOf(rows, scope = 'need_my_review') {
   return { rows: { [scope]: rows }, details }
 }
 
-/** A recorded answer's JSON with the placeholder `login` as the viewer (`me`), in people and in log texts. */
-export function asViewer(value, login = 'user-ca') {
-  return JSON.parse(JSON.stringify(value).replace(new RegExp(`(?<![\\w-])${login}(?![\\w-])`, 'g'), 'me'))
-}
+/** A recorded answer's JSON with the login `from` renamed `to`, in people and in log texts. */
+const renameLogin = (value, from, to) => JSON.parse(JSON.stringify(value).replace(new RegExp(`(?<![\\w-])${from}(?![\\w-])`, 'g'), to))
+/** A recorded answer's JSON with the placeholder `login` as the viewer (`me`). */
+export const asViewer = (value, login = 'user-ca') => renameLogin(value, login, 'me')
+
+/** A comment on a pull request as GitCode answers it, by `login` at `at`. */
+export const commentOf = (id, login, at, body = '<redacted>', name = login) => ({
+  id, discussion_id: String(id).padStart(40, '0'), comment_type: 'pr_comment', body, created_at: at, updated_at: at, user: commenter(login, name),
+})
 
 /** The key of openHiTLS/openhitls#1120, the recorded pull request of `acceptedRequest`. */
 export const ACCEPTED = 'openHiTLS/openhitls#1120'
@@ -186,7 +191,7 @@ export function pushLog(at, sha, login = 'user-cb') {
  */
 export function reviewThread({ at, replyAt, replyBody } = {}) {
   const [thread] = asViewer(recorded('pull-comments-reply').body)
-  const author = JSON.parse(JSON.stringify(thread.reply[0].user).replaceAll('user-cc', 'user-cb'))
+  const author = renameLogin(thread.reply[0].user, 'user-cc', 'user-cb')
   return {
     ...thread,
     created_at: at || thread.created_at,
@@ -198,15 +203,24 @@ export function reviewThread({ at, replyAt, replyBody } = {}) {
  * openHiTLS/openhitls#1120 as a review request (`need_my_review`) the viewer
  * accepted in both roles, from the recorded detail (`pull-detail-accepted`)
  * reopened: its push log (`acceptedLog` unless `logs`), its `comments` (none
- * by default) and `detail` fields to change. The head is the last push's.
+ * by default), `headSha` (the last recorded push's unless given) and `detail`
+ * fields to change. `numbers` lists it again under other numbers, each with
+ * the same log and comments.
  */
-export function acceptedRequest({ logs = acceptedLog(), comments = [], detail = {} } = {}) {
-  const open = { ...asViewer(recorded('pull-detail-accepted').body), state: 'open', merged_at: '', closed_at: '', merged_by: null, ...detail }
-  const row = syntheticRow('openHiTLS/openhitls', 1120, open.updated_at)
-  row.user = structuredClone(open.user)
-  row.created_at = open.created_at
-  row.diff_refs = { ...row.diff_refs, head_sha: open.head.sha }
-  return { rows: { need_my_review: [row] }, details: { [ACCEPTED]: open }, logs: { [ACCEPTED]: logs }, comments: { [ACCEPTED]: comments } }
+export function acceptedRequest({ logs = acceptedLog(), comments = [], headSha, detail = {}, numbers = [1120] } = {}) {
+  const recordedDetail = asViewer(recorded('pull-detail-accepted').body)
+  const head = headSha === undefined ? recordedDetail.head : { ...recordedDetail.head, sha: headSha }
+  const open = { ...recordedDetail, state: 'open', merged_at: '', closed_at: '', merged_by: null, head, ...detail }
+  const key = (number) => `openHiTLS/openhitls#${number}`
+  const rows = numbers.map((number) => {
+    const row = syntheticRow('openHiTLS/openhitls', number, open.updated_at)
+    row.user = structuredClone(open.user)
+    row.created_at = open.created_at
+    row.diff_refs = { ...row.diff_refs, head_sha: open.head.sha }
+    return row
+  })
+  const each = (value) => Object.fromEntries(numbers.map((number) => [key(number), typeof value === 'function' ? value(number) : value]))
+  return { rows: { need_my_review: rows }, details: each((number) => ({ ...open, number })), logs: each(logs), comments: each(comments) }
 }
 
 const firstIssue = () => recorded('repo-issues').body.find((row) => row.number === '79')

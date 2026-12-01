@@ -15,7 +15,7 @@ import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../for
 import { createSnapshotStore } from '../host/snapshot.js'
 import { CONCURRENCY } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
-import { ACCEPTED, FAKE_CREDENTIAL, acceptedLog, acceptedRequest, fakeGitcode, pushLog, recorded, reviewThread } from './fixtures/fake-gitcode.js'
+import { ACCEPTED, FAKE_CREDENTIAL, acceptedLog, acceptedRequest, commentOf, fakeGitcode, pushLog, recorded, reviewThread } from './fixtures/fake-gitcode.js'
 import { manualClock } from './fixtures/fake-forge.js'
 import { fakeCtx, pr } from './fixtures/fake-gh.js'
 import { fixedClock } from './helpers/forge-contract.js'
@@ -24,14 +24,17 @@ const NOW = Date.parse('2026-04-10T12:00:00.000Z')
 const ID = `gitcode:pr:${ACCEPTED}`
 const LOGS = '/repos/openHiTLS/openhitls/pulls/1120/operate_logs'
 const COMMENTS = '/repos/openHiTLS/openhitls/pulls/1120/comments'
+/** A head commit pushed after the recorded log. */
+const SHA = 'c0ffee00d15ea5e0000000000000000000000001'
 
-async function setup(fake = {}) {
+/** One read of the fake GitCode (`fake`: `fakeGitcode` options; `signal` for the read), classified. */
+async function setup({ signal, ...fake } = {}) {
   const clock = fixedClock(NOW)
   const api = fakeGitcode({ requests: acceptedRequest(), ...fake })
   const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
   await account.refresh()
   const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport: api.transport, clock, account })
-  const result = await adapter.fetch()
+  const result = await adapter.fetch({ signal })
   assert.deepEqual(api.errors, [], 'the fake GitCode accepted every request')
   const classified = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW)
   return { api, result, classified }
@@ -52,12 +55,8 @@ test('a request I accepted again after its reset, with no push since, is in neit
 })
 
 test('a push after my acceptance asks for a re-review: new commits since my review', async () => {
-  const sha = 'c0ffee00d15ea5e0000000000000000000000001'
   const { classified } = await setup({
-    requests: acceptedRequest({
-      logs: [pushLog('2026-04-10T09:30:00+08:00', sha), ...acceptedLog()],
-      detail: { head: { ...acceptedRequest().details[ACCEPTED].head, sha }, updated_at: '2026-04-10T09:30:01+08:00' },
-    }),
+    requests: acceptedRequest({ logs: [pushLog('2026-04-10T09:30:00+08:00', SHA), ...acceptedLog()], headSha: SHA, detail: { updated_at: '2026-04-10T09:30:01+08:00' } }),
   })
   assert.deepEqual(reasons(classified), { rereview: [`${ID} changes-after-my-review`] })
   const [row] = classified.rereview
@@ -85,13 +84,6 @@ test('before I accepted again, the reset request is open, so it awaits my review
   assert.ok(!api.seen.some((entry) => entry.startsWith(LOGS) || entry.startsWith(COMMENTS)), 'an open request reads no history')
 })
 
-/** A top-level comment by `login` at `at`, in the recorded comment shape. */
-function comment(login, at, body) {
-  const { id, discussion_id: discussion, user, ...rest } = reviewThread()
-  const top = Object.fromEntries(Object.entries(rest).filter(([key]) => !['reply', 'resolved', 'resolved_by', 'diff_position'].includes(key)))
-  return { ...top, id: id + 1, discussion_id: discussion.replace(/^./, 'f'), comment_type: 'pr_comment', body, created_at: at, updated_at: at, user: { ...user, login, name: login, html_url: `https://gitcode.com/${login}` } }
-}
-
 test('the author\'s reply in my review thread after my last action asks for a re-review: the author replied', async () => {
   const thread = reviewThread({ at: '2026-04-09T17:10:00+08:00', replyAt: '2026-04-10T10:00:00+08:00' })
   const { classified } = await setup({ requests: acceptedRequest({ comments: [thread] }) })
@@ -104,22 +96,22 @@ test('the author\'s reply in my review thread after my last action asks for a re
 test('a reply answers me only from the author, in a thread I wrote in, or with an @-mention; my later reply answers it', async () => {
   const at = '2026-04-09T17:10:00+08:00'
   const replyAt = '2026-04-10T10:00:00+08:00'
+  const thread = reviewThread({ at, replyAt })
+  const [authorReply] = thread.reply
+  const myReply = (id, createdAt) => ({ ...authorReply, id, user: reviewThread().user, created_at: createdAt })
   const cases = [
     // The author's slash command in my thread asks a bot, not me.
     [[reviewThread({ at, replyAt, replyBody: '/retest' })], {}],
     // Someone else's reply in my thread is not the author's.
-    [[{ ...reviewThread({ at, replyAt }), reply: reviewThread({ at, replyAt }).reply.map((reply) => ({ ...reply, user: { ...reply.user, login: 'user-cd', name: 'user-cd' } })) }], {}],
+    [[{ ...thread, reply: [{ ...authorReply, user: { ...authorReply.user, login: 'user-cd', name: 'user-cd' } }] }], {}],
     // The author's top-level comment that names me is a reply to me.
-    [[reviewThread({ at }), comment('user-cb', replyAt, 'done, @me please look again')], { rereview: [`${ID} author-replied`] }],
+    [[reviewThread({ at }), commentOf(1, 'user-cb', replyAt, 'done, @me please look again')], { rereview: [`${ID} author-replied`] }],
     // The author's top-level comment that does not name me is not.
-    [[reviewThread({ at }), comment('user-cb', replyAt, 'done')], {}],
+    [[reviewThread({ at }), commentOf(1, 'user-cb', replyAt, 'done')], {}],
     // In a thread someone else started, the author's reply after mine answers me.
-    [[{ ...comment('user-cd', at, 'why?'), reply: [
-      { ...reviewThread({ at, replyAt }).reply[0], id: 1, user: reviewThread().user, created_at: '2026-04-09T18:00:00+08:00' },
-      { ...reviewThread({ at, replyAt }).reply[0], id: 2 },
-    ] }], { rereview: [`${ID} author-replied`] }],
+    [[{ ...commentOf(1, 'user-cd', at, 'why?'), reply: [myReply(2, '2026-04-09T18:00:00+08:00'), authorReply] }], { rereview: [`${ID} author-replied`] }],
     // My reply after the author's answers it.
-    [[{ ...reviewThread({ at, replyAt }), reply: [...reviewThread({ at, replyAt }).reply, { ...reviewThread({ at, replyAt }).reply[0], id: 1, user: reviewThread().user, created_at: '2026-04-10T11:00:00+08:00' }] }], {}],
+    [[{ ...thread, reply: [authorReply, myReply(2, '2026-04-10T11:00:00+08:00')] }], {}],
   ]
   for (const [comments, expected] of cases) {
     const { classified } = await setup({ requests: acceptedRequest({ comments }) })
@@ -169,13 +161,8 @@ test('when the log or the comments can\'t be read, the accepted request is shown
 
 test('a log GitCode refuses (403) or lacks (404) hides re-review with one warning and reads no further logs; the forge does not fail', async () => {
   // Six accepted requests: once one log read is refused, the requests not started yet read none.
-  const base = acceptedRequest()
   const numbers = [1120, 1121, 1122, 1123, 1124, 1125]
-  const requests = {
-    ...base,
-    rows: { need_my_review: numbers.map((number) => ({ ...base.rows.need_my_review[0], number, html_url: base.rows.need_my_review[0].html_url.replace('1120', String(number)) })) },
-    details: Object.fromEntries(numbers.map((number) => [`openHiTLS/openhitls#${number}`, { ...base.details[ACCEPTED], number }])),
-  }
+  const requests = acceptedRequest({ numbers })
   for (const status of [403, 404]) {
     const name = status === 403 ? 'error-forbidden' : 'error-pull-not-found'
     const { api, result, classified } = await setup({
@@ -192,26 +179,13 @@ test('a log GitCode refuses (403) or lacks (404) hides re-review with one warnin
 
 test('an aborted read reads no history; its accepted requests are shown under review', async () => {
   const controller = new AbortController()
-  const clock = fixedClock(NOW)
-  const api = fakeGitcode({ requests: acceptedRequest(), override: (pathname) => { if (/\/pulls\/1120$/.test(pathname)) controller.abort() } })
-  const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
-  await account.refresh()
-  const adapter = createGitcodeAdapter({ settings: normalizeSettings({}), transport: api.transport, clock, account })
-  const result = await adapter.fetch({ signal: controller.signal })
+  const { api, classified } = await setup({ signal: controller.signal, override: (pathname) => { if (/\/pulls\/1120$/.test(pathname)) controller.abort() } })
   assert.ok(!api.seen.some((entry) => entry.startsWith(LOGS)))
-  const classified = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW)
   assert.deepEqual(reasons(classified), { review: [`${ID} review-requested`] })
 })
 
 test('history reads share the queue: at most CONCURRENCY requests in flight, three per accepted request', async () => {
-  const base = acceptedRequest()
-  const numbers = Array.from({ length: 10 }, (_, index) => 1120 + index)
-  const requests = {
-    rows: { need_my_review: numbers.map((number) => ({ ...base.rows.need_my_review[0], number, html_url: base.rows.need_my_review[0].html_url.replace('1120', String(number)) })) },
-    details: Object.fromEntries(numbers.map((number) => [`openHiTLS/openhitls#${number}`, { ...base.details[ACCEPTED], number }])),
-    logs: Object.fromEntries(numbers.map((number) => [`openHiTLS/openhitls#${number}`, acceptedLog()])),
-    comments: {},
-  }
+  const requests = acceptedRequest({ numbers: Array.from({ length: 10 }, (_, index) => 1120 + index) })
   let tick = 0
   const { api } = await setup({ requests, delay: () => new Promise((resolve) => setImmediate(resolve, tick++)) })
   assert.ok(api.state.maxInFlight <= CONCURRENCY && api.state.maxInFlight > 1, `in flight: ${api.state.maxInFlight}`)
@@ -222,12 +196,11 @@ test('in one snapshot, GitCode\'s re-review joins GitHub\'s, each row naming its
   const clock = manualClock(NOW)
   // GitHub: my review was on an older head.
   const github = fakeCtx({ prs: () => [pr({ number: 8, headOid: 'h8', headAt: '2026-04-09T12:00:00Z', review: { at: '2026-04-09T10:00:00Z', oid: 'h7' } })] })
-  const sha = 'c0ffee00d15ea5e0000000000000000000000001'
   const api = fakeGitcode({
     requests: acceptedRequest({
-      logs: [pushLog('2026-04-10T09:30:00+08:00', sha), ...acceptedLog()],
+      logs: [pushLog('2026-04-10T09:30:00+08:00', SHA), ...acceptedLog()],
       comments: [reviewThread({ at: '2026-04-09T17:10:00+08:00', replyAt: '2026-04-10T10:00:00+08:00' })],
-      detail: { head: { ...acceptedRequest().details[ACCEPTED].head, sha } },
+      headSha: SHA,
     }),
   })
   const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })

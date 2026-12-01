@@ -44,7 +44,7 @@
  */
 
 import { ForgeError } from '../contract.js'
-import { checksOf, commentFact, gitcodeTime, issueFact, logFacts, mentionFact, pullFact, pullRepo, threadComments, utcIso, viewerAccepted } from './facts.js'
+import { checksOf, commentFact, gitcodeTime, issueFact, latestIso, logFacts, mentionFact, pullFact, pullRepo, threadComments, utcIso, viewerAccepted } from './facts.js'
 import { parseGitcodeUrl } from './links.js'
 
 /**
@@ -199,13 +199,13 @@ const repoPath = (repo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURI
  * creation stands in for it, so a push since shows the row rather than
  * hiding it. `unconfirmed` when that could not be read.
  */
-function rereviewFacts(pull, isMe, viewer) {
-  if (!pull.detail || !viewerAccepted(pull.detail, isMe)) return {}
+function rereviewFacts(pull, viewer) {
+  if (!pull.accepted) return {}
   if (!pull.history) return { unconfirmed: true }
   const { log, comments } = pull.history
   const mine = comments.filter((comment) => comment.author !== null && comment.author.login === viewer).map((comment) => comment.at)
-  const at = [log.acceptedAt || utcIso(pull.detail.created_at), ...mine].filter(Boolean).sort().pop()
-  if (at === undefined) return { unconfirmed: true }
+  const at = latestIso(log.acceptedAt || utcIso(pull.detail.created_at), ...mine)
+  if (at === null) return { unconfirmed: true }
   return { reviews: [{ author: { login: viewer, isBot: null }, state: 'approved', at, commit: null }], headAt: log.pushedAt, comments }
 }
 
@@ -406,13 +406,13 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   const readHistory = async (pull) => {
     if (logsUnavailable || stopped || aborted()) return
     const what = `${pull.repo.slug}#${pull.number}`
-    const entries = []
+    let log = logFacts([], viewerIs)
     let complete
     try {
       complete = await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/operate_logs`, {}, { size: LOG_PAGE_SIZE, max: MAX_LOG_PAGES, api: 'v5' }, ({ body }) => {
         if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered a log with something other than a list', { reason: 'bad-response' })
-        entries.push(...body)
-        return logFacts(body, viewerIs).acceptedAt !== null
+        log = logFacts(body, viewerIs, log)
+        return log.acceptedAt !== null
       })
     } catch (error) {
       if (error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
@@ -421,14 +421,12 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       } else failed(error, `GitCode log of ${what}`)
       return
     }
-    const log = logFacts(entries, viewerIs)
     // Cut before the viewer's acceptance and without a push, the log can't
     // say whether a push followed the acceptance: the request stays unconfirmed.
     if (!complete && log.pushedAt === null) return
     try {
       const rows = []
-      await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/comments`, { direction: 'desc' }, { size: THREAD_PAGE_SIZE, max: MAX_THREAD_PAGES, api: 'v5' }, ({ body }) => {
-        if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered comments with something other than a list', { reason: 'bad-response' })
+      await readCommentPages(pull, THREAD_PAGE_SIZE, MAX_THREAD_PAGES, (body) => {
         rows.push(...body)
         return false
       })
@@ -449,6 +447,12 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     }
     return false
   }
+  // A pull request's comments, newest first, `size` a page, at most `max` pages, until `take(rows)` says it has what it needs.
+  const readCommentPages = (pull, size, max, take) => readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/comments`, { direction: 'desc' },
+    { size, max, api: 'v5' }, ({ body }) => {
+      if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered comments with something other than a list', { reason: 'bad-response' })
+      return take(body)
+    })
   // A token that may not read GitCode Actions is told once: no further runs are read this time.
   let runsForbidden = false
   const readRuns = async (pull) => {
@@ -479,19 +483,17 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   const readComments = async (pull) => {
     try {
       const comments = []
-      const reached = await readPages(`${repoPath(pull.repo)}/pulls/${pull.number}/comments`, { direction: 'desc' },
-        { size: COMMENT_PAGE_SIZE, max: MAX_COMMENT_PAGES, api: 'v5' }, ({ body }) => {
-          if (!Array.isArray(body)) throw new ForgeError('server', 'GitCode answered comments with something other than a list', { reason: 'bad-response' })
-          for (const row of body) {
-            const comment = commentFact(row)
-            if (comment === null || comment.author === null || commandsOnly(comment.body)) continue
-            // Bots are ignored (`classify.js`), unless the viewer named one in `meLogins`.
-            if (comment.author.isBot === true && !isViewer(me, comment.author.login)) continue
-            comments.push(comment)
-            return true
-          }
-          return false
-        })
+      const reached = await readCommentPages(pull, COMMENT_PAGE_SIZE, MAX_COMMENT_PAGES, (body) => {
+        for (const row of body) {
+          const comment = commentFact(row)
+          if (comment === null || comment.author === null || commandsOnly(comment.body)) continue
+          // Bots are ignored (`classify.js`), unless the viewer named one in `meLogins`.
+          if (comment.author.isBot === true && !isViewer(me, comment.author.login)) continue
+          comments.push(comment)
+          return true
+        }
+        return false
+      })
       if (aborted()) return
       pull.comments = comments
       // `reached`: false when the read stopped at the window with only bots read.
@@ -511,7 +513,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   const work = [
     ...shownRequests.map((pull) => async () => {
       await readDetail(pull)
-      if (pull.detail && viewerAccepted(pull.detail, viewerIs)) await readHistory(pull)
+      pull.accepted = Boolean(pull.detail) && viewerAccepted(pull.detail, viewerIs)
+      if (pull.accepted) await readHistory(pull)
     }),
     ...checkOrder.flatMap((pull) => [
       () => readDetail(pull),
@@ -523,7 +526,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
 
   const facts = []
   for (const pull of shownRequests) {
-    if (!gone.has(pull.id)) facts.push({ pull, fact: pullFact(pull.row, pull.detail || null, pull.roles, me, rereviewFacts(pull, viewerIs, me[0])) })
+    if (!gone.has(pull.id)) facts.push({ pull, fact: pullFact(pull.row, pull.detail || null, pull.roles, me, rereviewFacts(pull, me[0])) })
   }
   const seen = new Set()
   for (const pull of shownMine) {

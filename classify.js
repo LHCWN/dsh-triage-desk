@@ -113,8 +113,8 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {Tri} draft
  * @property {string | null} headRef  Source branch name.
  * @property {string | null} headSha
- * @property {string | null} headAt  Commit time of the head, UTC ISO; a forge
- *   that only logs pushes (GitCode) gives the time of the newest push.
+ * @property {string | null} headAt  When the head became current, UTC ISO: its
+ *   commit time, or the time it was pushed where the forge logs only pushes.
  * @property {Tri} approved
  *   The forge's overall review verdict approves. Missing approvals and
  *   requested changes are merge blockers.

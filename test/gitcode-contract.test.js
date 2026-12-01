@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { ForgeError } from '../forges/contract.js'
 import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { normalizeSettings } from '../settings.js'
-import { ACCEPTED, FAKE_TOKEN, acceptedLog, acceptedRequest, assignedIssue, commenter, fakeGitcode, mentionOf, myPulls, pushLog, recorded } from './fixtures/fake-gitcode.js'
+import { FAKE_TOKEN, acceptedLog, acceptedRequest, assignedIssue, commenter, fakeGitcode, mentionOf, myPulls, pushLog, recorded } from './fixtures/fake-gitcode.js'
 import { adapterContract } from './helpers/forge-contract.js'
 
 const credential = { token: FAKE_TOKEN, host: 'gitcode.com', source: { variable: 'GITCODE_TOKEN', where: 'process' }, fingerprint: 'fp-test' }
@@ -28,8 +28,7 @@ function feedbackAndRedCi() {
 /** The recorded request I accepted (openHiTLS/openhitls#1120), with a push by its author since. */
 function acceptedThenPushed() {
   const sha = 'c0ffee00d15ea5e0000000000000000000000001'
-  const head = { ...acceptedRequest().details[ACCEPTED].head, sha }
-  return acceptedRequest({ logs: [pushLog('2026-11-30T09:30:00+08:00', sha), ...acceptedLog()], detail: { head } })
+  return acceptedRequest({ logs: [pushLog('2026-11-30T09:30:00+08:00', sha), ...acceptedLog()], headSha: sha })
 }
 
 adapterContract({

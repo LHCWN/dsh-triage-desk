@@ -13,7 +13,7 @@ import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../for
 import { normalizeSettings } from '../settings.js'
 import { createSnapshotStore, READ_DEADLINE } from '../host/snapshot.js'
 import { CONCURRENCY, MAX_PULLS } from '../forges/gitcode/scan.js'
-import { FAKE_CREDENTIAL, FAKE_TOKEN, commenter, fakeGitcode, minePulls, myPulls, recorded, requestsOf, syntheticRow } from './fixtures/fake-gitcode.js'
+import { FAKE_CREDENTIAL, FAKE_TOKEN, commentOf as comment, commenter, fakeGitcode, minePulls, myPulls, recorded, requestsOf, syntheticRow } from './fixtures/fake-gitcode.js'
 import { manualClock } from './fixtures/fake-forge.js'
 import { fakeCtx, pr } from './fixtures/fake-gh.js'
 import { fixedClock } from './helpers/forge-contract.js'
@@ -141,10 +141,6 @@ test('a pipeline the repository requires that has not passed blocks with either 
   assert.deepEqual(await ready(requests, { requireGreenChecks: false }), [])
 })
 
-/** A comment on a pull request as GitCode answers it, by `login` at `at`. */
-const comment = (id, login, at, body = '<redacted>', name = login) => ({
-  id, discussion_id: String(id).padStart(40, '0'), comment_type: 'pr_comment', body, created_at: at, updated_at: at, user: commenter(login, name),
-})
 /** `myPulls()` with #646's comments (oldest first, as GitCode keeps them). */
 function withComments(...comments) {
   const requests = myPulls()

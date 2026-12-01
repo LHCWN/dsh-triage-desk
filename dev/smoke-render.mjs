@@ -3274,7 +3274,8 @@ const openSettings = async (harness) => {
     zh: { 'new-head': '你审核后有新提交', 'author-reply': '作者回复了你', section: '等待我复审' },
   }
   for (const lang of ['en', 'zh']) {
-    const harness = settingsHarness({ snapshotPayload: mixed, scenarios: defaultScenarios(), t: dictionaryT(lang), configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
+    const tr = dictionaryT(lang)
+    const harness = settingsHarness({ snapshotPayload: mixed, scenarios: defaultScenarios(), t: tr, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
     await harness.flush()
     const rowNode = (title) => rowNodes(harness, title)[0]
     const rowText = (title) => flattenTree(rowNode(title).props.children)
@@ -3287,17 +3288,17 @@ const openSettings = async (harness) => {
     assert.equal(rowNode('GitCode re-review 42').props['data-muted'], 'true', lang + ': a reply alone is quieter')
     assert.equal(rowNode('GitCode re-review 41').props['data-muted'], 'false')
     for (const title of ['GitCode re-review 41', 'GitCode re-review 42']) {
-      assert.equal(rowText(title).find((node) => node?.props?.className === 'adx-forge-mark').props['aria-label'], dictionaryT(lang)('row.forge', { forge: 'GitCode' }), title + ' names GitCode')
+      assert.equal(rowText(title).find((node) => node?.props?.className === 'adx-forge-mark').props['aria-label'], tr('row.forge', { forge: 'GitCode' }), title + ' names GitCode')
       const launch = rowText(title).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn')
       assert.equal(launch.props.disabled, true, title + ' cannot launch yet (#75)')
-      assert.equal(launch.props.title, dictionaryT(lang)('launch.forgeUnavailable', { forge: 'GitCode' }))
+      assert.equal(launch.props.title, tr('launch.forgeUnavailable', { forge: 'GitCode' }))
     }
     assert.deepEqual(inboxView(harness).rows.filter((title) => title.includes('re-review')), ['GitHub re-review 8', 'GitCode re-review 41', 'GitCode re-review 42'])
     const section = harness.nodes().find((node) => node.props?.['data-section'] === 'rereview')
-    harness.click(flattenTree(section.props.children).find((node) => node.type === 'button' && node.props['aria-label'] === dictionaryT(lang)('launch.sectionTitle')))
+    harness.click(flattenTree(section.props.children).find((node) => node.type === 'button' && node.props['aria-label'] === tr('launch.sectionTitle')))
     const options = flattenTree(scenarioPicker(harness).props.children).filter((child) => typeof child === 'string')
-    assert.ok(options.some((option) => option.startsWith(dictionaryT(lang)('launch.rereviewOne', { n: 1 }))), lang + ': the group counts only the GitHub row: ' + options.join(' | '))
-    harness.click(menuAction(harness, dictionaryT(lang)('launch.prepare')))
+    assert.ok(options.some((option) => option.startsWith(tr('launch.rereviewOne', { n: 1 }))), lang + ': the group counts only the GitHub row: ' + options.join(' | '))
+    harness.click(menuAction(harness, tr('launch.prepare')))
     await harness.flush()
     assert.deepEqual(harness.launches.at(-1).body.urls, ['https://github.com/acme/app/pull/8'], lang + ': the group leaves the GitCode rows out')
     harness.dispose()

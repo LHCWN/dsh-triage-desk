@@ -217,8 +217,9 @@ export function adapterContract({ name, now, create, scenarios, failures, slugs,
       assertResult(result, adapter)
       const sections = classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, now)
       for (const [id, items] of Object.entries(sections)) {
-        if (items.length > 0) assert.ok(adapter.capabilities.sections.includes(id), `${id} has rows but is no capability`)
-        if (items.length > 0) supplied.add(id)
+        if (items.length === 0) continue
+        assert.ok(adapter.capabilities.sections.includes(id), `${id} has rows but is no capability`)
+        supplied.add(id)
       }
       const ttl = adapter.cacheTtlMs()
       assert.ok(Number.isFinite(ttl) && ttl > 0, 'cacheTtlMs is a positive time')
