@@ -456,6 +456,26 @@ await check('the Windows executable probe looks up agent names with every single
   assert.equal(existsSync(quoteCanary), false, 'no name ran')
 })
 
+/**
+ * Runs the host's Windows executable probe for `names` in `cwd`, with `dirs`
+ * in front of PATH (and PATHEXT removed when `pathext` is null). Returns
+ * `{ located: { name: path } , output }`.
+ */
+async function runProbe(names, { cwd, dirs, pathext }) {
+  const { ctx, argvs } = recordingSubprocess()
+  await createProcesses({ ctx, settings: { cwd }, platform: 'win32' }).locateExecutables(names, 1000)
+  const env = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    const upper = key.toUpperCase()
+    if (upper === 'PATH') env.PATH = [...dirs, value].join(';')
+    else if (upper !== 'PATHEXT' || pathext !== null) env[key] = value
+  }
+  const [argv] = argvs
+  const result = spawnSync(argv[0], argv.slice(1), { cwd, env, encoding: 'utf8', timeout: 60_000 })
+  const answers = parseExecutableProbe(result.stdout)
+  return { located: Object.fromEntries(names.map((name) => [name, answers.get(name)?.located])), output: result.stdout + result.stderr }
+}
+
 // Issue #151: Get-Command -Name reads [ ] * ? as wildcards. Each name has a
 // decoy its pattern would match; `*` and `?` cannot be in a Windows file name,
 // so a name holding them is missing, never the decoy.
@@ -477,20 +497,38 @@ await check('the Windows executable probe looks names with [ ] * ? up literally'
     'sub[1]/tool.cmd': path.join(cwd, 'sub[1]', 'tool.cmd'),
     'plain-agent': path.join(bin, 'plain-agent.cmd'),
   }
-  const { ctx, argvs } = recordingSubprocess()
-  await createProcesses({ ctx, settings: { cwd: root }, platform: 'win32' }).locateExecutables(Object.keys(expected), 1000)
-  const env = { ...process.env }
-  const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') || 'PATH'
-  env[pathKey] = bin + ';' + (env[pathKey] || '')
-  const [argv] = argvs
-  const result = spawnSync(argv[0], argv.slice(1), { cwd, env, encoding: 'utf8', timeout: 60_000 })
-  const answers = parseExecutableProbe(result.stdout)
-  const found = Object.fromEntries(Object.keys(expected).map((name) => {
-    const located = answers.get(name)?.located
-    return [name, located ? realpathSync.native(located) : located]
-  }))
-  const want = Object.fromEntries(Object.entries(expected).map(([name, file]) => [name, file && realpathSync.native(file)]))
-  assert.deepEqual(found, want, result.stdout + result.stderr)
+  const { located, output } = await runProbe(Object.keys(expected), { cwd, dirs: [bin] })
+  const real = (file) => file && realpathSync.native(file)
+  const found = Object.fromEntries(Object.keys(expected).map((name) => [name, real(located[name])]))
+  const want = Object.fromEntries(Object.entries(expected).map(([name, file]) => [name, real(file)]))
+  assert.deepEqual(found, want, output)
+})
+
+// The literal lookup must answer as Get-Command does for a name without
+// wildcards: each pair has the same files under a plain stem and a stem with
+// `[1]`, and the two answers must match byte for byte (folder, extension
+// order, the file name's case, an extension outside PATHEXT, no PATHEXT).
+await check('the literal lookup of a name with [ ] picks the file Get-Command picks for a plain name', async () => {
+  const first = path.join(root, 'twin a')
+  const second = path.join(root, 'twin b')
+  for (const dir of [first, second]) await fs.mkdir(dir, { recursive: true })
+  const twins = { [first]: ['order.cmd', 'both.cmd', 'both.ps1', 'case.cmd', 'run.py', 'bare.cmd'], [second]: ['order.ps1', 'run.cmd'] }
+  for (const [dir, names] of Object.entries(twins)) {
+    for (const name of names) {
+      for (const stem of [name, name.replace(/^[^.]+/, '$&[1]')]) await fs.writeFile(path.join(dir, stem), '@exit /b 0\r\n')
+    }
+  }
+  const wild = (name) => name.replace(/^[^.\\]+/, '$&[1]')
+  const compare = async (names, options) => {
+    const { located, output } = await runProbe(names.flatMap((name) => [name, wild(name)]), { cwd: root, dirs: [first, second], ...options })
+    const plain = Object.fromEntries(names.map((name) => [name, located[name] && path.join(path.dirname(located[name]), wild(path.basename(located[name])))]))
+    const literal = Object.fromEntries(names.map((name) => [name, located[wild(name)]]))
+    assert.deepEqual(literal, plain, output)
+    return located
+  }
+  const located = await compare(['order', 'both', 'case', 'run.py', 'run'])
+  assert.ok(located.order && located.case, 'Get-Command found the plain names')
+  await compare(['bare', 'bare.cmd'], { pathext: null })
 })
 
 // Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is
