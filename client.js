@@ -331,9 +331,8 @@ window.__ModuleLoader__.load({
       'settings.gitcodeCheck': 'Check again',
       'settings.gitcodeConnected': 'Connected as @{login}',
       'settings.gitcodeSource': 'Token from {source}',
-      'settings.gitcodeHost': 'Self-hosted GitCode at {host}, set by GC_HOST.',
-      'settings.gitcodeSelfHosted': 'GC_HOST names a self-hosted GitCode at {host}, which Triage Desk doesn’t fully support yet: its token is read only from the gc CLI’s login to that host, and its rows can’t launch agents.',
-      'settings.gitcodeInvalidHost': 'GC_HOST is set to {host}, which isn’t a host name, so no GitCode token is looked up. Set it to your GitCode’s host name, such as code.example.com, or remove it, then check again.',
+      'settings.gitcodeSelfHosted': 'Self-hosted GitCode (GC_HOST) isn’t fully supported yet: its token is read only from the gc CLI’s login to that host, and its rows can’t launch agents.',
+      'settings.gitcodeInvalidHost': 'GC_HOST isn’t a host name, so no GitCode token is looked up. Set it to your GitCode’s host name, such as code.example.com, or remove it, then check again.',
       'settings.gitcodeWhere.process': '{variable} in DSH’s environment',
       'settings.gitcodeWhere.shell': '{variable} in your shell profile',
       'settings.gitcodeWhere.user': '{variable} in your user environment',
@@ -849,9 +848,8 @@ window.__ModuleLoader__.load({
       'settings.gitcodeCheck': '重新检查',
       'settings.gitcodeConnected': '已连接为 @{login}',
       'settings.gitcodeSource': '令牌来自{source}',
-      'settings.gitcodeHost': '自托管 GitCode：{host}，由 GC_HOST 指定。',
-      'settings.gitcodeSelfHosted': 'GC_HOST 指定了自托管 GitCode：{host}。Triage Desk 尚未完全支持自托管 GitCode：只从 gc CLI 对该主机的登录中读取令牌，其行也不能启动智能体。',
-      'settings.gitcodeInvalidHost': 'GC_HOST 设置为 {host}，这不是主机名，因此不会查找 GitCode 令牌。请把它设为你的 GitCode 主机名（如 code.example.com）或删除它，然后重新检查。',
+      'settings.gitcodeSelfHosted': '尚未完全支持自托管 GitCode（GC_HOST）：只从 gc CLI 对该主机的登录中读取令牌，其行也不能启动智能体。',
+      'settings.gitcodeInvalidHost': 'GC_HOST 不是主机名，因此不会查找 GitCode 令牌。请把它设为你的 GitCode 主机名（如 code.example.com）或删除它，然后重新检查。',
       'settings.gitcodeWhere.process': ' DSH 环境中的 {variable}',
       'settings.gitcodeWhere.shell': ' shell 配置文件中的 {variable}',
       'settings.gitcodeWhere.user': '用户环境变量 {variable}',
@@ -5913,16 +5911,19 @@ window.__ModuleLoader__.load({
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'failed' },
             t('settings.gitcodeCheckFailed', { message: state.gitcodeError })))
         }
-        // Creating the token: GitCode's token page (a self-hosted token is made on
-        // that host, whose page isn't known) and what to set to Read-only there.
-        const tokenStep = () => [
-          h('div', { className: 'adx-step-head', key: 'head' },
-            h('span', null, t('settings.gitcodeStepToken')),
-            gitcodeSelfHosted ? null : h('a', {
-              className: 'adx-btn adx-btn--outline', href: GITCODE_TOKEN_PAGE_URL, target: '_blank', rel: 'noreferrer noopener',
-            }, t('settings.gitcodeOpenTokenPage'), h('span', { 'aria-hidden': 'true' }, ' ↗'))),
-          h('p', { className: 'adx-form-note', key: 'permissions' }, t('settings.gitcodeStepPermissions', { list: GITCODE_TOKEN_SCOPE_LIST })),
-        ]
+        // Creating the token: GitCode's token page and what to set to Read-only
+        // there. A self-hosted GitCode isn't supported yet, so it says that
+        // instead of steps that can't work there (the header names its host).
+        const tokenStep = () => gitcodeSelfHosted
+          ? h('p', { className: 'adx-form-note', key: 'self-hosted' }, t(gitcode.invalidHost === true ? 'settings.gitcodeInvalidHost' : 'settings.gitcodeSelfHosted'))
+          : [
+              h('div', { className: 'adx-step-head', key: 'head' },
+                h('span', null, t('settings.gitcodeStepToken')),
+                h('a', {
+                  className: 'adx-btn adx-btn--outline', href: GITCODE_TOKEN_PAGE_URL, target: '_blank', rel: 'noreferrer noopener',
+                }, t('settings.gitcodeOpenTokenPage'), h('span', { 'aria-hidden': 'true' }, ' ↗'))),
+              h('p', { className: 'adx-form-note', key: 'permissions' }, t('settings.gitcodeStepPermissions', { list: GITCODE_TOKEN_SCOPE_LIST })),
+            ]
         // What connecting doesn't need: the gc CLI, the lookup order, and what each section gets.
         const details = h('details', { className: 'adx-gitcode-details', key: 'details' },
           h('summary', { className: 'adx-advanced-summary' }, t('settings.gitcodeDetails')),
@@ -5944,9 +5945,7 @@ window.__ModuleLoader__.load({
           const command = windows ? 'setx GITCODE_TOKEN "<token>"' : 'export GITCODE_TOKEN=<token>'
           rows.push(h('p', { className: 'adx-form-note', key: 'intro' }, t('settings.gitcodeIntro')))
           // The token variables don't count for a self-hosted host, so no step suggests one.
-          if (gitcodeSelfHosted) rows.push(
-            h('p', { className: 'adx-form-note', key: 'self-hosted' }, t(gitcode.invalidHost === true ? 'settings.gitcodeInvalidHost' : 'settings.gitcodeSelfHosted', { host: gitcode.host })),
-            h('div', { className: 'adx-auth-actions', key: 'check' }, checkButton))
+          if (gitcodeSelfHosted) rows.push(tokenStep(), h('div', { className: 'adx-auth-actions', key: 'check' }, checkButton))
           else rows.push(h('ol', { className: 'adx-steps', key: 'steps' },
             h('li', { key: 'token' }, tokenStep()),
             h('li', { key: 'env' },
@@ -5978,9 +5977,6 @@ window.__ModuleLoader__.load({
         rows.push(h('div', { className: 'adx-auth', key: 'source' },
           h('p', { className: 'adx-auth-line' }, t('settings.gitcodeSource', { source: gitcodeSource(gitcode) })),
           h('div', { className: 'adx-auth-actions' }, checkButton)))
-        if (gitcodeSelfHosted) {
-          rows.push(h('p', { className: 'adx-form-note', key: 'host' }, t('settings.gitcodeHost', { host: gitcode.host })))
-        }
         if (gitcodeExpiresSoon) {
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'warning', key: 'expires' },
             t('settings.gitcodeExpiresSoon', { date: snoozeFormat(t, 'date', new Date(gitcodeExpires)) })))

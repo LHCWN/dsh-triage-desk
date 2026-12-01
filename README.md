@@ -304,11 +304,11 @@ The card's header always shows the status: not connected, connected (with
 the account), a missing permission, a rejected or expired token, a rate
 limit, an unreachable GitCode, and the host of a self-hosted GitCode. A
 broken connection opens the card and says what to do; a missing permission
-is named as the token page names it. With a self-hosted GitCode (`GC_HOST`)
-and no token found, the card names that host instead of the steps above: the
-token variables don't count there, only a `gc` login to that host does, and
-self-hosted GitCode isn't fully supported yet. A `GC_HOST` that isn't a host
-name (such as `localhost:8080`) is named as such.
+is named as the token page names it. With a self-hosted GitCode (`GC_HOST`),
+the header names that host, and instead of the steps above the card says
+self-hosted GitCode isn't fully supported yet: the token variables don't
+count there, only a `gc` login to that host does. A `GC_HOST` that isn't a
+host name (such as `localhost:8080`) is named as such.
 
 **Other ways to connect and details**, folded at the bottom of the card:
 

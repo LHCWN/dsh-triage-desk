@@ -3138,7 +3138,7 @@ const openSettings = async (harness, t = (key) => key) => {
     [gitcodeState('no-token', { host: 'git.example.com', selfHosted: true }), 'settings.gitcodeStatusHost:settings.gitcodeStatus.no-token,git.example.com', 'neutral', 'settings.gitcodeIntro'],
     // A self-hosted GitCode names its host in the status.
     [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'git.example.com', selfHosted: true }),
-      'settings.gitcodeStatusHost:settings.gitcodeConnected:gc-user,git.example.com', 'ok', 'settings.gitcodeHost:git.example.com'],
+      'settings.gitcodeStatusHost:settings.gitcodeConnected:gc-user,git.example.com', 'ok', 'settings.gitcodeOrgsNone'],
     [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_groups' }), missing('Organizations'), 'error', 'settings.gitcodeForbidden:' + readOnly('Organizations', 'read_groups')],
     [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_note' }), missing('Repositories → Notes'), 'error', 'settings.gitcodeForbidden:' + readOnly('Repositories → Notes', 'read_note')],
     [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_user' }), missing('Users'), 'error', 'settings.gitcodeForbidden:' + readOnly('Users', 'read_user')],
@@ -3842,21 +3842,31 @@ const openSettings = async (harness, t = (key) => key) => {
 }
 
 {
-  // A self-hosted GitCode (GC_HOST, the host's `selfHosted`) names its host on
-  // the card, in every state with a token; the public hosts add no line.
+  // A self-hosted GitCode (GC_HOST, the host's `selfHosted`) names its host
+  // once, in the header, in every state; the public hosts name none. A token
+  // to replace on a self-hosted host gets the not-supported line, not a token
+  // step that can't work there.
   for (const lang of ['en', 'zh']) {
     const tr = dictionaryT(lang)
-    for (const [connection, shown] of [
-      [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'git.example.com', selfHosted: true, source: { file: 'gc' } }), true],
-      [gitcodeState('unreachable', { host: 'git.example.com', selfHosted: true, source: { file: 'gc' }, message: 'GitCode could not be reached (ENOTFOUND)' }), true],
-      [gitcodeState('connected', { login: 'gc-user', orgs: [] }), false],
-      [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'atomgit.com' }), false],
+    for (const [connection, times, notSupported] of [
+      [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'git.example.com', selfHosted: true, source: { file: 'gc' } }), 1, false],
+      [gitcodeState('unreachable', { host: 'git.example.com', selfHosted: true, source: { file: 'gc' }, message: 'GitCode could not be reached (ENOTFOUND)' }), 1, false],
+      [gitcodeState('rejected', { host: 'git.example.com', selfHosted: true, source: { file: 'gc' } }), 1, true],
+      [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_pr', host: 'git.example.com', selfHosted: true, source: { file: 'gc' } }), 1, true],
+      [gitcodeState('no-token', { host: 'git.example.com', selfHosted: true }), 1, true],
+      [gitcodeState('connected', { login: 'gc-user', orgs: [] }), 0, false],
+      [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'atomgit.com' }), 0, false],
+      [gitcodeState('rejected'), 0, false],
     ]) {
       const harness = settingsHarness({ snapshotPayload: inbox(), t: tr, configExtra: gitcodeConfig })
       harness.host.gitcode = connection
       await openSettings(harness, tr)
       if (!detailsOf(harness, tr('settings.gitcodeTitle')).props.open) harness.click(summaryOf(harness, tr('settings.gitcodeTitle')))
-      assert.equal(harness.text().includes(tr('settings.gitcodeHost', { host: 'git.example.com' })), shown, lang + ': ' + connection.state + ' on ' + connection.host)
+      const label = lang + ': ' + connection.state + ' on ' + connection.host
+      assert.equal(harness.text().split('git.example.com').length - 1, times, label + ': the host is named ' + times + ' time(s)')
+      if (times === 1) assert.ok(flattenTree(statusOf(summaryOf(harness, tr('settings.gitcodeTitle'))).props.children).join('').includes('git.example.com'), label + ': in the header')
+      assert.equal(harness.text().includes(tr('settings.gitcodeSelfHosted')), notSupported, label + ': not supported')
+      assert.equal(harness.text().includes(tr('settings.gitcodeStepToken')), !notSupported && ['no-token', 'rejected', 'forbidden'].includes(connection.state), label + ': the token step')
       harness.dispose()
     }
   }
@@ -3872,8 +3882,8 @@ const openSettings = async (harness, t = (key) => key) => {
     const tr = dictionaryT(lang)
     for (const platform of ['linux', 'win32']) {
       for (const [host, line, other] of [
-        ['git.example.com', tr('settings.gitcodeSelfHosted', { host: 'git.example.com' }), tr('settings.gitcodeInvalidHost', { host: 'git.example.com' })],
-        ['localhost:8080', tr('settings.gitcodeInvalidHost', { host: 'localhost:8080' }), tr('settings.gitcodeSelfHosted', { host: 'localhost:8080' })],
+        ['git.example.com', tr('settings.gitcodeSelfHosted'), tr('settings.gitcodeInvalidHost')],
+        ['localhost:8080', tr('settings.gitcodeInvalidHost'), tr('settings.gitcodeSelfHosted')],
       ]) {
         const harness = settingsHarness({ snapshotPayload: inbox(), t: tr, configExtra: { ...gitcodeConfig, platform } })
         harness.host.gitcode = gitcodeState('no-token', { host, selfHosted: true, invalidHost: host === 'localhost:8080' })
@@ -3894,7 +3904,7 @@ const openSettings = async (harness, t = (key) => key) => {
     harness.host.gitcode = gitcodeState('no-token')
     await openSettings(harness, tr)
     harness.click(summaryOf(harness, tr('settings.gitcodeTitle')))
-    assert.ok(harness.text().includes('export GITCODE_TOKEN=<token>') && harness.text().includes(tr('settings.gitcodeAgents')) && !harness.text().includes(tr('settings.gitcodeSelfHosted', { host: 'gitcode.com' })), lang + ': the public host keeps its steps')
+    assert.ok(harness.text().includes('export GITCODE_TOKEN=<token>') && harness.text().includes(tr('settings.gitcodeAgents')) && !harness.text().includes(tr('settings.gitcodeSelfHosted')), lang + ': the public host keeps its steps')
     harness.dispose()
   }
 }

@@ -616,9 +616,7 @@ says in one line what GitCode adds and numbers the setup: 1. create a token on
 GitCode's [token page](https://atomgit.com/setting/token-classic) with the
 permissions it lists ("Permissions (Read-only): Users; Organizations;
 Repositories → PR, Issue, Notes, Action", in the token page's English labels
-in both languages, the same names a missing permission is given; a
-self-hosted GitCode's token is made on that host, so no link is offered
-there), 2. add `export GITCODE_TOKEN=<token>` to the shell profile (on
+in both languages, the same names a missing permission is given), 2. add `export GITCODE_TOKEN=<token>` to the shell profile (on
 Windows `setx`), with a copy action, 3. **Check again**. A folded *Other ways
 to connect and details* holds the `gc` CLI sign-in, the lookup order, where
 the token goes, and what GitCode adds to each section, listed from the
@@ -628,16 +626,18 @@ host sends none and the list is left out). Once connected the steps are gone:
 the card shows where the token came from with **Check again**, a warning two
 weeks before the token expires (the header's dot turns to a warning then too), the organizations GitCode lists for you
 (`/users/orgs`; none checked means every organization), the personal
-repositories toggle and the folded details. With a self-hosted `GC_HOST`, it
-also names that host. With a self-hosted `GC_HOST` and no token found, the
-steps are replaced by one line that names the host, says self-hosted GitCode
-isn't fully supported yet, that its token is read only from a `gc` login to
-that host and that its rows can't launch agents, plus **Check again**; no
-token variable is suggested there or in the folded details, which drop the
+repositories toggle and the folded details. A rejected token or a missing
+permission shows the token step again, unnumbered, under what went wrong.
+
+A self-hosted `GC_HOST` is named once, in the header. Self-hosted GitCode
+isn't fully supported yet, so where the token step would be (in place of the
+numbered steps with no token, and under a rejected token or a missing
+permission) the card says so instead: its token is read only from a `gc`
+login to that host, and its rows can't launch agents. No token page link and
+no token variable is offered there or in the folded details, which drop the
 variable order, the `gc` sign-in line and the agents line for a self-hosted
 host. A `GC_HOST` that is not a host name gets a line saying so instead: no
-token is looked up for it, so it has to become a host name or go. A rejected token or a missing permission shows the
-token step again, unnumbered, under what went wrong. A
+token is looked up for it, so it has to become a host name or go. A
 check makes three requests: `/user`, `/users/orgs` and one `/user/pulls` row.
 It tells these states apart, and opens itself for all but the first:
 
