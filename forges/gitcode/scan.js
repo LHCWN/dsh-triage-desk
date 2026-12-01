@@ -19,15 +19,16 @@
  *    `MAX_ITEMS` for assigned issues and for mentions (no list has an
  *    organization parameter, so each cap counts only rows that pass the filter);
  * 4. `CONCURRENCY` at a time: `GET /repos/{owner}/{repo}/pulls/{n}` for each
- *    review request (list rows leave the roles empty, #70), and for one the
- *    viewer accepted in every role that names them, its log
- *    (`…/operate_logs`, newest first until the viewer's newest acceptance)
- *    and its comments with their threads, for re-review (#74); then for each of
+ *    review request (list rows leave the roles empty, #70); then for each of
  *    the viewer's pull requests its detail (the merge gates: list rows lack
  *    `mergeable_state`, and their `mergeable` can be stale, #70), its
  *    pipeline runs (`/api/v8/…/actions/runs?pull_request_id=N`) and, unless
  *    its `updated_at` and comment count (`notes`) are unchanged since the
- *    last read, its comments, newest first, until the newest one from a person.
+ *    last read, its comments, newest first, until the newest one from a
+ *    person; last, for each review request the viewer accepted in every role
+ *    that names them, its log (`…/operate_logs`, newest first until the
+ *    viewer's newest acceptance) and its comments with their threads, for
+ *    re-review (#74).
  * No repository is enumerated.
  *
  * Gates and CI are read on every refresh: a pipeline can finish, and a
@@ -163,7 +164,7 @@ function included(slug, source, settings) {
   return settings.orgs.some((org) => owner === lower(org) || owner.startsWith(lower(org) + '/'))
 }
 
-/** Runs `work` over `items`, `limit` at a time, starting no new one once `stop()` says so. */
+/** Runs `work` over `items`, `limit` at a time, starting no new one once `stop()` says so; items added meanwhile are run too. */
 async function eachBounded(items, limit, stop, work) {
   let next = 0
   const lane = async () => {
@@ -422,7 +423,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
       })
     } catch (error) {
       if (error instanceof ForgeError && (error.code === 'forbidden' || error.reason === 'not-found')) {
-        if (logsUnavailable.size === 0) {
+        if (!logsUnavailable.has(pull.repo.slug)) {
           warnings.push({ code: 'rereview-unavailable', message: `GitCode re-review is unavailable for ${pull.repo.slug}: ${error.message}; requests you accepted there are listed under review`, source: null })
         }
         logsUnavailable.add(pull.repo.slug)
@@ -527,11 +528,15 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   const lastChecked = (pull) => (cache.checked.has(pull.id) ? cache.checked.get(pull.id).at : 0)
   // A stable sort: equally old checks keep the newest first.
   const checkOrder = [...shownMine].sort((a, b) => lastChecked(a) - lastChecked(b))
+  // The history of an accepted request is queued once its detail says so,
+  // after every check of the viewer's own pull requests: a read the deadline
+  // or the budget cuts short leaves requests under review, not own pull
+  // requests unchecked. `eachBounded` picks up work added while it runs.
   const work = [
     ...shownRequests.map((pull) => async () => {
       await readDetail(pull)
       pull.accepted = Boolean(pull.detail) && viewerAccepted(pull.detail, viewerIs)
-      if (pull.accepted) await readHistory(pull)
+      if (pull.accepted) work.push(() => readHistory(pull))
     }),
     ...checkOrder.flatMap((pull) => [
       () => readDetail(pull),

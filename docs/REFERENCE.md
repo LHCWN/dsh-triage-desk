@@ -192,18 +192,20 @@ you or the machine.
    newer ones elsewhere (up to 500 per list). No repository list is read;
 4. `GET /repos/{owner}/{repo}/pulls/{number}` for
    each review request, because list rows leave the request roles empty;
-   for each request you accepted in every role that names you, its log
-   (`GET …/pulls/{number}/operate_logs`, newest first, 50 a page, until your
-   newest acceptance, at most 3 pages) and its comments with their threads
-   (`GET …/pulls/{number}/comments?direction=desc`, 50 a page, at most 3
-   pages), for re-review (below), read again on every refresh;
    then for each of your pull requests its detail (the merge gates: list rows
    don't carry them, and their `mergeable` can be out of date), its pipeline
    runs (`GET /api/v8/repos/{owner}/{repo}/actions/runs?pull_request_id=N`)
    and its comments, newest first, until the newest one from a person. Comments are
    read again only when the pull request's `updated_at` or comment count
    changed; gates and CI are read on every refresh, because a pipeline can
-   finish and a conflict appear without either changing.
+   finish and a conflict appear without either changing;
+5. last, for each request you accepted in every role that names you, its log
+   (`GET …/pulls/{number}/operate_logs`, newest first, 50 a page, until your
+   newest acceptance, at most 3 pages) and its comments with their threads
+   (`GET …/pulls/{number}/comments?direction=desc`, 50 a page, at most 3
+   pages), for re-review (below), read again on every refresh. A refresh the
+   budget or the read deadline cuts short leaves such requests under
+   *Awaiting my review* rather than your pull requests unchecked.
 
 Every request of a refresh, the first ones included, goes out at most four
 at a time.

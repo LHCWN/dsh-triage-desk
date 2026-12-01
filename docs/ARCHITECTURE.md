@@ -178,18 +178,19 @@ files `npm pack` ships and fails on a missing one.
   filter before each list's cap (`MAX_PULLS`, `MAX_ITEMS`; a failed issue or
   mention list loses only its rows, and a 403 or 404 from `/notifications`
   is `mentions-unavailable`), then: review
-  requests' details, and for one the viewer accepted in every role naming
-  them (`viewerAccepted`), its log (`operate_logs`, newest first until the
-  viewer's newest acceptance, `MAX_LOG_PAGES`) and its comments with their
-  threads, read on every refresh (`rereviewFacts`: the viewer's last action as
-  one approving review without a commit, `headTime` as `headAt`; unread, a
-  log without the viewer's acceptance, or one too long to decide
-  (`rereview-log-truncated`) makes the acceptance unknown, so the row is
-  under review; a 403 or 404 on a repository's log is
-  `rereview-unavailable` for that repository), and for each of the viewer's pull requests, those
+  requests' details; for each of the viewer's pull requests, those
   checked longest ago first, its detail, its head commit's pipeline runs and
   its comments newest first until the newest one from a person, bots and
-  bot commands skipped (a `truncated-history` limit past 60); `createScanCache`, the
+  bot commands skipped (a `truncated-history` limit past 60); last, queued
+  once its detail says so, for a request the viewer accepted in every role
+  naming them (`viewerAccepted`), its log (`operate_logs`, newest first until
+  the viewer's newest acceptance, `MAX_LOG_PAGES`) and its comments with
+  their threads, read on every refresh (`rereviewFacts`: the viewer's last
+  action as one approving review without a commit, `headTime` as `headAt`;
+  unread, a log without the viewer's acceptance, or one too long to decide
+  (`rereview-log-truncated`) makes the acceptance unknown, so the row is
+  under review; a 403 or 404 on a repository's log is
+  `rereview-unavailable` for that repository); `createScanCache`, the
   adapter's comments by `updated_at` and `notes` and its last gate check, so
   a pull request not re-checked keeps its last state with an unknown gate),
   `facts.js` (`pullFact`; `issueFact` and `mentionFact`, whose kind and

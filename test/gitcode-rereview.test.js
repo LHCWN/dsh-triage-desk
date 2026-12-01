@@ -15,7 +15,7 @@ import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../for
 import { createSnapshotStore } from '../host/snapshot.js'
 import { CONCURRENCY } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
-import { ACCEPTED, FAKE_CREDENTIAL, acceptedLog, acceptedRequest, commentOf, fakeGitcode, pushLog, recorded, reviewThread } from './fixtures/fake-gitcode.js'
+import { ACCEPTED, FAKE_CREDENTIAL, acceptedLog, acceptedRequest, commentOf, fakeGitcode, minePulls, pushLog, recorded, reviewThread, syntheticRow } from './fixtures/fake-gitcode.js'
 import { manualClock } from './fixtures/fake-forge.js'
 import { fakeCtx, pr } from './fixtures/fake-gh.js'
 import { fixedClock } from './helpers/forge-contract.js'
@@ -257,4 +257,30 @@ test('a log one repository refuses hides re-review only there; other repositorie
   assert.deepEqual(reasons(classified), { review: [`${ID} review-requested`], rereview: ['gitcode:pr:cann/ops-nn#1120 changes-after-my-review'] })
   assert.deepEqual(result.warnings.map((warning) => warning.code), ['rereview-unavailable'])
   assert.match(result.warnings[0].message, /^GitCode re-review is unavailable for openHiTLS\/openhitls: .*listed under review/)
+})
+
+test('each repository whose log GitCode refuses is named in its own warning', async () => {
+  const here = acceptedRequest()
+  const other = JSON.parse(JSON.stringify(here).replaceAll('openHiTLS/openhitls', 'cann/ops-nn'))
+  const requests = {
+    rows: { need_my_review: [...here.rows.need_my_review, ...other.rows.need_my_review] },
+    details: { ...here.details, ...other.details },
+    logs: { ...here.logs, ...other.logs },
+    comments: {},
+  }
+  const { result } = await setup({ requests, override: (pathname) => (pathname.endsWith('/operate_logs') ? { status: 403, headers: {}, body: recorded('error-forbidden').body } : undefined) })
+  assert.deepEqual(result.warnings.map((warning) => [warning.code, /for (\S+):/.exec(warning.message)[1]]).sort(), [
+    ['rereview-unavailable', 'cann/ops-nn'],
+    ['rereview-unavailable', 'openHiTLS/openhitls'],
+  ])
+})
+
+test('my own pull requests are checked before any accepted request\'s history, so a busy read keeps them current', async () => {
+  const accepted = acceptedRequest({ numbers: [1120, 1121, 1122, 1123, 1124, 1125] })
+  const mine = minePulls([syntheticRow('cann/ops-nn', 7)])
+  const requests = { ...accepted, ...mine, rows: { ...accepted.rows, ...mine.rows }, details: { ...accepted.details, ...mine.details } }
+  const { api } = await setup({ requests })
+  const firstHistory = api.seen.findIndex((entry) => entry.includes('/operate_logs'))
+  const lastOwn = Math.max(...api.seen.map((entry, index) => (entry.includes('cann/ops-nn') ? index : -1)))
+  assert.ok(firstHistory > lastOwn, `own reads end at ${lastOwn}, history starts at ${firstHistory}: ${api.seen.join(' ')}`)
 })
