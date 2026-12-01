@@ -69,6 +69,7 @@ window.__ModuleLoader__.load({
       'page.subtitleForges': '{forges} triage',
       'page.subtitleAny': 'Triage inbox',
       'page.forgeList': '{first} and {last}',
+      'page.listSep': ', ',
       'page.sources': 'Sources: {list}',
       'page.updated': 'updated {time}',
       'page.updatedAgo': '{age} ago',
@@ -513,6 +514,7 @@ window.__ModuleLoader__.load({
       'page.subtitleForges': '{forges} 分诊',
       'page.subtitleAny': '分诊收件箱',
       'page.forgeList': '{first} 和 {last}',
+      'page.listSep': '、',
       'page.sources': '来源：{list}',
       'page.updated': '更新于 {time}',
       'page.updatedAgo': '{age}前',
@@ -2041,7 +2043,7 @@ window.__ModuleLoader__.load({
       if (githubOnly(forges)) return t(key, params)
       const labels = forges.map((forge) => forge.label)
       const last = labels.pop()
-      return t(key + 'Forges', { ...params, forges: labels.length === 0 ? last : t('page.forgeList', { first: labels.join(', '), last }) })
+      return t(key + 'Forges', { ...params, forges: labels.length === 0 ? last : t('page.forgeList', { first: labels.join(t('page.listSep')), last }) })
     }
 
     /** A forge's mark: the capitals of its label (GitHub: GH, GitCode: GC), else its first two letters. */
@@ -6706,7 +6708,7 @@ window.__ModuleLoader__.load({
       // GitHub alone keeps its one count; with other forges, each names its own.
       const footerRate = counted.length === 0 ? ''
         : githubOnly(forges) ? t('page.footerRate', { n: counted[0].rateLimit.remaining })
-          : t('page.footerRateForges', { list: counted.map((forge) => t('page.footerRateForge', { forge: forge.label, n: forge.rateLimit.remaining })).join(', ') })
+          : t('page.footerRateForges', { list: counted.map((forge) => t('page.footerRateForge', { forge: forge.label, n: forge.rateLimit.remaining })).join(t('page.listSep')) })
       const pollSeconds = Number.isFinite(Number(state.pollSeconds)) ? Number(state.pollSeconds) : 1200
 
       const sectionTone = (id) =>
