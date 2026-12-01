@@ -11,7 +11,7 @@
 
 A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH)
 plugin that answers one question every morning: **what needs me right now?** It
-turns GitHub and GitCode (AtomGit) activity into a single inbox panel: reviews
+turns GitHub and GitCode activity into a single inbox panel: reviews
 waiting on you, your merge-ready PRs, threads that need an answer, failing CI,
 and new or assigned issues. Copy a scenario prompt or open it as a draft in
 DSH, a local agent or a named SSH host. The inbox reads GitHub through the
