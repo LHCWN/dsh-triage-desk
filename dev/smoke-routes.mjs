@@ -128,7 +128,9 @@ function fakeSpawn(spec) {
   if (argv[0] === 'ssh' && argv.includes('ConnectTimeout=8')) {
     if (argv.at(-2) === 'folders-only') return fakeHandle(0, '__td_agent__codex\n', '')
     assert.equal(argv.at(-2), 'unsaved-host')
-    return fakeHandle(0, 'login banner\n__td_agent__claude\n__td_agent__codex\n', '')
+    // The check asks the host for each forge's credential, never its value.
+    assert.ok(argv.at(-1).includes('td_gitcode_report'), 'the host check looks for a GitCode credential')
+    return fakeHandle(0, 'login banner\n__td_agent__claude\n__td_agent__codex\n__td_credential__gitcode\tmissing\n', '')
   }
   if (argv[0] === 'ssh') {
     assert.deepEqual(argv.slice(0, -1), ['ssh', '-T', '-o', 'BatchMode=yes', '--', 'builder'])
@@ -622,7 +624,9 @@ await recordAsync('a trimmed group chooses a working directory from the reposito
 await recordAsync('an unsaved SSH host can be checked independently of repository folders', async () => {
   const result = await callHandler('/triage-desk/ssh/check', 'POST', { alias: 'unsaved-host' })
   assert.equal(result.statusCode, 200)
-  assert.deepEqual((await json(result)).agents.map(({ id }) => id), ['claude', 'codex'])
+  const checked = await json(result)
+  assert.deepEqual(checked.agents.map(({ id }) => id), ['claude', 'codex'])
+  assert.deepEqual(checked.credentials, { gitcode: 'missing' }, 'the host check reports whether a GitCode credential is present')
   assert.equal((await callHandler('/triage-desk/ssh/check', 'POST', { alias: '-V' })).statusCode, 400)
 })
 
@@ -1765,7 +1769,7 @@ await recordAsync('GitCode without a token: the forge is skipped, the card says 
     delete process.env.GITCODE_TOKEN
     const config = (await host.call('GET')).body.config
     assert.equal(config.supportsGitcodeConnection, true)
-    assert.deepEqual(config.launchForges, ['github'])
+    assert.deepEqual(config.launchForges, ['github', 'gitcode'], 'GitCode rows launch even without a token: the agent finds its own')
     assert.deepEqual(config.forges.gitcode, { orgs: [], includePersonal: true, sourcesAuto: true })
     const card = await connection(host.routes, 'GET')
     assert.deepEqual([card.state, card.source, card.login], ['no-token', null, null])

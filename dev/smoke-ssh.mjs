@@ -6,7 +6,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
-import { buildSshShellScripts, buildSshScripts, sshRepositoryScan, sshAgentProbe, configuredSshHosts } from '../launcher.js'
+import { FORGE_LAUNCH, buildSshShellScripts, buildSshScripts, sshRepositoryScan, sshAgentProbe, configuredSshHosts } from '../launcher.js'
+import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { githubLaunch } from '../forges/github/launch.js'
 import { fakeForgeLaunch } from '../test/fixtures/fake-forge.js'
 import { pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
@@ -50,7 +51,7 @@ shift 2
 if [ "$mode" = -tt ] && [ ! -e failed-once ]; then touch failed-once; exit 255; fi
 PATH="$REMOTE_BIN" exec "$@"
 `)
-  for (const tool of ['sh', 'rm', 'git', 'awk', 'sort', 'mv', 'mkdir', 'mktemp', 'python3', 'node', 'touch']) {
+  for (const tool of ['sh', 'rm', 'git', 'awk', 'sed', 'sort', 'mv', 'mkdir', 'mktemp', 'python3', 'node', 'touch']) {
     const which = spawnSync('which', [tool], { encoding: 'utf8' })
     if (which.status === 0) await fs.symlink(which.stdout.trim().split('\n')[0], path.join(bin, tool))
   }
@@ -297,6 +298,70 @@ async function checkForgeChoices() {
   assert.equal((await opened('acme/app', '')).cwd, real.githubSecond, 'and leaves the GitHub choice alone')
 }
 
+/**
+ * GitCode over SSH with the production forges: a GitHub and a GitCode copy of
+ * the same owner/repo are told apart, a mirror whose origin is GitHub serves
+ * GitCode rows through its GitCode remote, the remote shell gets the SSH
+ * host's own GitCode credential as GITCODE_TOKEN (the local one is never
+ * sent), and the host check reports only whether one is present.
+ */
+async function checkGitcode() {
+  const remote = await fs.mkdtemp(path.join(root, 'gitcode-'))
+  const projects = path.join(remote, 'projects')
+  const record = path.join(remote, 'record')
+  const copies = {
+    github: [path.join(projects, 'gh-app'), [['origin', 'https://github.com/acme/app.git']]],
+    gitcode: [path.join(projects, 'gc-app'), [['origin', 'git@gitcode.com:acme/app.git']]],
+    mirror: [path.join(projects, 'mirror'), [['origin', 'git@github.com:acme/mirror.git'], ['gitcode', 'https://atomgit.com/acme/mirror.git']]],
+  }
+  for (const [folder, remotes] of Object.values(copies)) {
+    await fs.mkdir(folder, { recursive: true })
+    git(['init', '-q', folder])
+    for (const [name, url] of remotes) git(['-C', folder, 'remote', 'add', name, url])
+  }
+  const real = Object.fromEntries(await Promise.all(Object.entries(copies).map(async ([name, [folder]]) => [name, await fs.realpath(folder)])))
+  const shell = path.join(bin, 'gitcode-shell')
+  await writeTool('gitcode-shell', '#!/bin/sh\ntest "$1" = -i || exit 1\npwd -P > "$RECORD.shell"\nif [ "${GITCODE_TOKEN-}" = remote-login-token ]; then echo remote; elif [ -n "${GITCODE_TOKEN-}" ]; then echo other; else echo none; fi > "$RECORD.token"\nexit 12\n')
+  // The local machine's token is in the environment the launcher starts in; the remote side must not use it.
+  const env = { ...fixtureEnv, HOME: remote, PATH: bin, RECORD: record, SHELL: shell }
+  const run = (command) => {
+    const result = spawnSync('/bin/sh', ['-c', command], { input: '', cwd: remote, env, encoding: 'utf8', timeout: 10_000 })
+    assert.equal(result.status, 0, result.stderr + '\n' + result.stdout)
+    assert.ok(!(result.stdout + result.stderr).includes('remote-login-token'), 'the token is never printed')
+    return result.stdout
+  }
+  const server = { alias: 'build-one', agent: 'claude', folders: ['~/projects'] }
+  assert.deepEqual(run(sshRepositoryScan(server, FORGE_LAUNCH).at(-1)).trimEnd().split('\n').sort(), [
+    'acme/app\t' + real.github,
+    'acme/mirror\t' + real.mirror,
+    'gitcode:acme/app\t' + real.gitcode,
+    'gitcode:acme/mirror\t' + real.mirror,
+  ].sort())
+  const environment = gitcodeLaunch.launchEnvironment({ shell: 'posix', platform: 'linux', where: server.alias })
+  const opened = async (repo) => {
+    const { stage } = buildSshShellScripts(server, 'linux', repo, FORGE_LAUNCH, environment)
+    assert.ok(!stage.includes('remote-login-token'))
+    run(stage)
+    const output = run('sh .triage-desk-*.sh')
+    return { output, cwd: (await fs.readFile(record + '.shell', 'utf8')).trimEnd(), token: (await fs.readFile(record + '.token', 'utf8')).trim() }
+  }
+  let launched = await opened('gitcode:acme/app')
+  assert.equal(launched.cwd, real.gitcode, 'the GitCode copy of a slug GitHub also has')
+  assert.equal(launched.token, 'none')
+  assert.match(launched.output, /no GitCode token found on build-one/)
+  assert.equal((await opened('acme/app')).cwd, real.github, 'and the GitHub copy for GitHub rows')
+  assert.equal((await opened('gitcode:acme/mirror')).cwd, real.mirror, 'a mirror whose origin is GitHub serves GitCode rows')
+  const probe = sshAgentProbe('build-one', FORGE_LAUNCH).at(-1)
+  assert.match(run(probe), /^__td_credential__gitcode\tmissing$/m, 'the host check reports a missing credential')
+  await fs.mkdir(path.join(remote, '.config', 'gc'), { recursive: true })
+  await fs.writeFile(path.join(remote, '.config', 'gc', 'auth.json'), JSON.stringify({ hosts: { 'gitcode.com': { active_user: 'u', users: { u: { token: 'remote-login-token' } } } } }))
+  launched = await opened('gitcode:acme/app')
+  assert.equal(launched.token, 'remote', 'the SSH host\'s own credential reaches the remote shell')
+  assert.match(launched.output, /GitCode token from the gc login as GITCODE_TOKEN/)
+  assert.match(run(probe), /^__td_credential__gitcode\tpresent$/m, 'and the host check reports it present')
+  assert.doesNotMatch(run(sshAgentProbe('build-one').at(-1)), /__td_credential__/, 'a launch\'s agent probe leaves credentials out')
+}
+
 async function checkLaunch(agent, decline = false, alternative = false) {
   const fixture = await fs.mkdtemp(path.join(root, agent + '-'))
   const remote = path.join(fixture, 'remote')
@@ -364,5 +429,6 @@ if (!windows) {
   await checkLaunch('agy', false, true)
   await checkRemoteChoices()
   await checkForgeChoices()
+  await checkGitcode()
 }
 console.log('SSH smoke OK (' + process.platform + ')')

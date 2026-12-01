@@ -37,3 +37,14 @@ export function sanitizePromptValue(value) {
 export function terminalTitle(title) {
   return sanitizePromptValue(title).slice(0, MAX_CLONE_TITLE) || 'Triage Desk'
 }
+
+/**
+ * Lines a forge adds before the agent starts (`ForgeLaunch.launchEnvironment`,
+ * such as GitCode's credential lookup), checked to be lines of text.
+ */
+export function environmentLines(environment = []) {
+  if (!Array.isArray(environment) || environment.some((line) => typeof line !== 'string' || /[\r\u0000]/.test(line) || line.includes('\n'))) {
+    throw new Error('environment must be a list of single lines')
+  }
+  return environment
+}

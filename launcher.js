@@ -20,7 +20,7 @@
 
 export { expandHome } from './launcher/common.js'
 
-export { FORGE_ID, FORGE_LAUNCH, GITHUB, parseForgeUrl, parseRepoKey, repoKey, sameRepoKey } from './launcher/forges.js'
+export { FORGE_ID, FORGE_LAUNCH, GITHUB, forgeLaunch, parseForgeUrl, parseRepoKey, repoKey, sameRepoKey } from './launcher/forges.js'
 
 export { parseSshConfigHosts, readSshHostAliases, remoteToRepo } from './launcher/repo-urls.js'
 

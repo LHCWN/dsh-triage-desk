@@ -29,6 +29,7 @@ import { createGitcodeAccount, gitcodeForge } from './forges/gitcode/index.js'
 import { normalizeSettings, REFRESH_SECONDS } from './settings.js'
 import {
   DEFAULT_CLONE_DIRS,
+  FORGE_LAUNCH,
   MAX_AGENTS,
   MAX_CLONE_DIRS,
   MAX_RENDERED_PROMPT,
@@ -45,7 +46,7 @@ import {
   parseRepoKey,
   scenarioTitle,
 } from './launcher.js'
-import { createAgents, probeRemoteAgents } from './host/agents.js'
+import { createAgents, probeRemoteHost } from './host/agents.js'
 import { createClones } from './host/clones.js'
 import { mergeSavedConfig, publicConfig, sanitizePatch } from './host/config.js'
 import { BadRequest, LaunchError, errorMessage, launchErrorStatus } from './host/errors.js'
@@ -500,7 +501,9 @@ export function apply(ctx, config = {}) {
       return sendJson(res, 400, { ok: false, error: { message: 'Enter a literal SSH host alias' } })
     }
     try {
-      sendJson(res, 200, { ok: true, agents: await probeRemoteAgents(body.alias, runProcess) })
+      // `credentials`: whether the host has each forge's credential (GitCode's), never a value.
+      const { agents, credentials } = await probeRemoteHost(body.alias, runProcess, FORGE_LAUNCH)
+      sendJson(res, 200, { ok: true, agents, credentials })
     } catch (error) {
       sendJson(res, 502, { ok: false, error: { message: errorMessage(error).slice(0, 500) } })
     }

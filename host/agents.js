@@ -10,10 +10,25 @@ import { LaunchError } from './errors.js'
 const DETECTION_CACHE_MS = 120_000
 
 export async function probeRemoteAgents(alias, runProcess) {
-  const result = await runProcess(sshAgentProbe(alias), { timeoutMs: 15000 })
+  return (await probeRemoteHost(alias, runProcess)).agents
+}
+
+/**
+ * The SSH host check: the preset agents found on `alias` and, for each of
+ * `forges` with a `credentialCheck`, whether the host has a credential for
+ * it (`credentials[forge]`: `present` or `missing`; never a value).
+ */
+export async function probeRemoteHost(alias, runProcess, forges = []) {
+  const result = await runProcess(sshAgentProbe(alias, forges), { timeoutMs: 15000 })
   if (result.code !== 0 || result.timedOut) throw new LaunchError('scan-failed', result.stderr?.trim() || 'SSH connection failed')
-  const lines = new Set(result.stdout.split(/\r?\n/))
-  return SSH_AGENTS.filter(({ id }) => lines.has('__td_agent__' + id))
+  const lines = result.stdout.split(/\r?\n/)
+  const found = new Set(lines)
+  const credentials = {}
+  for (const line of lines) {
+    const match = /^__td_credential__([a-z0-9-]+)\t(present|missing)$/.exec(line)
+    if (match !== null && forges.some((forge) => forge.id === match[1])) credentials[match[1]] = match[2]
+  }
+  return { agents: SSH_AGENTS.filter(({ id }) => found.has('__td_agent__' + id)), credentials }
 }
 
 export function createAgents({ launcherSettings, platform, locateExecutables, isExecutableFile }) {

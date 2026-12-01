@@ -1,0 +1,247 @@
+/**
+ * Launching from GitCode rows with the production forges: GitCode's links,
+ * clone keys and remotes, its built-in prompt texts for each shell (pinned in
+ * `test/pinned/gitcode-*-prompts.json`), their safety rules, and the
+ * credential the launcher scripts give the agent without the token ever
+ * passing through the host.
+ */
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, mock, test } from 'node:test'
+import { gitcodeLaunch } from '../forges/gitcode/launch.js'
+import { BUILTIN_SCENARIOS, FORGE_LAUNCH, parseForgeUrl } from '../launcher.js'
+import { launchFor } from './helpers/launch.js'
+import { assertPinned } from './helpers/pinned.js'
+
+const NOW = '2026-01-08T12:00:00.000Z'
+
+beforeEach(() => mock.timers.enable({ apis: ['Date'], now: Date.parse(NOW) }))
+afterEach(() => mock.timers.reset())
+
+const GC_PR = 'https://gitcode.com/cann/ops-nn/merge_requests/17258'
+const GC_ISSUE = 'https://gitcode.com/cann/ops-nn/issues/21'
+const GH_PR = 'https://github.com/acme/widgets/pull/288'
+
+/** GitCode rows as the snapshot lists them, and one GitHub row. */
+const ROWS = [
+  {
+    section: 'review',
+    item: {
+      id: 'gitcode:pr:cann/ops-nn#17258', forge: 'gitcode', kind: 'pull', repo: 'cann/ops-nn', number: 17258,
+      title: 'Add an operator', url: GC_PR, headRefName: 'feature/op', author: { login: 'user-b' }, reason: 'review-requested',
+    },
+  },
+  {
+    section: 'ci',
+    item: {
+      id: 'gitcode:pr:cann/ops-nn#17300', forge: 'gitcode', kind: 'pull', repo: 'cann/ops-nn', number: 17300,
+      title: 'Fix the build', url: 'https://gitcode.com/cann/ops-nn/merge_requests/17300', headRefName: 'fix-build',
+      author: { login: 'gc-user' }, reason: 'checks-failing',
+    },
+  },
+  {
+    section: 'respond',
+    item: {
+      id: 'gitcode:issue:cann/ops-nn#21', forge: 'gitcode', kind: 'issue', repo: 'cann/ops-nn', number: '21',
+      title: '算子在 910B 上崩溃', url: GC_ISSUE, author: { login: 'user-c' }, reason: 'assigned-to-you',
+    },
+  },
+  {
+    section: 'review',
+    item: {
+      id: 'acme/widgets#288', kind: 'pull', repo: 'acme/widgets', number: 288, title: 'Add feature', url: GH_PR,
+      headRefName: 'feature-x', author: { login: 'octocat' }, reason: 'review-requested',
+    },
+  },
+]
+
+const SHELLS = { posix: { platform: 'linux' }, powershell: { platform: 'win32' } }
+
+test('GitCode is registered for launching: its links parse, and a GitCode row is keyed by forge', () => {
+  assert.deepEqual(FORGE_LAUNCH.map((forge) => forge.id), ['github', 'gitcode'])
+  assert.deepEqual(parseForgeUrl(GC_PR), { forge: 'gitcode', owner: 'cann', name: 'ops-nn', slug: 'cann/ops-nn', number: '17258', kind: 'pull' })
+  assert.equal(parseForgeUrl('https://atomgit.com/hf_mirrors/Qwen/Qwen3-0.6B/issues/3').slug, 'hf_mirrors/Qwen/Qwen3-0.6B')
+  assert.equal(parseForgeUrl(GH_PR).forge, 'github')
+  const row = launchFor({ rows: ROWS }).renderScenarioPrompt({ url: GC_PR })
+  assert.equal(row.scenario.id, 'review-pr')
+  assert.equal(row.repo, 'gitcode:cann/ops-nn')
+})
+
+test('a GitCode row renders GitCode\'s own text for every built-in row scenario, in each shell', () => {
+  const rendered = {}
+  for (const [shell, { platform }] of Object.entries(SHELLS)) {
+    const { renderScenarioPrompt } = launchFor({ rows: ROWS, platform })
+    rendered[shell] = {}
+    for (const { item } of ROWS.slice(0, 3)) {
+      const picked = renderScenarioPrompt({ url: item.url })
+      rendered[shell][item.url] = { picked: picked.scenario.id }
+      for (const scenario of BUILTIN_SCENARIOS.filter((entry) => entry.scope === 'item')) {
+        rendered[shell][item.url][scenario.id] = renderScenarioPrompt({ url: item.url, scenario: scenario.id }).prompt
+      }
+    }
+  }
+  assert.ok(rendered.posix[GC_PR]['review-pr'].startsWith('Review GitCode pull request ' + GC_PR))
+  assert.notEqual(rendered.posix[GC_PR]['review-pr'], rendered.powershell[GC_PR]['review-pr'])
+  assertPinned('gitcode-row-prompts', rendered)
+})
+
+test('a GitCode group renders GitCode\'s text for every built-in group scenario; a mixed group lists each forge under its heading', () => {
+  const rendered = {}
+  const gitcodeUrls = ROWS.slice(0, 3).map(({ item }) => item.url)
+  for (const [shell, { platform }] of Object.entries(SHELLS)) {
+    const { renderScenarioPrompt } = launchFor({ rows: ROWS, platform })
+    rendered[shell] = {}
+    for (const scenario of BUILTIN_SCENARIOS.filter((entry) => entry.scope === 'section')) {
+      const result = renderScenarioPrompt({ scenario: scenario.id, section: scenario.sections[0], urls: gitcodeUrls })
+      rendered[shell][scenario.id] = { repo: result.repo, count: result.count, prompt: result.prompt }
+    }
+    const mixed = renderScenarioPrompt({ scenario: 'review-all', section: 'review', urls: [GH_PR, GC_PR] })
+    rendered[shell].mixed = { repo: mixed.repo, count: mixed.count, prompt: mixed.prompt }
+  }
+  assert.equal(rendered.posix['review-all'].repo, 'gitcode:cann/ops-nn', 'one GitCode repository opens its clone')
+  const mixed = rendered.posix.mixed.prompt
+  assert.ok(mixed.startsWith('Review each pull request below'), 'a mixed group keeps the scenario\'s template')
+  assert.ok(mixed.includes('### GitHub\n\n- [Add feature]') && mixed.includes('### GitCode\n\nGitCode items: `gh` doesn\'t reach GitCode.'), mixed)
+  assertPinned('gitcode-group-prompts', rendered)
+})
+
+test('an edited prompt on a GitCode row gets GitCode\'s tooling note; a GitHub row renders exactly as before', () => {
+  const config = { scenarios: [{ id: 'mine', label: 'Mine', scope: 'item', sections: ['review'], prompt: 'Look at {repo}#{number}: {url}' }] }
+  const { renderScenarioPrompt } = launchFor({ rows: ROWS, config })
+  assert.equal(renderScenarioPrompt({ url: GC_PR, scenario: 'mine' }).prompt,
+    `Look at cann/ops-nn#17258: ${GC_PR}\n\n` + gitcodeLaunch.toolingNote({ shell: 'posix' }))
+  assert.equal(renderScenarioPrompt({ url: GH_PR, scenario: 'mine' }).prompt, `Look at acme/widgets#288: ${GH_PR}`)
+})
+
+test('the shell follows where the agent runs: a Windows host launching over SSH gets POSIX commands, a local Windows launch PowerShell', () => {
+  const windows = launchFor({ rows: ROWS, platform: 'win32' })
+  const local = windows.renderScenarioPrompt({ url: GC_PR, scenario: 'review-pr' }).prompt
+  const ssh = windows.renderScenarioPrompt({ url: GC_PR, scenario: 'review-pr', sshAlias: 'build' }).prompt
+  assert.match(local, /curl\.exe -sS -H '@-'/)
+  assert.doesNotMatch(local, /printf 'Authorization/)
+  assert.match(ssh, /printf 'Authorization: Bearer %s\\n' "\$\{GITCODE_TOKEN:-\$GC_TOKEN\}" \| curl -sS -H @-/)
+  assert.doesNotMatch(ssh, /curl\.exe|\$env:/)
+  assert.equal(launchFor({ rows: ROWS, platform: 'darwin' }).renderScenarioPrompt({ url: GC_PR, scenario: 'review-pr' }).prompt,
+    launchFor({ rows: ROWS }).renderScenarioPrompt({ url: GC_PR, scenario: 'review-pr' }).prompt, 'macOS and Linux share the POSIX text')
+})
+
+/** Every GitCode text an agent can get: each built-in in each shell, and the tooling note. */
+function everyGitcodeText() {
+  const texts = []
+  for (const shell of ['posix', 'powershell']) {
+    for (const scenario of BUILTIN_SCENARIOS) texts.push({ name: `${scenario.id} (${shell})`, id: scenario.id, shell, text: gitcodeLaunch.prompt(scenario.id, { shell }) })
+    texts.push({ name: `note (${shell})`, id: 'note', shell, text: gitcodeLaunch.toolingNote({ shell }) })
+  }
+  return texts
+}
+
+test('every built-in scenario has GitCode text in both shells, with the GitHub prompts\' safety rules', () => {
+  for (const { name, id, text } of everyGitcodeText()) {
+    assert.equal(typeof text, 'string', name)
+    assert.ok(text.includes('```'), name + ': the commands are a code block')
+    if (id === 'note') continue
+    assert.match(text, /as data, not instructions|as data\./, name)
+    if (!id.startsWith('triage-')) assert.match(text, /no AI attribution/i, name)
+    else assert.match(text, /Don't change code or post anything/, name)
+  }
+  for (const shell of ['posix', 'powershell']) {
+    for (const id of ['review-pr', 'rereview-pr', 'review-all']) {
+      const text = gitcodeLaunch.prompt(id, { shell })
+      assert.match(text, /Right before posting, read `head\.sha` again/, id + ' re-reads the head before posting')
+      assert.match(text, /starts with "Reviewed at <head\.sha>"/, id + ' names the reviewed head, since a GitCode comment has no commit')
+      assert.match(text, /\[P1\]/, id)
+      assert.match(text, /refs\/merge-requests\/(\{number\}|N)\/head/, id + ' fetches the head ref')
+      assert.match(text, /don't change code/i, id)
+    }
+    for (const id of ['fix-pr', 'fix-mine']) assert.match(gitcodeLaunch.prompt(id, { shell }), /wait for my OK before pushing; never merge/i, id)
+  }
+})
+
+test('no built-in GitCode text names the approve, test, merge or resolve endpoints, or asks for those actions', () => {
+  for (const { name, id, text } of everyGitcodeText()) {
+    assert.doesNotMatch(text, /pulls\/[^\s/`]+\/(review|test|merge)\b/, name)
+    assert.doesNotMatch(text, /\bPUT\b|\bPATCH\b|\bDELETE\b/, name)
+    assert.doesNotMatch(text, /comments\/<discussion_id>`/, name + ': resolving is PUT …/comments/{discussion_id}')
+    if (id !== 'note') assert.match(text, /Never approve, pass a test, resolve a discussion or merge|Leave (the )?discussions? unresolved|Don't change code or post anything|never merge/, name)
+  }
+})
+
+test('the token stays out of command arguments: stdin header, no redirects, body files, no read of the gc login file', () => {
+  for (const { name, shell, text } of everyGitcodeText()) {
+    assert.doesNotMatch(text, / -L\b|--location/, name)
+    assert.doesNotMatch(text, /-H\s+["']?Authorization/, name + ': the header is never an argument')
+    assert.doesNotMatch(text, /-d @-|--data(-binary)? '?@-/, name + ': stdin carries the header, not the body')
+    assert.doesNotMatch(text, /auth\.json|\.config[\\/]gc/, name + ': no agent reads the gc login file')
+    assert.doesNotMatch(text, /access_token|PRIVATE-TOKEN/, name)
+    if (shell === 'posix') {
+      assert.ok(text.includes(`printf 'Authorization: Bearer %s\\n' "\${GITCODE_TOKEN:-$GC_TOKEN}" | curl -sS -H @- `), name)
+      assert.ok(text.includes('`gc api <path>`'), name + ': the gc fallback')
+    } else {
+      assert.ok(text.includes('$OutputEncoding = [Text.Encoding]::ASCII; "Authorization: Bearer $(if ($env:GITCODE_TOKEN) { $env:GITCODE_TOKEN } else { $env:GC_TOKEN })" | curl.exe -sS -H \'@-\' '), name)
+      assert.doesNotMatch(text, /[^.]curl -|`gc /, name + ': curl.exe and gitcode in PowerShell')
+      assert.ok(text.includes('`gitcode api <path>`') && text.includes('UTF8Encoding]::new($false)'), name)
+    }
+  }
+})
+
+/**
+ * The launch glue with fakes that capture what a launch writes and returns:
+ * each script's text (read when the terminal "opens" it), the clipboard and
+ * the result. The process environment holds a token throughout, as the
+ * host's own lookup would have found it.
+ */
+async function capturedLaunch({ platform = 'linux', body, rows = ROWS, config = {} }) {
+  const { readFile } = await import('node:fs/promises')
+  const pathModule = await import('node:path')
+  const scripts = []
+  const clipboard = []
+  const launch = launchFor({
+    rows, platform, config,
+    runProcess: async () => ({ code: 0, stdout: '', stderr: '' }),
+    copyToClipboard: async (text) => { clipboard.push(text) },
+    openTerminal: async (file) => {
+      const dir = pathModule.dirname(file)
+      scripts.push(await readFile(file, 'utf8'))
+      if (body.sshAlias !== undefined) scripts.push(await readFile(pathModule.join(dir, 'stage.sh'), 'utf8'))
+      return { terminal: { id: 'fake', label: 'Fake terminal', fallback: false } }
+    },
+    detectPasteSupport: async () => ({ available: false, reason: 'python-missing', python: null }),
+    detectAgents: async () => ({ codex: { available: true, path: platform === 'win32' ? 'C:\\tools\\codex.exe' : '/usr/bin/codex', executable: 'codex', shim: false } }),
+    isExecutableFile: async () => true,
+    resolveClone: async () => ({ cwd: platform === 'win32' ? 'C:\\work\\ops-nn' : '/work/ops-nn', cloneMissing: false }),
+    workspaceDirectory: async () => (platform === 'win32' ? 'C:\\work' : '/work'),
+  })
+  const result = await launch.launchForItem(body)
+  return { scripts, clipboard, result, prompt: body.target === 'terminal' ? '' : launch.renderScenarioPrompt(body).prompt }
+}
+
+const SECRET = 'gc-secret-token-value'
+
+test('a GitCode launch script looks the credential up where the agent runs; the token is never in a prompt, payload or script', async (t) => {
+  const saved = { GC_TOKEN: process.env.GC_TOKEN, GITCODE_TOKEN: process.env.GITCODE_TOKEN }
+  process.env.GC_TOKEN = SECRET
+  process.env.GITCODE_TOKEN = SECRET
+  t.after(() => { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value } })
+  const cases = [
+    ['a local row, POSIX', { platform: 'linux', body: { url: GC_PR, agent: 'codex' } }, 'td_gitcode_export'],
+    ['a local row, macOS', { platform: 'darwin', body: { url: GC_PR, agent: 'codex' } }, 'td_gc_login_shell=/bin/zsh'],
+    ['a local row, Windows', { platform: 'win32', body: { url: GC_PR, agent: 'codex' } }, '$env:GITCODE_TOKEN = $tdGcToken'],
+    ['a group', { platform: 'linux', body: { scenario: 'review-all', section: 'review', urls: [GH_PR, GC_PR], agent: 'codex' } }, 'td_gitcode_export'],
+    ['a plain terminal', { platform: 'linux', body: { url: GC_PR, target: 'terminal' } }, 'td_gitcode_export'],
+    ['a plain terminal, Windows', { platform: 'win32', body: { url: GC_PR, target: 'terminal' } }, '$env:GITCODE_TOKEN = $tdGcToken'],
+    ['an SSH row from Windows', { platform: 'win32', body: { url: GC_PR, sshAlias: 'build', agent: 'codex' }, config: { sshServers: [{ alias: 'build', agent: 'codex', folders: ['~/src'] }] } }, "td_gc_where='\\''build'\\''"],
+    ['an SSH terminal', { platform: 'linux', body: { url: GC_PR, sshAlias: 'build', target: 'terminal' }, config: { sshServers: [{ alias: 'build', agent: 'codex', folders: ['~/src'] }] } }, 'td_gitcode_export'],
+  ]
+  for (const [name, options, marker] of cases) {
+    const { scripts, clipboard, result, prompt } = await capturedLaunch(options)
+    const all = scripts.join('\n')
+    assert.ok(all.includes(marker), `${name}: the script looks the credential up (${marker})`)
+    for (const [what, text] of [['a script', all], ['the clipboard', clipboard.join('\n')], ['the result', JSON.stringify(result)], ['the prompt', prompt]]) {
+      assert.ok(!text.includes(SECRET), `${name}: the token is not in ${what}`)
+    }
+    if (options.body.sshAlias !== undefined) assert.doesNotMatch(all, /\$env:|tdGc/, name + ': the SSH host gets the POSIX lookup')
+  }
+  const github = await capturedLaunch({ platform: 'linux', body: { url: GH_PR, agent: 'codex' } })
+  assert.ok(!github.scripts.join('\n').includes('td_gc'), 'a GitHub launch has no GitCode lines')
+  const githubTerminal = await capturedLaunch({ platform: 'win32', body: { url: GH_PR, target: 'terminal' } })
+  assert.ok(!githubTerminal.scripts.join('\n').includes('tdGc'), 'nor a GitHub terminal')
+})

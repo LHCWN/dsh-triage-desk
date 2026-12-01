@@ -1,0 +1,60 @@
+# Triage Desk: the GitCode credential of this Windows machine for an agent
+# launcher (Windows PowerShell 5.1). It follows the host's lookup
+# (forges/gitcode/credential.js): GC_TOKEN, GITCODE_TOKEN and ATOMGIT_TOKEN
+# in this process's environment, then the user's and the machine's
+# ([Environment]::GetEnvironmentVariable(name, 'User' | 'Machine') reads the
+# registry, so a setx made while DSH runs is found), then the gc login file
+# (auth.json in GC_CONFIG_DIR or ~\.config\gc under the user profile, the
+# token of the host's active user); a GC_HOST other than gitcode.com or
+# atomgit.com takes its token from the login file only. The token is set as
+# $env:GITCODE_TOKEN, which the agent inherits, and never printed.
+$tdGcNames = 'GC_TOKEN', 'GITCODE_TOKEN', 'ATOMGIT_TOKEN', 'GC_HOST', 'GC_CONFIG_DIR'
+$tdGcLayers = @(foreach ($tdGcScope in 'Process', 'User', 'Machine') {
+  $tdGcValues = @{}
+  foreach ($tdGcName in $tdGcNames) { $tdGcValues[$tdGcName] = ([string][Environment]::GetEnvironmentVariable($tdGcName, $tdGcScope)).Trim() }
+  [pscustomobject]@{ Where = @{ Process = 'environment'; User = 'user environment'; Machine = 'system environment' }[$tdGcScope]; Values = $tdGcValues }
+})
+$tdGcFirst = { param($name) foreach ($l in $tdGcLayers) { if ($l.Values[$name]) { return $l.Values[$name] } }; '' }
+$tdGcSource = 'none'
+$tdGcToken = ''
+$tdGcHost = & $tdGcFirst 'GC_HOST'
+if ($tdGcHost -eq '') { $tdGcHost = 'gitcode.com' } else {
+  # normalizeHost in credential.js: no host name, no credential.
+  $tdGcHost = $tdGcHost.ToLowerInvariant() -replace '^https?://', '' -replace '/+\z', '' -replace '^www\.', ''
+  if ($tdGcHost -cnotmatch '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{1,5})?\z') { $tdGcHost = '' }
+}
+if ($tdGcHost -eq 'gitcode.com' -or $tdGcHost -eq 'atomgit.com') {
+  :tdGcLayer foreach ($l in $tdGcLayers) {
+    foreach ($tdGcName in $tdGcNames[0..2]) {
+      if ($l.Values[$tdGcName]) { $tdGcToken = $l.Values[$tdGcName]; $tdGcSource = $tdGcName + ' (' + $l.Where + ')'; break tdGcLayer }
+    }
+  }
+}
+if ($tdGcHost -ne '' -and $tdGcToken -eq '') {
+  $tdGcDir = & $tdGcFirst 'GC_CONFIG_DIR'
+  if ($tdGcDir -eq '') { $tdGcDir = Join-Path $env:USERPROFILE '.config\gc' }
+  try {
+    $tdGcAuth = Get-Content -Raw -LiteralPath (Join-Path $tdGcDir 'auth.json') -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+    $tdGcEntry = $null
+    if ($tdGcAuth.hosts) {
+      $tdGcEntry = $tdGcAuth.hosts.PSObject.Properties[$tdGcHost]
+      if (-not $tdGcEntry -and $tdGcHost -eq 'gitcode.com') { $tdGcEntry = $tdGcAuth.hosts.PSObject.Properties['atomgit.com'] }
+    }
+    if ($tdGcEntry -and $tdGcEntry.Value.active_user -is [string] -and $tdGcEntry.Value.users) {
+      $tdGcUser = $tdGcEntry.Value.users.PSObject.Properties[$tdGcEntry.Value.active_user]
+      if ($tdGcUser -and $tdGcUser.Value.token -is [string] -and $tdGcUser.Value.token.Trim() -ne '') {
+        if ($tdGcHost -eq 'gitcode.com' -or $tdGcHost -eq 'atomgit.com') { $tdGcToken = $tdGcUser.Value.token.Trim(); $tdGcSource = 'the gc login' }
+        else { $tdGcSource = 'self-hosted' }
+      }
+    }
+  } catch { }
+}
+if ($tdGcToken -ne '') {
+  $env:GITCODE_TOKEN = $tdGcToken
+  Write-Host ('Triage Desk: the agent gets the GitCode token from ' + $tdGcSource + ' as GITCODE_TOKEN.')
+} elseif ($tdGcSource -eq 'self-hosted') {
+  Write-Host ('Triage Desk: GC_HOST names a self-hosted GitCode (' + $tdGcHost + '); its token is not given to the agent, whose commands call api.gitcode.com.')
+} else {
+  Write-Host 'Triage Desk: no GitCode token found on this computer (GC_TOKEN, GITCODE_TOKEN, ATOMGIT_TOKEN or a gitcode login), so the agent cannot call the GitCode API. Set one, then launch again.'
+}
+Remove-Variable -Name tdGc* -ErrorAction SilentlyContinue

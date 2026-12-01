@@ -36,6 +36,7 @@ import {
   PASTE_WRAPPER_PY,
   FORGE_LAUNCH,
   GITHUB,
+  forgeLaunch,
   parseForgeUrl,
   repoKey,
   sameRepoKey,
@@ -213,6 +214,19 @@ export function createLaunch({
   // shell, a local Windows launch PowerShell 5.1.
   const shellFor = (body) => (platform === 'win32' && body.sshAlias === undefined ? 'powershell' : 'posix')
 
+  /**
+   * The lines a launcher script runs before the agent or shell for the forges
+   * of a launch (`ForgeLaunch.launchEnvironment`, each forge once), such as
+   * GitCode's credential lookup on the machine the agent runs on. `shell` is
+   * the script's, `platform` and `where` the machine's.
+   */
+  const forgeEnvironment = (forgeIds, target) => [...new Set(forgeIds)].flatMap((id) => {
+    const forge = forgeLaunch(id, forges)
+    return forge !== null && typeof forge.launchEnvironment === 'function' ? forge.launchEnvironment(target) : []
+  })
+  /** The forges of a rendered launch: its row's, or its group's. */
+  const renderedForges = (rendered) => (rendered.scope === 'item' ? [rendered.item.forge] : rendered.items.map((item) => item.forge))
+
   const renderPrompt = (scenario, context) => {
     try {
       return buildScenarioPrompt(scenario, { ...context, forges })
@@ -283,7 +297,9 @@ export function createLaunch({
       : (await probeRemoteAgents(server.alias, runProcess))[0]
     if (!agent) throw new LaunchError('unknown-agent', 'choose a supported SSH agent')
     const title = `SSH ${server.alias} · ${agent.label} · ${scenarioTitle(rendered.scenario)}`
-    const { stage, local, mode } = buildSshScripts({ ...server, agent: agent.id }, rendered.prompt, platform, rendered.repo, forges)
+    // The SSH host runs a POSIX shell and resolves its own credential.
+    const environment = forgeEnvironment(renderedForges(rendered), { shell: 'posix', platform: 'linux', where: server.alias })
+    const { stage, local, mode } = buildSshScripts({ ...server, agent: agent.id }, rendered.prompt, platform, rendered.repo, forges, environment)
     const terminal = await openScript({ title, script: local, stage, signal })
     return {
       ok: true, sshAlias: alias, cwd: null, cwdMode: 'ssh', agent,
@@ -299,14 +315,17 @@ export function createLaunch({
     const keys = links.map((link) => repoKey(link.forge, link.slug))
     const repo = keys.every((key) => sameRepoKey(key, keys[0])) ? keys[0] : ''
     const title = 'Triage Desk: ' + (repo || 'Terminal')
+    const linkForges = links.map((link) => link.forge)
     if (body.sshAlias !== undefined) {
       const server = await resolveSshServer(body.sshAlias)
-      const { local, stage } = buildSshShellScripts(server, platform, repo, forges)
+      const environment = forgeEnvironment(linkForges, { shell: 'posix', platform: 'linux', where: server.alias })
+      const { local, stage } = buildSshShellScripts(server, platform, repo, forges, environment)
       const terminal = await openScript({ title: title + ' · ' + server.alias, script: local, stage, signal })
       return { ok: true, mode: 'shell', sshAlias: server.alias, cwdMode: 'ssh', terminal, repo }
     }
     const { cwd, cloneMissing } = repo ? await resolveClone(repo) : { cwd: await workspaceDirectory(), cloneMissing: false }
-    const script = platform === 'win32' ? buildWindowsShellLauncherScript({ cwd }) : buildShellLauncherScript({ cwd, platform })
+    const environment = forgeEnvironment(linkForges, { shell: platform === 'win32' ? 'powershell' : 'posix', platform })
+    const script = platform === 'win32' ? buildWindowsShellLauncherScript({ cwd, environment }) : buildShellLauncherScript({ cwd, platform, environment })
     const terminal = await openScript({ title, script, signal })
     return { ok: true, mode: 'shell', cwd, cwdMode: repo && !cloneMissing ? 'clone' : 'workspace', cloneMissing, terminal, repo }
   }
@@ -406,6 +425,7 @@ export function createLaunch({
     }
     // Best effort and never throws; this launch's own directory is too new to qualify.
     void cleanupStaleTempDirs()
+    const environment = forgeEnvironment(renderedForges(rendered), { shell: windows ? 'powershell' : 'posix', platform })
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'triage-desk-'))
     let opened
     try {
@@ -424,7 +444,7 @@ export function createLaunch({
         await fs.writeFile(promptFile, sanitizePastePrompt(prompt), 'utf8')
         await fs.writeFile(wrapperFile, windows ? PASTE_WRAPPER_CS : PASTE_WRAPPER_PY, 'utf8')
         script = windows
-          ? buildWindowsPasteLauncherScript({ cwd: clonePath, title: windowTitle, bareCommand: bareCommand(), wrapperFile, promptFile })
+          ? buildWindowsPasteLauncherScript({ cwd: clonePath, title: windowTitle, bareCommand: bareCommand(), wrapperFile, promptFile, environment })
           : buildPasteLauncherScript({
               cwd: clonePath,
               title: windowTitle,
@@ -434,6 +454,7 @@ export function createLaunch({
               promptFile,
               binDir,
               platform,
+              environment,
             })
       } else if (windows && mode === 'draft') {
         const promptFile = path.join(tempDir, 'prompt.txt')
@@ -444,12 +465,13 @@ export function createLaunch({
           agentCommand: draftCommand,
           promptFile,
           draftFlag: agent.draftFlag,
+          environment,
         })
       } else if (windows) {
-        script = buildWindowsClipboardLauncherScript({ cwd: clonePath, title: windowTitle, bareCommand: bareCommand() })
+        script = buildWindowsClipboardLauncherScript({ cwd: clonePath, title: windowTitle, bareCommand: bareCommand(), environment })
       } else if (mode === 'draft') {
         const command = buildDraftCommand(draftCommand, prompt, agent.draftFlag)
-        script = buildDraftLauncherScript({ cwd: clonePath, title: windowTitle, command, binDir, platform })
+        script = buildDraftLauncherScript({ cwd: clonePath, title: windowTitle, command, binDir, platform, environment })
       } else {
         script = buildClipboardLauncherScript({
           cwd: clonePath,
@@ -457,6 +479,7 @@ export function createLaunch({
           bareCommand: bareCommand(),
           binDir,
           platform,
+          environment,
         })
       }
       await writeLauncherScript(launcherFile, script)

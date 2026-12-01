@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { AGENT_PRESETS } from './agents.js'
 import { agentExecutable, shellQuote } from './agent-command.js'
+import { environmentLines } from './common.js'
 import { FORGE_LAUNCH, repoKey } from './forges.js'
 import { PASTE_WRAPPER_PY, sanitizePastePrompt } from './paste-wrapper.js'
 
@@ -60,10 +61,17 @@ export async function configuredSshHosts(home = os.homedir()) {
   return [...aliases].sort()
 }
 
-export function sshAgentProbe(alias) {
+/**
+ * The SSH host check: `__td_agent__<id>` for each preset agent found, then,
+ * for each of `forges` with a `credentialCheck`, its line
+ * (`__td_credential__<forge>`, a tab, `present` or `missing`; never a value).
+ */
+export function sshAgentProbe(alias, forges = []) {
   if (!SSH_ALIAS.test(alias)) throw new Error('Invalid SSH host alias')
+  const checks = forges.flatMap((forge) => (typeof forge.credentialCheck === 'function' ? forge.credentialCheck() : []))
   const probe = environment + '\nfor agent in ' + SSH_AGENTS.map(({ id }) => id).join(' ') +
-    '; do if agent_available "$agent"; then printf "__td_agent__%s\\n" "$agent"; fi; done'
+    '; do if agent_available "$agent"; then printf "__td_agent__%s\\n" "$agent"; fi; done' +
+    (checks.length > 0 ? '\n' + checks.join('\n') : '')
   return ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', alias, 'sh -c ' + shellQuote(probe)]
 }
 
@@ -137,7 +145,7 @@ export function normalizeSshServers(input, strict = false) {
  * terminal, and the (possibly 16k Unicode characters) draft off the local
  * command line, including PowerShell 5.1's native argument conversion.
  */
-export function buildSshScripts(server, prompt, platform, repo = '', forges = FORGE_LAUNCH) {
+export function buildSshScripts(server, prompt, platform, repo = '', forges = FORGE_LAUNCH, forgeLines = []) {
   const preset = AGENT_PRESETS.find((entry) => entry.id === server.agent)
   if (!preset) throw new Error('unknown remote agent')
   const alternatives = AGENT_PRESETS.filter((entry) => entry.id !== preset.id && server.alternatives?.includes(entry.id))
@@ -152,6 +160,7 @@ export function buildSshScripts(server, prompt, platform, repo = '', forges = FO
     'paste_allowed=' + (pasteAllowed ? 'yes' : 'no'),
     'set -- ' + alternatives.map(executable).join(' '),
     environment, selectAgent,
+    ...environmentLines(forgeLines),
     "trap ':' INT",
     'case "$agent" in',
   ]
@@ -194,9 +203,9 @@ function sshWorkingFolder(server, repo, forges) {
   ]
 }
 
-export function buildSshShellScripts(server, platform, repo, forges = FORGE_LAUNCH) {
+export function buildSshShellScripts(server, platform, repo, forges = FORGE_LAUNCH, forgeLines = []) {
   // An exported Bash SHELLOPTS must not carry staging's errexit/nounset into the user's shell.
-  const remote = [...sshWorkingFolder(server, repo, forges), 'set +eu', '"${SHELL:-/bin/sh}" -i || :']
+  const remote = [...sshWorkingFolder(server, repo, forges), ...environmentLines(forgeLines), 'set +eu', '"${SHELL:-/bin/sh}" -i || :']
   return sshTransport(server, remote, platform, 'shell')
 }
 
