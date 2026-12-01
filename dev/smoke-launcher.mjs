@@ -1048,7 +1048,7 @@ check('focus plan raises an existing tab only when the platform can', () => {
   assert.equal(focusTerminalPlan('darwin', { iterm: true }), null, 'no title means no focus')
 })
 
-check('terminal opener plan uses Windows Terminal tabs and a cmd fallback', () => {
+check('terminal opener plan uses Windows Terminal tabs and a PowerShell window fallback', () => {
   const scriptPath = 'C:\\Temp\\triage-desk\\launch.ps1'
   const wtPath = 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe'
   const tab = openTerminalPlan('win32', { scriptPath, title: 'Triage Desk: repo', wt: wtPath })
@@ -1071,10 +1071,11 @@ check('terminal opener plan uses Windows Terminal tabs and a cmd fallback', () =
   const window = openTerminalPlan('win32', { scriptPath, title: 'Triage Desk: repo', wt: wtPath, tab: false })
   assert.equal(window.variant, 'window')
   assert.deepEqual(window.argv.slice(0, 6), [wtPath, '-w', '-1', 'new-tab', '--title', 'Triage Desk: repo'])
-  const cmd = openTerminalPlan('win32', { scriptPath, title: 'Triage Desk: repo' })
-  assert.equal(cmd.variant, 'window')
-  assert.deepEqual(cmd.argv.slice(0, 4), ['cmd.exe', '/c', 'start', ''])
-  assert.equal(cmd.argv[cmd.argv.length - 1], scriptPath)
+  // The console fallback never goes through cmd.exe (test/windows-quoting.test.js).
+  const plain = openTerminalPlan('win32', { scriptPath, title: 'Triage Desk: repo' })
+  assert.equal(plain.variant, 'window')
+  assert.deepEqual(plain.argv.slice(0, 4), ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand'])
+  assert.ok(Buffer.from(plain.argv[4], 'base64').toString('utf16le').endsWith(`'-File','${scriptPath}'`))
 })
 
 check('terminal opener plan covers the linux terminal emulators', () => {
@@ -2269,8 +2270,8 @@ check('Windows Terminal arguments escape the ; command separator', () => {
     for (const arg of plan.argv.slice(1)) assert.equal(/^;|[^\\];/.test(arg), false, arg)
     assert.equal(title.split('\\;').join(';'), 'Fix; then \\; review')
   }
-  const cmd = openTerminalPlan('win32', { scriptPath: 'C:\\x.ps1', title: 'a;b' })
-  assert.equal(cmd.argv.includes('a\\;b'), false, 'cmd.exe start has no wt parsing')
+  const plain = openTerminalPlan('win32', { scriptPath: 'C:\\x;y.ps1', title: 'a;b' })
+  assert.equal(Buffer.from(plain.argv[4], 'base64').toString('utf16le').includes('\\;'), false, 'the PowerShell window has no wt parsing')
 })
 
 check('terminal choices are validated against every platform catalog', () => {
@@ -2304,7 +2305,7 @@ check('Ghostty opens a tab, falls back to a window, and is focused by tab title'
   assert.ok(focus.argv[2].includes('if not matched and name of t contains "Triage Desk: \\"x\\" [Codex]" then'))
   assert.equal(focusTerminalPlan('darwin', { title: 't', app: 'terminal' }), null)
   assert.deepEqual(openTerminalPlan('linux', { scriptPath, terminal: '/usr/bin/ghostty' }).argv, ['/usr/bin/ghostty', '-e', scriptPath])
-  assert.deepEqual(openTerminalPlan('win32', { scriptPath: 'C:\\t\\launch.ps1', wt: '' }).argv.slice(0, 4), ['cmd.exe', '/c', 'start', ''],
+  assert.deepEqual(openTerminalPlan('win32', { scriptPath: 'C:\\t\\launch.ps1', wt: '' }).argv.slice(0, 4), ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand'],
     'the PowerShell window choice skips Windows Terminal')
 })
 

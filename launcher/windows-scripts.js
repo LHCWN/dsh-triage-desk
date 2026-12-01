@@ -5,9 +5,16 @@
 import { environmentLines, terminalTitle } from './common.js'
 import { assertDraftFlag, assertSafeAgentCommand, commandWords, promptWord } from './agent-command.js'
 
-/** PowerShell 5.1 single-quoted literal: embedded quotes are doubled. */
+/**
+ * PowerShell 5.1 single-quoted literal. The tokenizer ends a single-quoted
+ * string at `'` and at the typographic quotes U+2018, U+2019, U+201A and
+ * U+201B, and reads any two of them in a row as one literal quote
+ * (PowerShell/PowerShell src/System.Management.Automation/engine/parser:
+ * CharTraits.cs IsSingleQuote, tokenizer.cs ScanStringLiteral), so each is
+ * doubled; dev/smoke-windows.mjs checks every one in the real 5.1.
+ */
 export function windowsQuote(value) {
-  return "'" + String(value).split("'").join("''") + "'"
+  return "'" + String(value).replace(/['\u2018-\u201B]/g, '$&$&') + "'"
 }
 
 function windowsTokens(command) {
@@ -64,11 +71,53 @@ function escapeArgQuotes(value) {
  * such text is expanded there; agent commands are trusted configuration and
  * this form is used only when 5.1 cannot pass an argument at all.
  */
-function windowsCommandLineArg(value) {
+export function windowsCommandLineArg(value) {
   const text = String(value)
   if (text !== '' && !/[\s"]/.test(text)) return text
+  return quotedCommandLineArg(text)
+}
+
+function quotedCommandLineArg(text) {
   return '"' + escapeArgQuotes(text).replace(/(\\+)$/, '$1$1') + '"'
 }
+
+/**
+ * PowerShell's double-quote state on a `--%` line after `text`, starting from
+ * `inQuotes`, or null when a `|` falls outside its quotes. `--%` lasts only to
+ * such a `|`, and any of `"` and U+201C-U+201E toggles the quotes
+ * (PowerShell/PowerShell parser: tokenizer.cs GetVerbatimCommandArgument,
+ * CharTraits.cs IsDoubleQuote; about_Parsing: "effective only until the next
+ * newline or pipeline character").
+ */
+function verbatimQuoteState(text, inQuotes) {
+  let state = inQuotes
+  for (const char of text) {
+    if (/["\u201C-\u201E]/.test(char)) state = !state
+    else if (char === '|' && !state) return null
+  }
+  return state
+}
+
+/**
+ * The `--%` tail for these argument values, or null when PowerShell would cut
+ * it. Each value goes in its windowsCommandLineArg form, or quoted when that
+ * form leaves a `|` outside PowerShell's quotes; the quote count runs on
+ * across arguments.
+ */
+function verbatimTail(values) {
+  let inQuotes = false
+  const forms = []
+  for (const value of values) {
+    const bare = windowsCommandLineArg(value)
+    const form = [bare, quotedCommandLineArg(String(value))].find((candidate) => verbatimQuoteState(candidate, inQuotes) !== null)
+    if (form === undefined) return null
+    inQuotes = verbatimQuoteState(form, inQuotes)
+    forms.push(form)
+  }
+  return forms.join(' ')
+}
+
+const VERBATIM_REFUSAL = 'an argument of the agent command holds a | that PowerShell 5.1 cannot pass'
 
 /**
  * A static argument as PowerShell 5.1 must receive it, or null when only `--%`
@@ -99,7 +148,11 @@ function windowsBareInvocation(bareCommand) {
   if (tokens.length === 0) throw new Error('bare agent command is required')
   const [executable, ...rest] = tokens.map((token) => token.value)
   const args = rest.map(windowsNativeArg)
-  if (args.includes(null)) return '& ' + windowsQuote(executable) + ' --% ' + rest.map(windowsCommandLineArg).join(' ')
+  if (args.includes(null)) {
+    const tail = verbatimTail(rest)
+    if (tail === null) throw new Error(VERBATIM_REFUSAL)
+    return '& ' + windowsQuote(executable) + ' --% ' + tail
+  }
   return ['& ' + windowsQuote(executable), ...args].join(' ')
 }
 
@@ -124,13 +177,20 @@ function windowsDraftInvocationLines(agentCommand, draftFlag) {
   const nativeStatic = [...before, ...after].map(windowsNativeArg)
   const promptArg = prefix === '' ? '$tdArg' : '(' + windowsQuote(prefix) + ' + $tdArg)'
   const normal = [executable, ...before.map(windowsNativeArg), windowsQuote(draftFlag), promptArg, ...after.map(windowsNativeArg)].join(' ')
-  const verbatim = [executable, '--%', ...before.map(windowsCommandLineArg), draftFlag, '%TD_PROMPT_ARG%', ...after.map(windowsCommandLineArg)].join(' ')
-  const verbatimLines = [
+  const tail = verbatimTail([...before, draftFlag, '%TD_PROMPT_ARG%', ...after])
+  // Without a `--%` form, only a prompt that needs one fails, and says so.
+  const verbatimLines = tail === null ? [
+    "  Write-Host 'Triage Desk: PowerShell 5.1 cannot pass this prompt with the agent''s configured arguments. The prompt is on your clipboard.'",
+    '  $global:LASTEXITCODE = 1',
+  ] : [
     "  $env:TD_PROMPT_ARG = " + windowsQuote(prefix) + " + '\"' + ($prompt -replace '(\\\\+)\\z', '$1$1') + '\"'",
-    '  ' + verbatim,
+    '  ' + executable + ' --% ' + tail,
     '  Remove-Item Env:TD_PROMPT_ARG -ErrorAction SilentlyContinue',
   ]
-  if (nativeStatic.includes(null)) return verbatimLines.map((line) => line.slice(2))
+  if (nativeStatic.includes(null)) {
+    if (tail === null) throw new Error(VERBATIM_REFUSAL)
+    return verbatimLines.map((line) => line.slice(2))
+  }
   return [
     '$tdArg = ' + (prefix === '' ? '$prompt' : windowsQuote(prefix) + ' + $prompt'),
     'if (Test-TdQuoted $tdArg) {',
@@ -226,7 +286,7 @@ export function buildWindowsClipboardLauncherScript({ cwd, title, bareCommand, e
  * (about_PowerShell_exe, 5.1: "Accepts a base-64-encoded string version of a
  * command"), so the agent invocation needs no command-line quoting.
  */
-function encodedCommand(script) {
+export function encodedCommand(script) {
   return Buffer.from(script, 'utf16le').toString('base64')
 }
 

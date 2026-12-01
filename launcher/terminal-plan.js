@@ -5,6 +5,7 @@
 
 import path from 'node:path'
 import { asObject } from './common.js'
+import { encodedCommand, windowsCommandLineArg, windowsQuote } from './windows-scripts.js'
 
 /**
  * AppleScript string literal: wrap in double quotes and escape `\` and `"`.
@@ -111,6 +112,29 @@ const WINDOWS_POWERSHELL_ARGV = [
 ]
 
 /**
+ * Argv that opens the launcher in a new PowerShell console window without
+ * cmd.exe, which would run `&`, `|` and `^` in the path and expand `%NAME%`
+ * even inside quotes (a user name may hold them, and the script lives under
+ * that user's %TEMP%). `powershell.exe -EncodedCommand` runs `Start-Process`,
+ * which joins `-ArgumentList` with single spaces and passes the values
+ * without their PowerShell quotes (Start-Process 5.1 docs, -ArgumentList), so
+ * the path goes in its command-line form. `-Verb` selects its
+ * `UseShellExecute` parameter set: ShellExecute opens a new console that has
+ * its own standard handles, not the opener's pipes, so the opener exits at
+ * once and the agent gets the window (PowerShell/PowerShell Process.cs: only
+ * the CreateProcess path, taken for -NoNewWindow, redirection, -Credential or
+ * environment parameters, would hand its handles over). The payload is only
+ * [A-Za-z0-9+/=]: no command line parses it. dev/smoke-windows.mjs runs this
+ * argv for real, with the window left open while the opener returns.
+ */
+function windowsConsoleArgv(scriptPath) {
+  const [exe, ...args] = WINDOWS_POWERSHELL_ARGV
+  const list = [...args, windowsCommandLineArg(scriptPath)].map(windowsQuote).join(',')
+  const script = 'Start-Process -FilePath (Join-Path $PSHOME ' + windowsQuote(exe) + ') -Verb Open -ArgumentList ' + list
+  return ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encodedCommand(script)]
+}
+
+/**
  * Pure plan for opening a terminal: the argv the host spawns plus whether it is
  * a tab or a window attempt. `capabilities` carries `scriptPath`, `title`, the
  * macOS `app` (`terminal`, `iterm` or `ghostty`; the older `iterm: true` still
@@ -149,7 +173,6 @@ export function openTerminalPlan(platform, capabilities = {}) {
 
   if (platform === 'win32') {
     const wt = typeof input.wt === 'string' ? input.wt.trim() : input.wt === true ? 'wt' : ''
-    const powershell = WINDOWS_POWERSHELL_ARGV.slice()
     if (wt !== '') {
       // `;` separates wt commands even inside one argv element ("Commands
       // provide the action, or list of actions separated by semicolons",
@@ -160,7 +183,7 @@ export function openTerminalPlan(platform, capabilities = {}) {
       // `\;` back into `;`. So a literal `;` in the user-editable title (or the
       // script path) is passed as `\;`; a literal `\;` becomes `\\;` → `\;`.
       const wtArg = (value) => value.split(';').join('\\;')
-      const tail = [...powershell, wtArg(scriptPath)]
+      const tail = [...WINDOWS_POWERSHELL_ARGV, wtArg(scriptPath)]
       if (!wantTab) {
         // wt has no `new-window` subcommand (AppCommandlineArgs registers
         // new-tab/nt, split-pane/sp, focus-tab, move-focus, move-pane,
@@ -176,10 +199,7 @@ export function openTerminalPlan(platform, capabilities = {}) {
         variant: 'tab',
       }
     }
-    return {
-      argv: ['cmd.exe', '/c', 'start', '', ...powershell, scriptPath],
-      variant: 'window',
-    }
+    return { argv: windowsConsoleArgv(scriptPath), variant: 'window' }
   }
 
   if (platform === 'linux') {
