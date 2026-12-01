@@ -32,7 +32,7 @@ a named SSH host. The inbox reads GitHub through the signed-in local CLI.
 - **Agent tool**: `triage_desk` gives a DSH agent the same snapshot and can open a terminal on request.
 - **Sources and languages**: personal repositories plus up to 10 organizations; the panel follows the DSH language (English or Chinese).
 - **Large organizations**: organizations as big as `llvm` load in a lighter mode instead of failing ([details](docs/REFERENCE.md#large-sources)).
-- **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review**, and your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, next to GitHub's ([setup](#gitcode-atomgit)).
+- **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review**, your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, and issues assigned to you and unread mentions under **Needs your action**, next to GitHub's ([setup](#gitcode-atomgit)).
 
 <img src="docs/screenshots/reviews.png" width="900" alt="Reviews tab showing a PR with new commits since my review and feedback on my own PRs">
 
@@ -44,7 +44,7 @@ Each feature is described in full in the [reference](docs/REFERENCE.md#inbox).
 ## Requirements
 
 - DeepSeek Harness `0.2.2-rc.2` or newer.
-- **GitHub**, plus optional **GitCode (AtomGit)** review requests and pull requests. GitLab,
+- **GitHub**, plus optional **GitCode (AtomGit)** review requests, pull requests, assigned issues and mentions. GitLab,
   Bitbucket, Gitea, and other code hosts are not supported.
 - The GitHub CLI installed and signed in (`gh auth login`). Private repositories
   need the `repo` scope that `gh auth login` normally grants. Settings shows the
@@ -248,13 +248,15 @@ requests to **Awaiting my review**, and your own open GitCode pull requests to
 **Feedback on my PRs** (comments after your last one), **Ready to merge**
 (every merge gate GitCode reports passes), **Needs your action** (merge
 conflicts) and **CI is failing** (the GitCode Actions runs of the head
-commit). GitHub keeps working as before, and a GitHub-only setup shows nothing
-new apart from a collapsed GitCode line in Settings. Re-reviews, mentions,
-assigned issues and new issues come from GitHub only for now, and CI that an
-external bot reports only through labels or comments isn't read.
+commit). Open issues assigned to you, and mentions from the last 30 days that
+are still unread on GitCode, go to **Needs your action**; snooze a mention you
+answered without opening it there. GitHub keeps working as before, and a GitHub-only setup shows
+nothing new apart from a collapsed GitCode line in Settings. Re-reviews and
+new issues come from GitHub only for now, and CI that an external bot reports
+only through labels or comments isn't read.
 
 1. Create a personal access token on GitCode (AtomGit) with read access to
-   your user, organizations, pull requests and Actions ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).
+   your user, organizations, pull requests, issues, notifications and Actions ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).
 2. Make it available where DSH starts, in one of these ways:
    - export `GITCODE_TOKEN` (or `GC_TOKEN`, or `ATOMGIT_TOKEN`) in your shell
      profile, such as `~/.zshrc`; DSH finds it even when started from the dock

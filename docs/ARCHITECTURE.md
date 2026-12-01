@@ -157,7 +157,7 @@ files `npm pack` ships and fails on a missing one.
   the comments next to the query texts.
 - `forges/gitcode/` — the GitCode adapter, with the capabilities `review`,
   `feedback`, `merge`, `respond` and `ci` (re-review needs review history,
-  #74; mentions and assigned issues, #73): `index.js` (`createGitcodeAdapter`,
+  #74; new issues would need a repository list): `index.js` (`createGitcodeAdapter`,
   whose `cacheTtlMs()` stretches the shared cache time when the last read's
   request count would take timed refreshes past half the hourly budget
   (`REFRESH_SHARE`), and whose `meta.rateLimit` is `{ cost, remaining,
@@ -171,20 +171,27 @@ files `npm pack` ships and fails on a missing one.
   (`createGitcodeClient`, whose `get(path, query, { api })` reads `v5` or
   GitCode Actions' `v8`; `createRequestLimiter` under half of the documented
   per-user limits, with `usedThisHour()`; `gitcodeError` over GitCode's error shapes,
-  `Retry-After`), `scan.js` (`scanGitcode`: `/user`, the two review scopes
-  and `created_by_me` of `/user/pulls`, the organization filter before each
-  list's `MAX_PULLS` cap, then one queue `CONCURRENCY` at a time: review
+  `Retry-After`), `scan.js` (`scanGitcode`, every request `CONCURRENCY` at
+  a time: `/user` and five lists, the two review scopes and `created_by_me`
+  of `/user/pulls`, `/user/issues?filter=assigned&state=open` and unread
+  `type=mention` notifications since `MENTION_WINDOW_DAYS`, the organization
+  filter before each list's cap (`MAX_PULLS`, `MAX_ITEMS`; a failed issue or
+  mention list loses only its rows, and a 403 or 404 from `/notifications`
+  is `mentions-unavailable`), then: review
   requests' details, and for each of the viewer's pull requests, those
   checked longest ago first, its detail, its head commit's pipeline runs and
   its comments newest first until the newest one from a person, bots and
   bot commands skipped (a `truncated-history` limit past 60); `createScanCache`, the
   adapter's comments by `updated_at` and `notes` and its last gate check, so
   a pull request not re-checked keeps its last state with an unknown gate),
-  `facts.js` (`pullFact`; `mergeabilityOf`, every `*_passed` gate but the
+  `facts.js` (`pullFact`; `issueFact` and `mentionFact`, whose kind and
+  number come from the item's link through the adapter's `parseUrl`, since a
+  notification has neither, with `plainText` for its HTML text; `mergeabilityOf`, every `*_passed` gate but the
   viewer's `merged_by_user_passed` plus `status_without_user_auth`, failing
   closed; `checksOf`, each workflow's latest run on the head; `commentFact`;
   `botFlag`, from the login or a `（机器人）` display name; `utcIso`, which
-  reads an ISO time without a zone in GitCode's `+08:00`; identity fields
+  reads an ISO time without a zone in GitCode's `+08:00`, and `gitcodeTime`,
+  which writes one there; identity fields
   only, never an email), `connection.js` (the Settings
   card's state: `checkGitcodeConnection`, `noteGitcodeRead`), `settings.js`
   (`gitcodeSettings`), `links.js` (`parseGitcodeUrl`, both web hosts) and
@@ -802,8 +809,12 @@ binding persist.
     `test/gitcode-fixtures.test.js` asserts the API facts the GitCode
     adapter builds on. `test/fixtures/fake-gitcode.js` answers the adapter's
     requests from them (rejecting a wrong token, an unknown scope or route,
-    comments read oldest first, runs read without `pull_request_id`), with
-    recorded repository list rows standing in for `/user/pulls` rows, the
+    comments read oldest first, runs read without `pull_request_id`,
+    `state=progressing` with its recorded 400, notifications of another type
+    or a `since` in another format), with
+    recorded repository list rows standing in for `/user/pulls` rows and
+    recorded repository issue rows for `/user/issues` rows (`assignedIssue`),
+    mention notifications in the recorded entry shape (`mentionOf`), the
     viewer put into recorded detail roles or made the author for
     `created_by_me` (`myPulls`, `minePulls`), and comments and v8 pipeline
     runs served per pull request.
@@ -816,7 +827,10 @@ binding persist.
     bots, zone-less times, comment caching, re-checks and their order, the
     cap, a refresh at the cap under simulated latency and the read deadline,
     an hour at the shortest interval, and one snapshot store over GitHub and
-    GitCode);
+    GitCode); `test/gitcode-issues-mentions.test.js` assigned issues and
+    mentions (issue-kind IDs, the link parser, read and old notifications,
+    HTML text, one row per item, a missing or forbidden notifications
+    endpoint, the filter before the cap, the shared queue, and the store);
     `test/gitcode-connection.test.js` the card's state as checks and reads
     keep it; `test/gitcode-credential.test.js` the token lookup order and the
     transport against local HTTP servers (Bearer only, a redirect refused

@@ -26,7 +26,7 @@ overview; [ARCHITECTURE.md](ARCHITECTURE.md) maps files and contracts.
 ## Inbox
 
 Triage Desk reads pull requests, issues, reviews, and CI through the signed-in
-GitHub CLI, and, when a token is found, review requests from
+GitHub CLI, and, when a token is found, most of the same from
 [GitCode (AtomGit)](#gitcode-atomgit); other code hosts are not supported. If GitHub is not connected, the
 error notice has a **Sign in to GitHub** action; Settings also shows whether
 `gh` is installed and which account is connected, and its **Sign in to GitHub**
@@ -128,7 +128,7 @@ same way:
 | Awaiting my re-review | Not yet: GitCode has no reviews list ([#74](https://github.com/LHCWN/dsh-triage-desk/issues/74)) |
 | Feedback on my PRs | Your pull requests with a comment from someone else after your last comment |
 | Ready to merge | Your pull requests that aren't drafts and pass every merge gate GitCode reports, with (by default) green CI |
-| Needs your action | Your pull requests with a merge conflict; mentions and assigned issues not yet ([#73](https://github.com/LHCWN/dsh-triage-desk/issues/73)) |
+| Needs your action | Your pull requests with a merge conflict, open issues assigned to you, and mentions from the last 30 days still unread on GitCode |
 | CI is failing | Your pull requests whose head commit has a failed GitCode Actions run |
 | New in your repositories | Not read |
 
@@ -171,19 +171,23 @@ you or the machine.
 **What a refresh reads.**
 
 1. `GET /user`, the account;
-2. `GET /user/pulls` with `state=open&sort=updated&direction=desc` for the
-   scopes `need_my_review` and `need_my_approve` (review requests, merged by
-   pull request) and `created_by_me` (your pull requests), up to 4 pages of
-   50 each (10 pages while organizations are selected or personal
-   repositories are off); pull requests past that are not read
-   (`prs-truncated`);
+2. five lists, newest first, up to 4 pages of 50 each (10 pages while
+   organizations are selected or personal repositories are off); rows past
+   that are not read (`prs-truncated`, `items-truncated`):
+   - `GET /user/pulls` with `state=open&sort=updated&direction=desc` for the
+     scopes `need_my_review` and `need_my_approve` (review requests, merged
+     by pull request) and `created_by_me` (your pull requests);
+   - `GET /user/issues?filter=assigned&state=open&sort=updated_at&direction=desc`,
+     the issues assigned to you;
+   - `GET /notifications?type=mention&state=unread&since=<30 days ago>`, your
+     unread mentions;
 3. the organization filter and the personal toggle, then a cap of 50 review
-   requests and 50 of your pull requests (`prs-truncated`, shown as a limit
-   tagged GitCode). `/user/pulls` has no organization parameter, so the
-   filter is applied first: a few pull requests in a selected organization
-   are shown even behind hundreds of newer ones elsewhere (up to 500 per
-   scope). No repository list is read;
-4. four requests at a time: `GET /repos/{owner}/{repo}/pulls/{number}` for
+   requests, 50 of your pull requests, 50 assigned issues and 50 mentions
+   (`prs-truncated` and `items-truncated`, shown as a limit tagged GitCode).
+   No list has an organization parameter, so the filter is applied first: a
+   few rows in a selected organization are shown even behind hundreds of
+   newer ones elsewhere (up to 500 per list). No repository list is read;
+4. `GET /repos/{owner}/{repo}/pulls/{number}` for
    each review request, because list rows leave the request roles empty;
    then for each of your pull requests its detail (the merge gates: list rows
    don't carry them, and their `mergeable` can be out of date), its pipeline
@@ -192,6 +196,9 @@ you or the machine.
    read again only when the pull request's `updated_at` or comment count
    changed; gates and CI are read on every refresh, because a pipeline can
    finish and a conflict appear without either changing.
+
+Every request of a refresh, the first ones included, goes out at most four
+at a time.
 
 GitCode asks people to act in three roles: reviewer (`assignees` in the API),
 approver (`approval_reviewers`) and tester (`testers`), each with an `accept`
@@ -210,7 +217,10 @@ Where the detail read doesn't name you in any role, the row is shown rather
 than dropped. For your pull requests: whether `status_without_user_auth`
 also leaves out `merge_by_self_passed`, what `ci_state_passed` says for a
 failing pipeline the repository doesn't require, and which events change
-`updated_at` and the comment count.
+`updated_at` and the comment count. For issues and mentions: that an issue
+"in progress" is listed (it should be: see below), what a real mention's
+link and text look like, whether opening it on GitCode marks it read, and
+which token permission `/notifications` needs.
 
 **Your pull requests.**
 
@@ -251,12 +261,42 @@ failing pipeline the repository doesn't require, and which events change
 - Times GitCode sends without a zone are read in its `+08:00`, the zone of
   every time it sends with one.
 
+**Assigned issues and mentions.** Both go to *Needs your action*, counted
+and snoozable like GitHub's. An issue and a pull request with the same
+number in one repository are two rows.
+
+- *Assigned issues* are your open issues. GitCode documents a
+  `state=progressing` for issues "in progress" but rejects it with a 400; "in
+  progress" is a per-project workflow state in a separate field
+  (`issue_state`), while `state` stays `open`, so `state=open` already
+  includes such issues. For the same reason an issue whose workflow state is
+  "done" but that nobody closed is still listed; snooze it.
+- *Mentions* are `type=mention` notifications, which GitCode keeps unread
+  until you read them on GitCode; reading the list doesn't mark them read.
+  Unanswered means unread: GitCode can't tell whether you replied without a
+  read per item, so a mention you answered without opening it on GitCode
+  stays until you snooze it. Read notifications are left out, so a mention
+  you already opened doesn't come back, and so are mentions older than 30
+  days, since GitCode can't say whether their item is still open.
+- A notification has no item number or kind. The row comes from its link
+  (`…/issues/<n>` or `…/merge_requests/<n>`, nested owners included); a link
+  to anything else, such as a commit or an organization page, is skipped.
+  The row's title is the notification's text with its HTML removed, and its
+  author is the person who mentioned you.
+- Several mentions of one item are one row, at the newest. A mention of an
+  issue or pull request that is already in *Needs your action* (assigned to
+  you, or your pull request in conflict) adds no second row.
+- The notifications endpoint was added to GitCode's API on 2026-11-24. When
+  it answers 404 (missing) or 403 (the token may not read it), mentions are
+  hidden with a warning, GitCode is marked incomplete, and its other rows
+  stay. Any other failed issue or mention read also hides only its own rows.
+
 **Request budget and rate limits.** GitCode documents 400 requests a minute
 and 4,000 an hour per user, shared by everything that uses the token. Its
 answers carry no rate-limit headers, so Triage Desk counts its own requests
 and stays under half of each limit (200 a minute, 2,000 an hour), refreshes
-and **Check again** together. A refresh is 4 requests, plus one per review
-request and two or three per pull request of yours: 35 to 45 for 10 of
+and **Check again** together. A refresh is 6 requests, plus one per review
+request and two or three per pull request of yours: 37 to 47 for 10 of
 each, about 15 seconds. With 50 of each the first refresh is about 210
 requests, more than the 45-second read deadline allows. Timed refreshes plan for at most 1,000
 requests an hour: when a refresh costs more than the shared cache time
@@ -282,7 +322,7 @@ It tells these states apart, and opens itself for all but the first:
 |---|---|
 | Not connected | No token was found |
 | Token rejected | GitCode answered 401: the token expired, was revoked or is wrong |
-| Permission missing | GitCode answered 403; the card names the permission (`all_pr`, `all_user` or `all_groups`). The fewest permissions that work are to be confirmed from real use. A token that may not read GitCode Actions (`all_action`) still connects; each refresh then warns once and shows no CI for your pull requests, so none is ready to merge |
+| Permission missing | GitCode answered 403; the card names the permission (`all_pr`, `all_user` or `all_groups`). The fewest permissions that work are to be confirmed from real use. A token that may not read GitCode Actions (`all_action`) still connects; each refresh then warns once and shows no CI for your pull requests, so none is ready to merge. Likewise a token that may not read issues (`all_issue`) or notifications still connects, and each refresh warns and shows no assigned issues or no mentions |
 | Rate limited | GitCode answered 429, or the budget is used up; the card says until when |
 | Can't reach GitCode | No answer, a timeout or a DNS failure |
 | Error | Any other answer, such as a server error or a refused redirect |
@@ -938,9 +978,9 @@ separate `Limits:` line. Warning codes: `source-degraded`,
 - **Forges**: GitHub is read by a forge adapter in `forges/github/` and
   GitCode by one in `forges/gitcode/`; each turns its answers into
   forge-neutral facts, and the section rules in `classify.js` read only those
-  facts. GitCode supplies review requests and your pull requests' feedback,
-  ready to merge, conflict and CI rows, and its rows can't launch an agent
-  yet.
+  facts. GitCode supplies review requests, your pull requests' feedback,
+  ready to merge, conflict and CI rows, and assigned issues and mentions; it
+  shows no re-reviews or new issues, and its rows can't launch an agent yet.
 - **GitCode network**: requests use Node's `fetch`, which does not use
   `HTTPS_PROXY`; behind a proxy that GitCode needs, the card shows "Can't
   reach GitCode". Whether DSH's bundled Node and a corporate certificate
@@ -1080,7 +1120,7 @@ Checks:
   GitHub quota, so it is not part of `npm run check` or CI.
 - `npm run smoke:host:gitcode`: **live, opt-in only**. Looks the GitCode token
   up as the host does, checks the connection as Settings does and reads the
-  review requests and your pull requests once (GET only). It prints the connection state, where the
+  review requests, your pull requests, assigned issues and mentions once (GET only). It prints the connection state, where the
   token came from and counts, never the token, the login or an email, and
   fails when the token or an email reaches the result. Not part of
   `npm run check` or CI.
