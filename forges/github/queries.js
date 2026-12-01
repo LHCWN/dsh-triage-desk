@@ -106,7 +106,7 @@ fragment AttentionPR on PullRequest {
   comments(last: $commentWindow) {
     totalCount
     pageInfo { hasPreviousPage }
-    nodes { author { login } createdAt body }
+    nodes { author { __typename login } createdAt body }
   }
   reviewThreads(last: $threadWindow) {
     pageInfo { hasPreviousPage }
@@ -114,7 +114,7 @@ fragment AttentionPR on PullRequest {
       comments(last: $threadCommentWindow) {
         pageInfo { hasPreviousPage }
         nodes {
-          author { login }
+          author { __typename login }
           createdAt
           body
           replyTo { author { login } }

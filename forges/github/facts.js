@@ -138,10 +138,18 @@ function mergeabilityOf(pr) {
 /** GitHub's review decision as the review verdict: no decision (no review required) is not an approval. */
 const approvedOf = (pr) => pr.reviewDecision === 'APPROVED'
 
-/** Records the `last:` windows that left older reviews, comments or threads unread. */
+/**
+ * Records the `last:` windows that left older reviews, comments or threads
+ * unread, and the comment windows that held only bots' comments: the
+ * classifier ignores those, so a person's older comment there goes unseen.
+ */
 export function countTruncated(pr, truncated) {
   if (hasOlder(pr.reviews)) truncated.reviews += 1
-  if (hasOlder(pr.comments)) truncated.comments += 1
+  if (hasOlder(pr.comments)) {
+    truncated.comments += 1
+    const read = nodesOf(pr.comments)
+    if (read.length > 0 && read.every((comment) => comment.author && comment.author.__typename === 'Bot')) truncated.botComments += 1
+  }
   if (hasOlder(pr.reviewThreads)) truncated.threads += 1
   for (const thread of nodesOf(pr.reviewThreads)) {
     if (hasOlder(thread.comments)) truncated.threads += 1

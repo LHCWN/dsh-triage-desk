@@ -283,8 +283,7 @@ files `npm pack` ships and fails on a missing one.
     (unknown). Timestamps are UTC ISO strings; each adapter converts what its
     API returns. The adapter sets the bot flag. A comment from a bot is
     ignored, neither feedback nor the viewer's reply, unless the bot is one
-    of the viewer's logins (GitHub's comments carry no bot flag, so all of
-    them count as people's).
+    of the viewer's logins.
   - A pull request's `requests` each have a `role` (`reviewer`, `approver`,
     `tester`, `assignee`; GitHub's are all `reviewer`) and a `state`
     (`pending`, `accepted`, `null`). Only an accepted request is closed. A
@@ -914,7 +913,9 @@ binding persist.
     payloads, shared with `dev/smoke-snapshot.mjs`. It answers by GraphQL
     operation name (`ViewerSources`, `PullSearch`, `IssueSearch`,
     `PullSearchPage`, `BranchScan`, `ContributedRepos`, `BranchScanRepo`) and
-    rejects queries with unused or undeclared variables. `githubSnapshot`
+    rejects queries with unused or undeclared variables. Like GitHub, its
+    pull request search answers carry a review or comment author's
+    `__typename` only when the query selects it. `githubSnapshot`
     builds a snapshot through the GitHub adapter; `everySection()` answers
     with a row in every section.
   - `test/helpers/forge-contract.js`, `test/forge-contract.test.js` and
@@ -1009,10 +1010,11 @@ binding persist.
   - `test/snapshot.test.js` — characterization tests: the GitHub adapter's
     snapshot with the clock pinned (`mock.timers`, `Date` only) and fixed fixture dates, covering
     every section, the limit and degradation warnings, item and branch IDs,
-    and the source keys of `profiles`. Each case but the ID-rule check compares
+    and the source keys of `profiles`. Each case but the ID-rule and
+    bot-comment checks compares
     the whole snapshot (minus `meta.durationMs`) and the source keys with a
-    file in `test/pinned/` by `assert.deepStrictEqual`; the ID-rule check
-    asserts the rules directly. A query the fake `gh` rejects, or an answer
+    file in `test/pinned/` by `assert.deepStrictEqual`; those two assert
+    directly. A query the fake `gh` rejects, or an answer
     that throws, fails the case instead of showing up as a degraded source.
   - `npm run test:update` rewrites the pinned files (`UPDATE_PINNED=1`, refused
     on CI; extra arguments go to `node --test`, and without a test file among

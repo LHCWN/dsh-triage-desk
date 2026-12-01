@@ -66,7 +66,15 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
 - **Feedback on my PRs** includes requested changes and new comments, including
   inline replies, on your PRs and drafts. Open the PR conversation from its title or use
   the agent button to draft a reply. Requested changes also link to the files. An approval alone creates no
-  feedback task.
+  feedback task. A comment from a bot account (GitHub's `Bot` author type) is
+  neither feedback nor your reply, with either *Count bot reviews as mine*
+  setting: CI notices posted on every push ask nothing of you and don't answer
+  anyone. A bot that is an ordinary user account (a machine user such as
+  `ci-bot`) still counts on GitHub. If your agent replies through a GitHub
+  App, add its login to `meLogins`, with or without the `[bot]` suffix, so
+  its replies count as yours. When the comments read are all from bots,
+  the `truncated-history` warning says so: a person's older comment wasn't
+  read.
 - **Ready to merge**: your non-draft PRs that are approved, mergeable, and (by
   default) green. PRs GitHub marks `BLOCKED` are excluded even when approval and
   checks pass.
@@ -311,13 +319,12 @@ refresh.
   in your name when a push changes the commented line, is not an answer.
   Comments made only of slash commands for GitCode's
   bots (`/lgtm`, `/approve`, `/retest`, `/compile` and the like), yours
-  included, are neither feedback nor a reply. GitCode has no bot flag, so an
-  account counts as a bot when its login contains `bot` or `robot` as a word
-  between separators (`ci-bot-a`, `robot-c`, `cann_robot`) or its display
-  name ends in `（机器人）`. A bot's comment is ignored with either *Count bot
-  reviews as mine* setting: CI notices posted on every push ask nothing of
-  you and don't answer anyone. If your agent replies through a bot account,
-  add that login to `forges.gitcode.meLogins` so its replies count as yours.
+  included, are neither feedback nor a reply. A bot's comment is ignored as
+  on GitHub, but GitCode has no bot flag, so an account counts as a bot when
+  its login contains `bot` or `robot` as a word between separators
+  (`ci-bot-a`, `robot-c`, `cann_robot`) or its display name ends in
+  `（机器人）`. If your agent replies through a bot account, add that login to
+  `forges.gitcode.meLogins` so its replies count as yours.
   Comments are read with their threads up to 150 threads, newest first by
   when the thread started; on a longer pull request the refresh notes that
   older threads weren't read (`truncated-history`), since one of them may
@@ -1063,7 +1070,7 @@ Fields:
 | `refreshSeconds` | `1200` | Panel auto-refresh interval, 15–3600 s (the form's **Custom…** option takes minutes, 1–60) |
 | `ttlMs` | `max(refreshSeconds, 600)` s, capped at 1 h | Host snapshot cache lifetime |
 | `requireGreenChecks` | `true` | List under "Ready to merge" only with green checks or no checks (pending/red are excluded). A GitCode pull request whose required pipeline hasn't passed (`ci_state_passed`) is excluded with either setting |
-| `includeBotReviews` | `false` | Count reviews from bot accounts as yours on the PRs your searches return. GitCode has no reviews; its comments from accounts recognised as bots are ignored with either setting |
+| `includeBotReviews` | `false` | Count reviews from bot accounts as yours on the PRs your searches return. GitCode has no reviews. Comments from bot accounts are ignored with either setting |
 | `agents` | installed agents | Agent list (up to 12): `{ id, label, command }`; an empty `command` on a known agent id means its current default; otherwise `command` contains exactly one unquoted `{prompt}` after the executable, as its own word or after `--flag=` (see [Agents](#agents)). Unset, the menu shows the known CLIs that are installed; editing the list in Settings saves it |
 | `defaultAgent` | `dsh` | What a launch opens unless another target is picked: `dsh` (a new DSH chat) or an agent id. An agent that cannot start opens a DSH chat instead, and Settings says so. Launches the host runs (the agent tool) cannot open DSH and use the first installed agent |
 | `terminal` | `auto` | Terminal for launches: `auto` or one of `terminal`, `iterm`, `ghostty`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `alacritty`, `xterm`, `windows-terminal`, `console` (see [Choosing a terminal](#choosing-a-terminal)) |
