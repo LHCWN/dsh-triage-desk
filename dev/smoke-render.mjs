@@ -1488,6 +1488,7 @@ for (const [edited, early] of [[false, false], [true, false], [false, true]]) {
   assert.deepEqual(flattenTree(head().props.children), ['launch.opening'], 'an SSH launch shows the busy head while it runs')
   assert.equal(openButton().props.disabled, true, 'Open is disabled while the SSH launch runs')
   harness.host.pendingLaunches.shift()()
+  harness.host.holdLaunches = false
   await harness.flush()
   assert.equal(harness.store.get().openMenu, null, 'a successful SSH launch closes the menu')
   assert.ok(harness.store.get().toast, 'a successful SSH launch shows its toast')
@@ -1931,6 +1932,7 @@ for (const trimmed of [null, { shown: 1, total: 2 }]) {
   harness.click(menuAction(harness, 'launch.prepare'))
   await harness.flush()
   assert.equal(harness.launches[0].body.urls.length, 2)
+  assert.equal(harness.store.get().openMenu, null, 'a successful SSH launch closes the section menu')
   assert.equal(harness.store.get().toast.text,
     'launch.sshConnecting:build,Claude Code' + 'launch.terminalFallback' + (trimmed ? 'launch.trimmed:1,2' : ''),
     'SSH confirmation names the destination, flags the terminal fallback and keeps the trimmed count')
