@@ -176,7 +176,7 @@ await check('new inline reviewer replies need action until the author answers', 
     pr.reviewDecision = 'APPROVED'
     // An older approval must not suppress a newer inline follow-up.
     pr.reviews.nodes = [{ author: { login: 'reviewer' }, state: 'APPROVED', submittedAt: '2026-01-01T09:30:00Z' }]
-    const comment = (login, at) => ({ author: { login }, createdAt: `2026-01-01T${at}:00Z`, body: 'Please check this' })
+    const comment = (login, at) => ({ author: { __typename: 'User', login }, createdAt: `2026-01-01T${at}:00Z`, body: 'Please check this' })
     const comments = [comment(ME, '10:00'), comment('reviewer', '11:00')]
     if (answered) comments.push(comment(ME, '12:00'))
     pr.reviewThreads.nodes = [{ comments: { nodes: comments } }]
@@ -208,11 +208,11 @@ await check('unanswered reviewer comments on my drafts appear in Feedback', asyn
     pr.reviews.nodes = [{ author: { login: 'reviewer' }, state: 'APPROVED', submittedAt: '2026-01-01T10:00:00Z' }]
     return pr
   }
-  const reviewerComment = { author: { login: 'reviewer' }, createdAt: '2026-01-01T11:00:00Z', body: 'Please clarify the behavior on empty input.' }
+  const reviewerComment = { author: { __typename: 'User', login: 'reviewer' }, createdAt: '2026-01-01T11:00:00Z', body: 'Please clarify the behavior on empty input.' }
   const outstanding = approvedDraft(110)
   outstanding.comments.nodes = [reviewerComment]
   const answered = approvedDraft(111)
-  answered.comments.nodes = [reviewerComment, { author: { login: ME }, createdAt: '2026-01-01T12:00:00Z', body: 'Added an example.' }]
+  answered.comments.nodes = [reviewerComment, { author: { __typename: 'User', login: ME }, createdAt: '2026-01-01T12:00:00Z', body: 'Added an example.' }]
   const conflictOnly = approvedDraft(113)
   conflictOnly.mergeable = 'CONFLICTING'
   const prs = [outstanding, answered, approvedDraft(112), conflictOnly]
@@ -229,7 +229,7 @@ await check('unanswered reviewer comments on my drafts appear in Feedback', asyn
 await check('an author mention in the comment markdown asks for re-review, but not inside code or a quote', async () => {
   const reviewed = (number, body) => {
     const pr = pull({ number, headOid: 'h' + number, headAt: '2026-01-01T09:00:00Z', review: { at: '2026-01-01T10:00:00Z', oid: 'h' + number } })
-    pr.comments.nodes = [{ author: { login: 'author' }, createdAt: '2026-01-01T11:00:00Z', body }]
+    pr.comments.nodes = [{ author: { __typename: 'User', login: 'author' }, createdAt: '2026-01-01T11:00:00Z', body }]
     return pr
   }
   const prs = [
@@ -1285,7 +1285,7 @@ await check('group re-review drafts give the reason for each pull request', asyn
     number: 179, headOid: 'same', headAt: '2026-01-01T09:00:00Z', review: { at: '2026-01-01T10:00:00Z', oid: 'same' },
   })
   reply.comments.nodes = [{
-    author: { login: 'author' }, createdAt: '2026-01-01T11:00:00Z', body: '@me, can you clarify this comment?',
+    author: { __typename: 'User', login: 'author' }, createdAt: '2026-01-01T11:00:00Z', body: '@me, can you clarify this comment?',
   }]
   const changed = pull({
     number: 180, headOid: 'new', headAt: '2026-01-01T11:00:00Z', review: { at: '2026-01-01T10:00:00Z', oid: 'old' },

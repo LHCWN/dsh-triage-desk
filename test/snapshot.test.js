@@ -12,6 +12,7 @@ import { SECTION_IDS } from '../classify.js'
 import { normalizeSettings } from '../settings.js'
 import {
   aliasOf,
+  comment,
   connection,
   contributed,
   everySection,
@@ -73,6 +74,27 @@ test('every section: review, rereview, feedback, merge, respond, ci and issues',
   assert.deepEqual(result.snapshot.sections.map((section) => section.id), SECTION_IDS)
   for (const section of result.snapshot.sections) assert.ok(section.items.length > 0, `${section.id} has an item`)
   assertPinned('every-section', result)
+})
+
+test('a bot\'s comment or thread comment on my pull request is no feedback', async () => {
+  // everySection: a CI notice on #6, a bot's thread comment after my reply on #8.
+  const { snapshot } = await build(everySection())
+  assert.deepEqual(snapshot.sections.find((section) => section.id === 'feedback').items.map((item) => item.number), [5])
+})
+
+test('a GitHub App named in meLogins, with its [bot] suffix, replies as me', async () => {
+  // everySection's #8: my thread comment at 10:00, then lint-bot's at 11:00.
+  const { snapshot } = await build(everySection(), { meLogins: ['lint-bot[bot]'] })
+  const failing = snapshot.sections.find((section) => section.id === 'ci').items.find((item) => item.number === 8)
+  assert.deepEqual(failing.lastActivity, { kind: 'comment', author: null, at: '2026-01-06T11:00:00Z', mine: true })
+})
+
+test('a comment window of bots only says so in the history warning', async () => {
+  const own = pr({ number: 61, headOid: 'h61', repo: 'me/app', author: ME })
+  own.comments = { pageInfo: { hasPreviousPage: true }, nodes: [comment('ci-bot', '2026-01-06T12:00:00Z', 'Preview deployed', 'Bot')] }
+  const { snapshot } = await build({ prs: (login) => (login === ME ? [own] : []) })
+  const warning = snapshot.warnings.find((entry) => entry.code === 'truncated-history')
+  assert.match(warning.message, /older comments on 1 pull request \(on 1, every comment read was from a bot\)/)
 })
 
 test('item IDs, branch IDs and source keys follow their rules', async () => {

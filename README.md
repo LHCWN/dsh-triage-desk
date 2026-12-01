@@ -23,7 +23,7 @@ signed-in local CLI and, once you add a token, GitCode through its API.
 
 ## What it shows
 
-- **Reviews** shows whose turn it is on a PR. **Awaiting my review** lists direct or team requests for PRs you have yet to review. **Awaiting my re-review** offers a pass over changes and replies since your review when the author re-requests you (even on the same commit), pushes new commits, or replies to you. A pending team request follows the PR into re-review after new commits. **Feedback on my PRs** lists comments and requested changes on your PRs, including drafts. Open the PR from its title or use the agent button to draft a reply. Requested changes also link to the changed files.
+- **Reviews** shows whose turn it is on a PR. **Awaiting my review** lists direct or team requests for PRs you have yet to review. **Awaiting my re-review** offers a pass over changes and replies since your review when the author re-requests you (even on the same commit), pushes new commits, or replies to you. A pending team request follows the PR into re-review after new commits. **Feedback on my PRs** lists comments and requested changes on your PRs, including drafts; comments from bots (GitHub Apps, and GitCode accounts recognised by name) don't count. Open the PR from its title or use the agent button to draft a reply. Requested changes also link to the changed files.
 - **Ready to merge** lists your mergeable PRs that have approval or need none. By default, checks must pass or be absent. A PR with failing checks appears under *CI is failing*. Once its checks pass, it enters *Ready to merge* on the next refresh if otherwise eligible.
 - **Needs your action**: merge conflicts, assigned issues, and unanswered mentions.
 - **CI is failing**: red checks on your PRs, on default branches you maintain, and on branches whose latest commit you authored in the last week.
@@ -298,9 +298,9 @@ computer: DSH never saves it, and it is sent only to the GitCode API.
 Once connected, the card shows the account, where the token came from, an
 organization filter (none checked means every organization) and the personal
 repositories toggle. It tells a missing token, a rejected or expired token, a
-missing permission, a rate limit and an unreachable GitCode apart. Comments
-from accounts recognised as bots, and slash commands such as `/retest`, are
-neither feedback nor a reply. With
+missing permission, a rate limit and an unreachable GitCode apart. GitCode
+has no bot flag, so bots are recognised by their names, and slash commands
+such as `/retest` are neither feedback nor a reply. With
 sources of both forges, source chips read "GitCode · cann" and rows show a small
 forge mark.
 

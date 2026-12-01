@@ -91,7 +91,7 @@ function uniqueIgnoringCase(values) {
 export async function scanGithub({ settings, transport, clock, profiles, signal }) {
   const gh = { transport, settings, clock }
   const warnings = []
-  const truncated = { reviews: 0, comments: 0, threads: 0, search: 0 }
+  const truncated = { reviews: 0, comments: 0, botComments: 0, threads: 0, search: 0 }
   const meta = { calls: [], rateLimit: null }
 
   const viewerResult = await ghGraphql(gh, VIEWER_QUERY, {}, { signal })
@@ -134,7 +134,10 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
     throw new ForgeError('no-sources', 'no sources are enabled; add an organization or enable personal repositories')
   }
 
-  const meLogins = new Set([viewerLogin, ...settings.meLogins].filter(Boolean))
+  // GraphQL names a GitHub App's bot without the `[bot]` its web pages and
+  // REST API add (`github-actions`, not `github-actions[bot]`), so an alias
+  // copied from a page still matches its comments.
+  const meLogins = new Set([viewerLogin, ...settings.meLogins.map((login) => login.replace(/\[bot\]$/i, ''))].filter(Boolean))
   const issueCutoff = new Date(clock.now() - NEW_ISSUE_WINDOW_DAYS * 86_400_000)
     .toISOString()
     .slice(0, 10)
@@ -632,7 +635,10 @@ export async function scanGithub({ settings, transport, clock, profiles, signal 
   if (truncatedTotal > 0) {
     const parts = []
     if (truncated.reviews > 0) parts.push(`older reviews on ${counted(truncated.reviews, 'pull request', 'pull requests')}`)
-    if (truncated.comments > 0) parts.push(`older comments on ${counted(truncated.comments, 'pull request', 'pull requests')}`)
+    if (truncated.comments > 0) {
+      const bots = truncated.botComments > 0 ? ` (on ${truncated.botComments}, every comment read was from a bot)` : ''
+      parts.push(`older comments on ${counted(truncated.comments, 'pull request', 'pull requests')}${bots}`)
+    }
     if (truncated.threads > 0) parts.push(`older review threads on ${counted(truncated.threads, 'pull request', 'pull requests')}`)
     if (truncated.search > 0) parts.push(`more search results in ${counted(truncated.search, 'source', 'sources')}`)
     warnings.push(limitWarning('truncated-history', null, {},

@@ -306,8 +306,7 @@ export function classifyForges(forges, settings, now) {
     const otherReviews = reviews.filter((review) => review.author && !isMineAuthor(review.author))
     // A comment from a known bot is ignored: CI notices on every push ask
     // nothing of me and answer nobody. A bot account that acts for me is one
-    // of my logins. GitHub's comments carry no bot flag, so all of them
-    // count as people's.
+    // of my logins.
     const otherComments = comments.filter((comment) => comment.author && !isMe(comment.author) && !isBot(comment.author))
     // Each other reviewer's latest approving, change-requesting or dismissed
     // review decides whether they approve (a later comment does not withdraw

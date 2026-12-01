@@ -11,6 +11,7 @@
  */
 import assert from 'node:assert/strict'
 import { systemClock } from '../../forges/contract.js'
+import { nodesOf } from '../../forges/github/facts.js'
 import { createGithubAdapter } from '../../forges/github/index.js'
 import { composeSnapshot, readOutcome } from '../../snapshot.js'
 
@@ -147,6 +148,59 @@ function validateQuery(query, vars) {
 }
 
 /**
+ * The selection set of `field` at the top level of `text` (a field of the
+ * selection, not of a nested one), braces matched; '' without one.
+ */
+function selectionOf(text, field) {
+  const word = new RegExp(`^${field}(?!\\w)`)
+  for (let index = 0, depth = 0; index < text.length; index += 1) {
+    if (text[index] === '{') depth += 1
+    else if (text[index] === '}') depth -= 1
+    else if (depth === 0 && !/[\w$]/.test(text[index - 1] || '') && word.test(text.slice(index))) {
+      const open = text.indexOf('{', index)
+      if (open < 0) return ''
+      for (let close = open, inner = 0; close < text.length; close += 1) {
+        if (text[close] === '{') inner += 1
+        else if (text[close] === '}' && (inner -= 1) === 0) return text.slice(open + 1, close)
+      }
+      return ''
+    }
+  }
+  return ''
+}
+
+/** The review and comment authors of a pull request, by their path in `AttentionPR`. */
+const PULL_AUTHORS = [
+  { path: ['reviews', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviews) },
+  { path: ['comments', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.comments) },
+  { path: ['reviewThreads', 'nodes', 'comments', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviewThreads).flatMap((thread) => nodesOf(thread.comments)) },
+]
+
+/**
+ * A pull request answer as GitHub would send it for `query`: GitHub returns
+ * `__typename` only where the query selects it, so review and comment
+ * authors lose theirs unless their selection asks for it. Non-JSON output
+ * passes through.
+ */
+function asSelected(query, reply) {
+  const pull = selectionOf(query.replace(/#[^\n]*/g, ''), 'fragment AttentionPR')
+  const unselected = PULL_AUTHORS.filter(({ path }) => !path.reduce(selectionOf, pull).includes('__typename'))
+  if (unselected.length === 0) return reply
+  let data
+  try {
+    data = JSON.parse(reply.collected.stdout.readFrom().text)
+  } catch {
+    return reply
+  }
+  for (const results of Object.values((data && data.data) || {})) {
+    for (const pr of nodesOf(results)) {
+      for (const { nodes } of unselected) for (const node of nodes(pr)) if (node.author) delete node.author.__typename
+    }
+  }
+  return { ...reply, collected: { ...reply.collected, stdout: handle(0, JSON.stringify(data)).collected.stdout } }
+}
+
+/**
  * Each answer belongs to one operation: `viewer` (ViewerSources), `search`
  * (PullSearch), `issues` (IssueSearch), `page` (PullSearchPage) and
  * `branches` (BranchScan), called with (login, vars, spec), and
@@ -194,7 +248,7 @@ export function fakeCtx(answers = {}) {
     if (operation === 'PullSearch') {
       calls.push('search:' + login)
       const prs = () => (answers.prs ? answers.prs(login) : [])
-      return reply(answers.search, () => searchData({ prs: prs(), owner: login === ME ? 'User' : 'Organization' }), login, vars, spec)
+      return asSelected(query, reply(answers.search, () => searchData({ prs: prs(), owner: login === ME ? 'User' : 'Organization' }), login, vars, spec))
     }
     if (operation === 'IssueSearch') {
       calls.push('issues:' + login)
@@ -202,7 +256,7 @@ export function fakeCtx(answers = {}) {
     }
     if (operation === 'PullSearchPage') {
       calls.push('page:' + login)
-      return reply(answers.page, () => ({ results: connection([]), rateLimit }), login, vars, spec)
+      return asSelected(query, reply(answers.page, () => ({ results: connection([]), rateLimit }), login, vars, spec))
     }
     if (operation === 'BranchScan') {
       calls.push('branches:' + login)
@@ -283,8 +337,8 @@ export const branch = (name, login, committedDate, state = 'FAILURE', oid = 'com
 export const myBranch = (name, state = 'FAILURE', committedDate = new Date().toISOString()) =>
   branch(name, ME, committedDate, state, 'b-' + name)
 
-/** An issue or PR comment. */
-export const comment = (login, createdAt, body = 'Please check this') => ({ author: { login }, createdAt, body })
+/** A pull request or thread comment by a person, or by a bot with `typename` `Bot`. */
+export const comment = (login, createdAt, body = 'Please check this', typename = 'User') => ({ author: { __typename: typename, login }, createdAt, body })
 
 /** An IssueSearch issue node in a repository the viewer can write to; `extra` overrides fields. */
 export const issue = (repo, number, extra = {}) => ({
@@ -338,6 +392,9 @@ export function everySection() {
   const conflict = own(7, { mergeable: 'CONFLICTING' })
   const failing = own(8, { mergeStateStatus: 'UNSTABLE' })
   failing.commits.nodes[0].commit.statusCheckRollup = { state: 'FAILURE' }
+  // A bot's comment is no feedback: a CI notice on #6, a bot's thread comment after my reply on #8.
+  merge.comments.nodes = [comment('ci-bot', '2026-01-06T12:00:00Z', 'Coverage report', 'Bot')]
+  failing.reviewThreads.nodes = [{ comments: { nodes: [comment(ME, '2026-01-06T10:00:00Z'), comment('lint-bot', '2026-01-06T11:00:00Z', 'Style nit', 'Bot')] } }]
 
   const team = pr({ number: 21, headOid: 'h21' })
   team.reviewRequests.nodes = [{ requestedReviewer: { __typename: 'Team', slug: 'platform', teamName: 'platform' } }]
@@ -345,7 +402,7 @@ export function everySection() {
   const personalIssues = issueData({
     assignedIssues: issuePage([issue('me/app', 30, { assignees: { nodes: [{ login: ME }] } })]),
     newIssues: { issueCount: 1, pageInfo: { hasNextPage: false }, nodes: [{ ...newIssue('me/app', 32), createdAt: '2026-01-04T08:00:00Z' }] },
-    mentions: issuePage([issue('me/app', 31, { author: { login: ME }, comments: { nodes: [comment('teammate', '2026-01-07T11:00:00Z')] } })]),
+    mentions: issuePage([issue('me/app', 31, { author: { login: ME }, comments: { nodes: [{ author: { login: 'teammate' }, createdAt: '2026-01-07T11:00:00Z' }] } })]),
   })
 
   return {
