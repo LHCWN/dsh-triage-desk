@@ -154,7 +154,9 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {string | null} updatedAt
  * @property {{ name: string, color: string | null }[]} labels
  * @property {string[]} assignees
- * @property {Comment[]} comments  The latest comments.
+ * @property {Comment[]} comments  The latest comments. Unlike on a pull
+ *   request, a bot's comment whose `body` @-mentions the viewer counts as
+ *   another person's.
  * @property {Tri} draft  A pull request's draft state, as `PullFact`'s;
  *   `null` for an issue or when the forge did not read it.
  * @property {Tri} approved  A pull request's review verdict, as `PullFact`'s;
@@ -297,19 +299,14 @@ export function classifyForges(forges, settings, now) {
 
   function classifyPull(pull, sourceRef, me) {
     const { author, reviews, comments } = pull
-    const isBot = (person) => Boolean(person && person.isBot === true)
     const isMineAuthor = (reviewAuthor) =>
       Boolean(reviewAuthor && reviewAuthor.login &&
         (me.has(reviewAuthor.login) || (settings.includeBotReviews && isBot(reviewAuthor))))
-    const isMe = (person) => Boolean(person && me.has(person.login))
     const myReviews = reviews.filter((review) => review.at && isMineAuthor(review.author))
     const myLastReview = latestReview(myReviews)
     const myLastReviewAt = myLastReview === null ? null : myLastReview.at
     const otherReviews = reviews.filter((review) => review.author && !isMineAuthor(review.author))
-    // A comment from a known bot is ignored: CI notices on every push ask
-    // nothing of me and answer nobody. A bot account that acts for me is one
-    // of my logins.
-    const otherComments = comments.filter((comment) => comment.author && !isMe(comment.author) && !isBot(comment.author))
+    const { mine: myComments, others: otherComments } = commentsBy(comments, me)
     // Each other reviewer's latest approving, change-requesting or dismissed
     // review decides whether they approve (a later comment does not withdraw
     // an approval). Bots are flagged so their approval is not read as a
@@ -326,7 +323,7 @@ export function classifyForges(forges, settings, now) {
       .map((review) => ({ login: review.author.login, bot: isBot(review.author) }))
     const myLastActionAt = maxIso([
       myLastReviewAt,
-      ...comments.filter((comment) => isMe(comment.author)).map((comment) => comment.at),
+      ...myComments.map((comment) => comment.at),
     ])
     const authorLastReplyToMeAt = maxIso(comments
       .filter((comment) => comment.author && comment.author.login === author.login && repliesToViewer(comment, me))
@@ -540,8 +537,10 @@ export function classifyForges(forges, settings, now) {
 
   function classifyMention(mention, sourceRef, me) {
     const { author, comments } = mention
-    const mine = comments.filter((comment) => comment.author && me.has(comment.author.login))
-    const others = comments.filter((comment) => comment.author && !me.has(comment.author.login))
+    const { mine, others: people, bots } = commentsBy(comments, me)
+    // A bot's comment that @-mentions me asks me as a person's would (a
+    // failed backport, say); its other comments are ignored.
+    const others = [...people, ...bots.filter((comment) => mentionsViewer(comment.body, me))]
     // Owning the issue or pull request does not answer somebody else's
     // mention. Only ignore self-authored hits with no activity from anyone else.
     if (me.has(author.login) && others.length === 0) return
@@ -563,6 +562,26 @@ export function classifyForges(forges, settings, now) {
       lastActivity: lastOther === null ? null : { kind: 'comment', author: null, at: lastOther, mine: false },
     }))
   }
+}
+
+/** True for an author the adapter knows is a bot. */
+const isBot = (person) => Boolean(person && person.isBot === true)
+
+/**
+ * A pull request's or mention's comments, split into mine (by one of the
+ * viewer's logins, a bot among them), other people's, and known bots'. A
+ * bot's comment is neither feedback nor a reply: CI notices on every push
+ * ask nothing of me and answer nobody.
+ */
+function commentsBy(comments, me) {
+  const split = { mine: [], others: [], bots: [] }
+  for (const comment of comments) {
+    if (!comment.author) continue
+    if (me.has(comment.author.login)) split.mine.push(comment)
+    else if (isBot(comment.author)) split.bots.push(comment)
+    else split.others.push(comment)
+  }
+  return split
 }
 
 /** The row of an issue or a mention, in the row contract's field order. */

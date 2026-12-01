@@ -80,7 +80,18 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
   checks pass.
 - **Needs your action** includes PRs with a merge conflict alone, issues assigned
   to you, and unanswered mentions. When a PR has both feedback and a conflict,
-  its feedback row also shows the conflict.
+  its feedback row also shows the conflict. A GitHub mention is unanswered
+  while none of its latest five comments is yours, or a person's comment is
+  newer than your last one. A comment from a bot account (GitHub's `Bot`
+  author type) is neither a person's comment nor your reply, so a bot's
+  comment after your reply, such as a CI notice, doesn't bring the mention
+  back. One that @-mentions you (outside code and quotes), such as a failed
+  backport, asks you as a person's comment would. If your agent replies
+  through a GitHub App, add its login to `meLogins` so its comments count as
+  your reply. When the five comments read are all from bots and older ones
+  exist, the `truncated-history` warning says so: a person's older comment,
+  or your reply, wasn't read. GitCode's mentions are unread notifications
+  instead ([GitCode](#gitcode-atomgit)).
 - **CI is failing**: red checks on your PRs and on branches, in personal and
   organization repositories: a red default branch of a repository you administer
   or maintain, and any red branch (the default one included) whose latest commit
@@ -469,7 +480,10 @@ number in one repository are two rows.
   (`…/issues/<n>` or `…/merge_requests/<n>`, nested owners included); a link
   to anything else, such as a commit or an organization page, is skipped.
   The row's title is the notification's text with its HTML removed, and its
-  author is the person who mentioned you.
+  author is the person who mentioned you. No comments are read with it, so
+  there is no bot comment to ignore. A mention by an account recognised as a
+  bot is still a row, as on GitHub, and its author is marked as a bot; one by
+  a bot whose login is in `meLogins` is yours and isn't shown.
 - Several mentions of one item are one row, at the newest. A mention of an
   issue or pull request that is already in *Needs your action* (assigned to
   you, or your pull request in conflict) adds no second row; an assigned
@@ -1314,7 +1328,7 @@ separate `Limits:` line. Warning codes: `source-degraded`,
   when GitHub reports a rate limit or 100 or fewer points remaining; fetched
   results are kept and a `scan-budget` warning marks the snapshot partial. By
   GitHub's documented cost formula (an estimate, not a measurement) a source
-  costs about 21 points in a typical refresh and about 70 when every search and
+  costs about 20 points in a typical refresh and about 69 when every search and
   repository page is followed; the returned costs are recorded in the snapshot
   metadata.
 - **Forges**: GitHub is read by a forge adapter in `forges/github/` and
@@ -1338,7 +1352,8 @@ separate `Limits:` line. Warning codes: `source-degraded`,
   lines and HTML comments. When GitHub reports more, the
   snapshot carries a `truncated-history` warning instead of silently dropping
   them. New commits are always detected: the head commit id is compared with the
-  commit your latest review was attached to.
+  commit your latest review was attached to. A mention reads its item's last
+  5 comments; it warns only when those are all from bots.
 - **Terminal tabs**: Terminal on macOS has no scripting API for creating tabs, so
   it opens a new window per launch; choose iTerm2 or Ghostty for tabs and
   focus-reuse. Ghostty tabs need Ghostty 1.4 or later. Windows tabs need Windows

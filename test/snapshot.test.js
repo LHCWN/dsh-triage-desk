@@ -89,12 +89,48 @@ test('a GitHub App named in meLogins, with its [bot] suffix, replies as me', asy
   assert.deepEqual(failing.lastActivity, { kind: 'comment', author: null, at: '2026-01-06T11:00:00Z', mine: true })
 })
 
+test('a bot\'s comment after my reply to a mention leaves it answered; a GitHub App named in meLogins replies as me', async () => {
+  const replied = (number, kind, ...comments) => issue('me/app', number, {
+    url: `https://github.com/me/app/${kind}/${number}`,
+    comments: { nodes: [comment(ME, '2026-01-07T10:00:00Z', 'Done'), ...comments] },
+  })
+  const mentions = [
+    replied(41, 'issues', comment('ci-bot', '2026-01-07T11:00:00Z', 'Labelled', 'Bot')),
+    replied(42, 'pull', comment('ci-bot', '2026-01-07T11:00:00Z', 'Preview deployed', 'Bot')),
+    replied(43, 'issues', comment('teammate', '2026-01-07T11:00:00Z'), comment('ci-bot', '2026-01-07T12:00:00Z', 'Labelled', 'Bot')),
+    issue('me/app', 44, { comments: { nodes: [comment('teammate', '2026-01-07T10:00:00Z'), comment('helper-bot', '2026-01-07T11:00:00Z', 'On it', 'Bot')] } }),
+    // A bot's comment that @-mentions me asks me, on an issue and on a pull request.
+    replied(45, 'issues', comment('backport-bot', '2026-01-07T11:00:00Z', `@${ME} the backport failed`, 'Bot')),
+    replied(46, 'pull', comment('backport-bot', '2026-01-07T11:00:00Z', `@${ME} the backport failed`, 'Bot')),
+  ]
+  const answers = { issues: (login) => ok(issueData(login === ME ? { mentions: issuePage(mentions) } : {})) }
+  const mentioned = async (config) => (await build(answers, config)).snapshot.sections.find((section) => section.id === 'respond').items
+    .filter((item) => item.reason === 'mentioned')
+  const rows = await mentioned()
+  assert.deepEqual(rows.map((item) => item.number).sort(), [43, 44, 45, 46])
+  assert.equal(rows.find((item) => item.number === 43).lastActivity.at, '2026-01-07T11:00:00Z', 'the bot\'s later comment is not the last activity')
+  assert.deepEqual((await mentioned({ meLogins: ['helper-bot[bot]'] })).map((item) => item.number).sort(), [43, 45, 46])
+})
+
 test('a comment window of bots only says so in the history warning', async () => {
   const own = pr({ number: 61, headOid: 'h61', repo: 'me/app', author: ME })
   own.comments = { pageInfo: { hasPreviousPage: true }, nodes: [comment('ci-bot', '2026-01-06T12:00:00Z', 'Preview deployed', 'Bot')] }
   const { snapshot } = await build({ prs: (login) => (login === ME ? [own] : []) })
   const warning = snapshot.warnings.find((entry) => entry.code === 'truncated-history')
   assert.match(warning.message, /older comments on 1 pull request \(on 1, every comment read was from a bot\)/)
+})
+
+test('a mention whose comment window holds only bots, with older comments unread, says so in the history warning', async () => {
+  const bots = Array.from({ length: 5 }, (_, index) => comment('ci-bot', `2026-01-07T1${index}:00:00Z`, 'Labelled', 'Bot'))
+  const mentions = [
+    issue('me/app', 51, { comments: { totalCount: 8, nodes: bots } }),
+    // All read, or a person among them: nothing hidden by the bots.
+    issue('me/app', 52, { comments: { totalCount: 5, nodes: bots } }),
+    issue('me/app', 53, { comments: { totalCount: 8, nodes: [...bots.slice(1), comment('teammate', '2026-01-07T15:00:00Z')] } }),
+  ]
+  const { snapshot } = await build({ issues: (login) => ok(issueData(login === ME ? { mentions: issuePage(mentions) } : {})) })
+  const warning = snapshot.warnings.find((entry) => entry.code === 'truncated-history')
+  assert.equal(warning.message, 'Not read: older comments on 1 mention, where every comment read was from a bot, so your reply or a person\'s comment may be among them.')
 })
 
 test('item IDs, branch IDs and source keys follow their rules', async () => {

@@ -126,6 +126,21 @@ test('mentions come from unread type=mention notifications of the look-back wind
   assert.equal(issueRow.url, ISSUE_URL('cann/ops-nn', 12))
 })
 
+test('an unread mention by a bot stays a row with the bot marked; one by a bot named in meLogins is mine; a mention carries no comments to weigh', async () => {
+  const mentions = [
+    mentionOf(ISSUE_URL('cann/ops-nn', 13), { actor: 'ci-bot' }),
+    mentionOf(ISSUE_URL('cann/ops-nn', 14), { actor: 'helper-robot' }),
+  ]
+  const { adapter } = await setup({ requests: account({ mentions }), config: { meLogins: ['helper-robot'] } })
+  const result = await adapter.fetch()
+  const facts = result.facts.sources.flatMap((source) => source.mentions)
+  assert.deepEqual(facts.map((fact) => [fact.number, fact.author.isBot, fact.comments]), [[13, true, []], [14, true, []]],
+    'a notification is the mention itself: GitCode marks its actor as its other reads do, and no comments are read after it')
+  const rows = rowsOf(result).filter((row) => row.reason === 'mentioned')
+  assert.deepEqual(rows.map((row) => [row.id, row.author.login, row.author.isBot]), [['gitcode:issue:cann/ops-nn#13', 'ci-bot', true]],
+    'a bot\'s mention asks me as a person\'s does, as on GitHub; a bot that acts for me does not')
+})
+
 test('read notifications, mentions older than the window, links that are no issue or pull request, and my own mentions are not rows, without a warning', async () => {
   const old = mentionOf(ISSUE_URL('cann/ops-nn', 1), { createdAt: '2026-10-01T10:00:00+08:00' })
   const entries = [

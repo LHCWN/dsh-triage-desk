@@ -12,6 +12,8 @@ const SOURCE = { kind: 'org', login: 'acme', label: 'acme' }
 const SETTINGS = { me: ['me'], includeBotReviews: false, requireGreenChecks: true }
 
 const person = (login, isBot = false) => ({ login, name: null, isBot, avatarUrl: null })
+/** A conversation comment by a person, or by a bot with `isBot`. */
+const comment = (login, at, isBot = false, body = 'text') => ({ author: person(login, isBot), at, body, replyTo: null })
 const userRequest = (login, role = 'reviewer', state = 'pending') => ({ role, reviewer: { type: 'user', login }, state })
 
 /** A pull request by someone else, open, not a draft, mergeable, green, with no activity. */
@@ -300,7 +302,6 @@ test('pull request rows, mentions included, carry draft, the review verdict and 
 })
 
 test('a bot\'s comment on my pull request is neither feedback nor my reply, whatever the bot-reviews setting', () => {
-  const comment = (login, at, isBot = false) => ({ author: { login, isBot }, at, body: 'text', replyTo: null })
   const mine = (number, comments) => pullFact({ number, author: person('me'), comments, mergeability: { blockers: [], unknown: ['policy'] } })
   const pulls = [
     // A person's comment after my reply is feedback.
@@ -315,4 +316,39 @@ test('a bot\'s comment on my pull request is neither feedback nor my reply, what
     assert.deepEqual(reasons(sections), { feedback: ['acme/app#1 review-feedback', 'acme/app#3 review-feedback'] }, `includeBotReviews ${includeBotReviews}`)
     assert.equal(sections.feedback.find((item) => item.number === 3).lastActivity.at, '2026-01-06T11:00:00Z', 'an ignored bot comment is not the last activity')
   }
+})
+
+test('a bot\'s comment on a mention is neither somebody\'s activity nor my reply, unless the bot is one of my logins', () => {
+  const mentions = [
+    // My reply, then a bot's comment (a CI notice): answered.
+    mentionFact(1, 'issue', { comments: [comment('me', '2026-01-06T10:00:00Z'), comment('ci-bot', '2026-01-06T11:00:00Z', true)] }),
+    // My reply, a person's comment, then a bot's: the person's comment is the latest activity.
+    mentionFact(2, 'pull', { comments: [comment('me', '2026-01-06T10:00:00Z'), comment('bob', '2026-01-06T11:00:00Z'), comment('ci-bot', '2026-01-06T12:00:00Z', true)] }),
+    // My own issue with only a bot's comment: nobody else is waiting for me.
+    mentionFact(3, 'issue', { author: person('me'), comments: [comment('ci-bot', '2026-01-06T11:00:00Z', true)] }),
+    // No reply yet, only a bot's comment: the mention still waits, and the bot is no activity.
+    mentionFact(4, 'issue', { comments: [comment('ci-bot', '2026-01-06T11:00:00Z', true)] }),
+    // A person's comment, then a reply by a bot that is one of my logins: answered.
+    mentionFact(5, 'issue', { comments: [comment('bob', '2026-01-06T10:00:00Z'), comment('helper-bot', '2026-01-06T11:00:00Z', true)] }),
+  ]
+  const sections = classify(facts({ mentions }), { ...SETTINGS, me: ['me', 'helper-bot'] }, NOW)
+  assert.deepEqual(reasons(sections), { respond: ['acme/app#2 mentioned', 'acme/app#4 mentioned'] })
+  const row = (number) => sections.respond.find((item) => item.number === number)
+  assert.equal(row(2).lastActivity.at, '2026-01-06T11:00:00Z', 'an ignored bot comment is not the last activity')
+  assert.equal(row(2).reasonDetail, 'you were @-mentioned; the latest comment is newer than your reply (2026-01-06T11:00:00Z)')
+  assert.equal(row(4).reasonDetail, 'you were @-mentioned and have not replied yet')
+  assert.equal(row(4).lastActivity, null)
+})
+
+test('a bot\'s comment that @-mentions me asks me as a person\'s would, after my reply and on my own issue', () => {
+  const backport = (at) => comment('backport-bot', at, true, '@me the backport to release-1.2 failed, please resolve')
+  const mentions = [
+    mentionFact(1, 'issue', { comments: [comment('me', '2026-01-06T10:00:00Z'), backport('2026-01-06T11:00:00Z')] }),
+    mentionFact(2, 'pull', { author: person('me'), comments: [backport('2026-01-06T11:00:00Z')] }),
+    // Mentioning me in code is no mention, as for a person.
+    mentionFact(3, 'issue', { comments: [comment('me', '2026-01-06T10:00:00Z'), comment('ci-bot', '2026-01-06T11:00:00Z', true, 'Run `notify @me` to subscribe')] }),
+  ]
+  const sections = classify(facts({ mentions }), SETTINGS, NOW)
+  assert.deepEqual(reasons(sections), { respond: ['acme/app#2 mentioned', 'acme/app#1 mentioned'] })
+  assert.equal(sections.respond.find((item) => item.number === 1).lastActivity.at, '2026-01-06T11:00:00Z')
 })

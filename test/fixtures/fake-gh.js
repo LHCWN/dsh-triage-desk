@@ -11,7 +11,7 @@
  */
 import assert from 'node:assert/strict'
 import { systemClock } from '../../forges/contract.js'
-import { nodesOf } from '../../forges/github/facts.js'
+import { isPullNode, nodesOf } from '../../forges/github/facts.js'
 import { createGithubAdapter } from '../../forges/github/index.js'
 import { composeSnapshot, readOutcome } from '../../snapshot.js'
 
@@ -169,22 +169,37 @@ function selectionOf(text, field) {
   return ''
 }
 
-/** The review and comment authors of a pull request, by their path in `AttentionPR`. */
-const PULL_AUTHORS = [
-  { path: ['reviews', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviews) },
-  { path: ['comments', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.comments) },
-  { path: ['reviewThreads', 'nodes', 'comments', 'nodes', 'author'], nodes: (pr) => nodesOf(pr.reviewThreads).flatMap((thread) => nodesOf(thread.comments)) },
+const commentsOf = (node) => nodesOf(node.comments)
+const authorsOf = (comments) => (node) => comments(node).map((comment) => comment.author).filter(Boolean)
+const COMMENT_AUTHORS = { path: ['comments', 'nodes', 'author'], field: '__typename', nodes: authorsOf(commentsOf) }
+const COMMENT_BODIES = { path: ['comments', 'nodes'], field: 'body', nodes: commentsOf }
+const PULL = { fragment: 'fragment AttentionPR', matches: () => true }
+
+/** The review and comment authors' types of a pull request, by their path in `AttentionPR`. */
+const PULL_FIELDS = [
+  { ...PULL, path: ['reviews', 'nodes', 'author'], field: '__typename', nodes: authorsOf((pr) => nodesOf(pr.reviews)) },
+  { ...PULL, ...COMMENT_AUTHORS },
+  { ...PULL, path: ['reviewThreads', 'nodes', 'comments', 'nodes', 'author'], field: '__typename', nodes: authorsOf((pr) => nodesOf(pr.reviewThreads).flatMap(commentsOf)) },
 ]
 
+/** A mention's comment authors' types and comment bodies, by its type's fragment. */
+const MENTION_FIELDS = [
+  { fragment: 'fragment MentionIssue', matches: (node) => !isPullNode(node) },
+  { fragment: 'fragment MentionPull', matches: isPullNode },
+].flatMap((type) => [{ ...type, ...COMMENT_AUTHORS }, { ...type, ...COMMENT_BODIES }])
+
+/** Whether a selection set names `field` (outside its nested selections' names). */
+const selects = (selection, field) => new RegExp(`(?:^|[^\\w$])${field}(?!\\w)`).test(selection)
+
 /**
- * A pull request answer as GitHub would send it for `query`: GitHub returns
- * `__typename` only where the query selects it, so review and comment
- * authors lose theirs unless their selection asks for it. Non-JSON output
- * passes through.
+ * An answer as GitHub would send it for `query`: GitHub returns a field only
+ * where the query selects it, so each of `fields` (`__typename` of an
+ * author, `body` of a comment) is dropped unless its fragment's selection
+ * asks for it. Non-JSON output passes through.
  */
-function asSelected(query, reply) {
-  const pull = selectionOf(query.replace(/#[^\n]*/g, ''), 'fragment AttentionPR')
-  const unselected = PULL_AUTHORS.filter(({ path }) => !path.reduce(selectionOf, pull).includes('__typename'))
+function asSelected(query, reply, fields = PULL_FIELDS) {
+  const text = query.replace(/#[^\n]*/g, '')
+  const unselected = fields.filter(({ fragment, path, field }) => !selects(path.reduce(selectionOf, selectionOf(text, fragment)), field))
   if (unselected.length === 0) return reply
   let data
   try {
@@ -193,8 +208,8 @@ function asSelected(query, reply) {
     return reply
   }
   for (const results of Object.values((data && data.data) || {})) {
-    for (const pr of nodesOf(results)) {
-      for (const { nodes } of unselected) for (const node of nodes(pr)) if (node.author) delete node.author.__typename
+    for (const item of nodesOf(results)) {
+      for (const { matches, nodes, field } of unselected) if (matches(item)) for (const node of nodes(item)) delete node[field]
     }
   }
   return { ...reply, collected: { ...reply.collected, stdout: handle(0, JSON.stringify(data)).collected.stdout } }
@@ -252,7 +267,7 @@ export function fakeCtx(answers = {}) {
     }
     if (operation === 'IssueSearch') {
       calls.push('issues:' + login)
-      return reply(answers.issues, () => issueData(), login, vars, spec)
+      return asSelected(query, reply(answers.issues, () => issueData(), login, vars, spec), MENTION_FIELDS)
     }
     if (operation === 'PullSearchPage') {
       calls.push('page:' + login)
@@ -408,7 +423,8 @@ export function everySection() {
     assignedIssues: issuePage([issue('me/app', 30, { assignees: { nodes: [{ login: ME }] } })]),
     newIssues: { issueCount: 1, pageInfo: { hasNextPage: false }, nodes: [{ ...newIssue('me/app', 32), createdAt: '2026-01-04T08:00:00Z' }] },
     mentions: issuePage([
-      issue('me/app', 31, { author: { login: ME }, comments: { nodes: [{ author: { login: 'teammate' }, createdAt: '2026-01-07T11:00:00Z' }] } }),
+      // A teammate's comment on my issue, then a bot's: the bot's is no activity.
+      issue('me/app', 31, { author: { login: ME }, comments: { nodes: [comment('teammate', '2026-01-07T11:00:00Z'), comment('ci-bot', '2026-01-07T12:00:00Z', 'Labelled', 'Bot')] } }),
       // A teammate's draft and ready pull requests that mention me.
       mentionedPull(33, true),
       mentionedPull(34, false),
