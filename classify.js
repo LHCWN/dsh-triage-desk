@@ -8,11 +8,12 @@
  * network or clock call.
  *
  * Rows keep the snapshot's row contract, which still uses GitHub's spelling
- * for review states and decisions (`APPROVED`, `CHANGES_REQUESTED`). A fact's
- * `display` object carries row fields the client reads but the rules do not
- * (GitHub: `reviewDecision`, `mergeable`, `mergeStateStatus`); it is copied
- * onto the row unchanged and never read here; it cannot replace a field the
- * classifier sets.
+ * for review states (`APPROVED`, `CHANGES_REQUESTED`). A pull request row
+ * carries the neutral `approved` and `mergeBlockers` the review and conflict
+ * pills read. A fact's `display` object carries forge-specific row fields
+ * the rules do not read (GitHub: `reviewDecision`, `mergeable`,
+ * `mergeStateStatus`); it is copied onto the row unchanged and never read
+ * here; it cannot replace a field the classifier sets.
  */
 
 /** Section ids in snapshot order. */
@@ -154,6 +155,10 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {{ name: string, color: string | null }[]} labels
  * @property {string[]} assignees
  * @property {Comment[]} comments  The latest comments.
+ * @property {Tri} approved  A pull request's review verdict, as `PullFact`'s;
+ *   `null` for an issue.
+ * @property {Mergeability | null} mergeability  A pull request's merge gates,
+ *   as `PullFact`'s; `null` for an issue or when the forge did not read them.
  * @property {object} display
  *
  * @typedef {object} BranchFact
@@ -362,6 +367,7 @@ export function classifyForges(forges, settings, now) {
       draft,
     }
     const tail = {
+      ...pillFields(pull),
       approvedBy,
       headRefName: pull.headRef,
       checks,
@@ -574,6 +580,7 @@ function itemRow(fact, source, { kind = 'issue', section = 'issues', display = {
     updatedAt: fact.updatedAt,
   }
   const tail = {
+    ...(kind === 'pull' ? pillFields(fact) : {}),
     checks: null,
     labels: fact.labels,
     assignees: fact.assignees,
@@ -582,6 +589,14 @@ function itemRow(fact, source, { kind = 'issue', section = 'issues', display = {
     lastActivity,
   }
   return { ...head, ...displayFields(display, head, tail), ...tail }
+}
+
+/**
+ * The row fields of a pull request's review and conflict pills: its review
+ * verdict and the merge gates known to fail (`null` when unread).
+ */
+function pillFields(fact) {
+  return { approved: fact.approved, mergeBlockers: fact.mergeability === null ? null : fact.mergeability.blockers }
 }
 
 /** A fact's `display` fields without the ones the classifier sets on the row itself. */

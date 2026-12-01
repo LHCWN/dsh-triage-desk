@@ -286,10 +286,17 @@ files `npm pack` ships and fails on a missing one.
     blocker is the forge's own merge rule and blocks regardless of that
     setting. GitHub maps only the gates that decide readiness today: `BEHIND`
     and `UNSTABLE` are no blockers.
+  - A mention carries `approved` and `mergeability` too: a pull request's,
+    when the forge read them (GitHub's mention search does), else `null`
+    (an issue, a GitCode notification).
   - Rows keep the snapshot's row contract, including GitHub's spelling of
-    review states. A fact's `display` holds row fields the rules don't read
-    (GitHub: `reviewDecision`, `mergeable`, `mergeStateStatus`) and is copied
-    onto the row unchanged; it cannot replace a field the classifier sets.
+    review states. A pull request row, a mention's included, carries
+    `approved` and `mergeBlockers` (the `blockers` list, `null` when
+    unread), from which the client draws its draft, conflict and review
+    pills. A fact's `display` holds forge-specific row fields the rules and
+    the pills don't read (GitHub: `reviewDecision`, `mergeable`,
+    `mergeStateStatus`) and is copied onto the row unchanged; it cannot
+    replace a field the classifier sets. GitCode's is empty.
 - `launcher.js` — the launcher layer's public entry: named re-exports only.
   Names it does not re-export are internal to `launcher/`. Modules:
   - `agent-command.js` — `commandWords` (static word decoding with raw spans),

@@ -76,6 +76,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-1",
             "checks": {
@@ -123,6 +125,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-21",
             "checks": {
@@ -175,6 +179,8 @@
             "reviewDecision": "APPROVED",
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": true,
+            "mergeBlockers": [],
             "approvedBy": [
               {
                 "login": "review-app",
@@ -237,6 +243,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-3",
             "checks": {
@@ -290,6 +298,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-4",
             "checks": {
@@ -348,6 +358,8 @@
             "reviewDecision": "APPROVED",
             "mergeable": "MERGEABLE",
             "mergeStateStatus": "CLEAN",
+            "approved": true,
+            "mergeBlockers": [],
             "approvedBy": [
               {
                 "login": "reviewer",
@@ -406,6 +418,8 @@
             "reviewDecision": "APPROVED",
             "mergeable": "MERGEABLE",
             "mergeStateStatus": "CLEAN",
+            "approved": true,
+            "mergeBlockers": [],
             "approvedBy": [
               {
                 "login": "reviewer",
@@ -459,6 +473,8 @@
             "reviewDecision": "APPROVED",
             "mergeable": "MERGEABLE",
             "mergeStateStatus": "CLEAN",
+            "approved": true,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-6",
             "checks": {
@@ -507,6 +523,10 @@
             "reviewDecision": "APPROVED",
             "mergeable": "CONFLICTING",
             "mergeStateStatus": "CLEAN",
+            "approved": true,
+            "mergeBlockers": [
+              "conflict"
+            ],
             "approvedBy": [],
             "headRefName": "feature-7",
             "checks": {
@@ -624,6 +644,8 @@
             "reviewDecision": "APPROVED",
             "mergeable": "MERGEABLE",
             "mergeStateStatus": "UNSTABLE",
+            "approved": true,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-8",
             "checks": {

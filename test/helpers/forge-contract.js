@@ -128,6 +128,12 @@ function assertIssue(issue, adapter, where) {
   assert.ok(issue.assignees.every((login) => typeof login === 'string'), `${where}: assignees are logins`)
 }
 
+function assertMergeability(mergeability, where) {
+  for (const list of ['blockers', 'unknown']) {
+    for (const gate of mergeability[list]) assert.ok(GATES.includes(gate), `${where}: merge gate ${gate}`)
+  }
+}
+
 function assertPull(pull, adapter, where) {
   assertIssue(pull, adapter, where)
   for (const key of ['draft', 'approved']) assert.ok(TRI.includes(pull[key]), `${where}: ${key} is true, false or null`)
@@ -144,9 +150,7 @@ function assertPull(pull, adapter, where) {
     assert.ok(isIso(review.at), `${where}: review time is UTC ISO`)
   }
   for (const comment of pull.comments) assertComment(comment, where)
-  for (const list of ['blockers', 'unknown']) {
-    for (const gate of pull.mergeability[list]) assert.ok(GATES.includes(gate), `${where}: merge gate ${gate}`)
-  }
+  assertMergeability(pull.mergeability, where)
   assertChecks(pull.checks, where)
   assert.equal(typeof pull.display, 'object', `${where}: display`)
 }
@@ -187,6 +191,9 @@ function assertResult(result, adapter) {
       assertIssue(mention, adapter, `${where} mention ${mention.id}`)
       assert.ok(['pull', 'issue'].includes(mention.kind), `${where} mention ${mention.id}: kind`)
       for (const comment of mention.comments) assertComment(comment, `${where} mention ${mention.id}`)
+      assert.ok(TRI.includes(mention.approved), `${where} mention ${mention.id}: approved is true, false or null`)
+      if (mention.mergeability !== null) assertMergeability(mention.mergeability, `${where} mention ${mention.id}`)
+      if (mention.kind === 'issue') assert.ok(mention.approved === null && mention.mergeability === null, `${where} mention ${mention.id}: an issue has no review verdict`)
     }
   }
 }

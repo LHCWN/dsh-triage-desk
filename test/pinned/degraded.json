@@ -94,6 +94,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-7",
             "checks": {
@@ -141,6 +143,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-81",
             "checks": {

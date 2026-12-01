@@ -26,8 +26,8 @@ function item(section, kind, number, title, extra = {}) {
     lastActivity: { kind: 'comment', author: 'reviewer', at: now },
     reason: section === 'review' ? 'review-requested' : 'new-head',
     checks: { state: 'success', total: 2, failing: [] },
-    reviewDecision: 'APPROVED',
-    mergeable: 'MERGEABLE',
+    approved: true,
+    mergeBlockers: [],
     waitingOn: section === 'review' ? ['@reviewer'] : [],
     labels: [{ name: 'ready-for-review', color: '0e8a16' }],
     assignees: [],
@@ -64,7 +64,7 @@ export const snapshot = {
     },
     {
       id: 'respond',
-      items: [item('respond', 'pull', 4, 'Needs an answer PR', { reviewDecision: 'CHANGES_REQUESTED' })],
+      items: [item('respond', 'pull', 4, 'Needs an answer PR', { approved: false, mergeBlockers: ['changes-requested'] })],
     },
     {
       id: 'ci',
@@ -72,7 +72,8 @@ export const snapshot = {
         // The same pull request as in `respond`: one PR can sit in several
         // sections, and its row state must stay per section.
         item('ci', 'pull', 4, 'Needs an answer PR', {
-          reviewDecision: 'CHANGES_REQUESTED',
+          approved: false,
+          mergeBlockers: ['changes-requested'],
           checks: { state: 'failure', total: 2, failing: [{ name: 'test', url: 'https://example.com/run/2' }] },
         }),
         item('ci', 'branch', 0, 'main', { checks: { state: 'failure', total: 2, failing: [{ name: 'test', url: 'https://example.com/run/1' }] } }),

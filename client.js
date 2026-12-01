@@ -3153,13 +3153,14 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** A pull request's state from the row's neutral facts: draft, conflict, then the review verdict. */
     function ReviewPill({ item, t }) {
       if (item.draft) return h(Pill, { tone: 'neutral' }, t('meta.draft'))
-      if (item.mergeable === 'CONFLICTING') return h(Pill, { tone: 'danger' }, t('meta.conflict'))
-      const decision = item.reviewDecision
-      if (decision === 'APPROVED') return h(Pill, { tone: 'success' }, t('review.approved'))
-      if (decision === 'CHANGES_REQUESTED') return h(Pill, { tone: 'warning' }, t('review.changes-requested'))
-      if (decision === 'REVIEW_REQUIRED') return h(Pill, { tone: 'outline' }, t('review.required'))
+      const blockers = Array.isArray(item.mergeBlockers) ? item.mergeBlockers : []
+      if (blockers.includes('conflict')) return h(Pill, { tone: 'danger' }, t('meta.conflict'))
+      if (item.approved === true) return h(Pill, { tone: 'success' }, t('review.approved'))
+      if (blockers.includes('changes-requested')) return h(Pill, { tone: 'warning' }, t('review.changes-requested'))
+      if (blockers.includes('approvals')) return h(Pill, { tone: 'outline' }, t('review.required'))
       return null
     }
 
@@ -3780,7 +3781,7 @@ window.__ModuleLoader__.load({
         meta.push(h('span', { key: 'assignee' }, '@' + item.assignees.join(', @')))
       }
       if (reason) meta.push(h('span', { key: 'reason', title: item.reasonDetail || reason }, reason))
-      if (isReviewGroup(section) && item.reviewDecision === 'APPROVED') {
+      if (isReviewGroup(section) && item.approved === true) {
         meta.push(approvedMeta(t, item))
       }
       if (optionalReview(section, item)) meta.push(h('span', { key: 'optional' }, t('meta.optionalReview')))
