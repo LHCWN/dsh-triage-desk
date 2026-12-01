@@ -14,7 +14,8 @@
  *    `GET /notifications?type=mention&state=unread` and
  *    `GET /notifications?type=pull_request&state=all`, both since
  *    `MENTION_WINDOW_DAYS` ago. `/user` and each list's first page go first,
- *    then the further pages `total_page` announces;
+ *    and the further pages `total_page` announces join them as soon as that
+ *    list's first page is in;
  * 3. the organization filter and the personal toggle, then the cap: `MAX_PULLS`
  *    once for review requests and once for the viewer's pull requests,
  *    `MAX_ITEMS` for assigned issues and for mentions (no list has an
@@ -213,17 +214,34 @@ function included(slug, source, settings) {
   return settings.orgs.some((org) => owner === lower(org) || owner.startsWith(lower(org) + '/'))
 }
 
-/** Runs `work` over `items`, `limit` at a time, starting no new one once `stop()` says so; items added meanwhile are run too. */
-async function eachBounded(items, limit, stop, work) {
-  let next = 0
-  const lane = async () => {
-    while (next < items.length && !stop()) {
-      const index = next
-      next += 1
-      await work(items[index], index)
+/**
+ * Runs `work` over `items` in order, `limit` at a time, starting no new one
+ * once `stop()` says so or one failed (which rejects). Items added by a
+ * running one are run too: each one that finishes fills every free place,
+ * so added items get the whole `limit`.
+ */
+function eachBounded(items, limit, stop, work) {
+  return new Promise((resolve, reject) => {
+    let next = 0
+    let running = 0
+    let failed = false
+    const fill = () => {
+      while (!failed && running < limit && next < items.length && !stop()) {
+        const index = next
+        next += 1
+        running += 1
+        new Promise((started) => started(work(items[index], index))).then(() => {
+          running -= 1
+          fill()
+        }, (error) => {
+          failed = true
+          reject(error)
+        })
+      }
+      if (running === 0) resolve()
     }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane))
+    fill()
+  })
 }
 
 /**
@@ -379,19 +397,78 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     },
   ]
   const listPage = (list, page) => client.get(list.path, { ...list.query, per_page: PAGE_SIZE, page })
-  // The viewer and each list's first page first: none needs another's answer.
-  const firstReads = [() => client.get('/user'), ...lists.map((list) => () => listPage(list, 1))]
-  // A read the abort kept from starting fails with the abort's reason.
-  const settled = firstReads.map(() => ({ status: 'rejected', reason: signal && signal.reason }))
-  await eachBounded(firstReads, CONCURRENCY, aborted, async (send, index) => {
-    settled[index] = await send().then((value) => ({ status: 'fulfilled', value }), (reason) => ({ status: 'rejected', reason }))
-  })
-  const [userRead, ...firstPages] = settled
+  const full = (answer) => (rowsOf(answer.body) || []).length >= PAGE_SIZE
+  // How far a list is read, from its first page: to the page `total_page`
+  // announces, at most `maxPages` (`cut` past that); without it, up to the
+  // bound, and a full last page then means rows were left unread (`unannounced`).
+  const pagingOf = (list, first) => {
+    const pages = Number(first.headers.total_page)
+    const known = Number.isFinite(pages) && pages > 0
+    const last = known ? Math.min(pages, list.maxPages) : full(first) ? list.maxPages : 1
+    return { last, cut: known && pages > list.maxPages, unannounced: !known && last === list.maxPages && full(first) }
+  }
+  const settle = (promise) => promise.then((value) => ({ status: 'fulfilled', value }), (reason) => ({ status: 'rejected', reason }))
+  // The viewer and each list's first page go first: none needs another's
+  // answer. A list's further pages join the queue as soon as its first page
+  // announces them, so they start while other first pages are out, in the
+  // same CONCURRENCY. No list page starts once the read is bound to fail
+  // (`doomed`: the viewer or every required list unread), nor a further page
+  // once a 429 or the budget stopped requests (`limited`). Answers are taken
+  // below in list and page order, so what the read shows doesn't depend on
+  // which came back first.
+  let userRead = null
+  // Each list's first page, with its `paging` once read.
+  const firstPages = lists.map(() => null)
+  // Per list, its further pages: `answer` once read, else `error` when one
+  // failed before requests were stopped (one failing later is not told).
+  const pagesOf = lists.map(() => [])
+  let requiredLeft = lists.filter((list) => list.required).length
+  let doomed = false
+  let limited = false
+  const readUser = async () => {
+    userRead = await settle(client.get('/user').then((answer) => {
+      if (typeof answer.body.login !== 'string' || answer.body.login === '') {
+        throw new ForgeError('server', 'GitCode answered /user without a login', { reason: 'bad-response' })
+      }
+      return answer
+    }))
+    doomed ||= userRead.status === 'rejected'
+  }
+  const readPage = async (entry) => {
+    if (doomed || limited) return
+    try {
+      entry.answer = await listPage(entry.list, entry.page)
+    } catch (error) {
+      if (!aborted() && !limited) entry.error = error
+      limited ||= stopsRequests(error)
+    }
+  }
+  const readFirst = async (list, index) => {
+    if (doomed) return
+    const first = (firstPages[index] = await settle(listPage(list, 1)))
+    if (first.status === 'rejected') {
+      if (list.required) requiredLeft -= 1
+      doomed ||= requiredLeft === 0
+      limited ||= stopsRequests(first.reason)
+      return
+    }
+    first.paging = pagingOf(list, first.value)
+    for (let page = 2; page <= first.paging.last; page += 1) {
+      const entry = { list, page, answer: null, error: null }
+      pagesOf[index].push(entry)
+      queue.push(() => readPage(entry))
+    }
+  }
+  const queue = [readUser, ...lists.map((list, index) => () => readFirst(list, index))]
+  await eachBounded(queue, CONCURRENCY, aborted, (read) => read())
+  // A read the abort or a failed read kept from starting fails with the abort's reason.
+  const unread = (read) => read || { status: 'rejected', reason: signal && signal.reason }
+  userRead = unread(userRead)
   if (userRead.status === 'rejected') throw userRead.reason
   const user = userRead.value.body
-  if (typeof user.login !== 'string' || user.login === '') {
-    throw new ForgeError('server', 'GitCode answered /user without a login', { reason: 'bad-response' })
-  }
+  firstPages.forEach((page, index) => {
+    firstPages[index] = unread(page)
+  })
   const requiredFirsts = firstPages.filter((page, index) => lists[index].required)
   if (requiredFirsts.every((page) => page.status === 'rejected')) throw requiredFirsts[0].reason
   const viewer = { login: user.login, name: typeof user.name === 'string' && user.name !== '' ? user.name : null, avatarUrl: null }
@@ -404,7 +481,6 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     } else warnings.push(failureWarning(error, `GitCode ${list.label}`, { read: 'list', list: list.list, ...(list.scope ? { scope: list.scope } : {}) }))
     if (stopsRequests(error)) stopped = true
   }
-  const full = (answer) => (rowsOf(answer.body) || []).length >= PAGE_SIZE
   // The total from `total_count`, else from a `{ total, list }` body (notifications).
   const truncated = (list, { headers, body }) => {
     const total = Number(headers.total_count ?? (body && body.total))
@@ -412,36 +488,21 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
     warnings.push(limitWarning('prs-truncated', { list: list.list, read, total: Number.isFinite(total) && total > 0 ? total : null },
       `GitCode ${list.label}: only the ${read} most recently updated were listed`))
   }
-  // The further pages `total_page` announces; without it, up to the bound,
-  // and a full last page then means rows were left unread.
-  const morePages = []
   const unannounced = new Set()
   lists.forEach((list, index) => {
     const first = firstPages[index]
     if (first.status === 'rejected') return listFailed(first.reason, list)
     list.collect(rowsOf(first.value.body) || [])
-    const pages = Number(first.value.headers.total_page)
-    const known = Number.isFinite(pages) && pages > 0
-    const last = known ? Math.min(pages, list.maxPages) : full(first.value) ? list.maxPages : 1
-    for (let page = 2; page <= last; page += 1) morePages.push({ list, page })
-    if (known && pages > list.maxPages) truncated(list, first.value)
-    if (!known && last === list.maxPages && full(first.value)) unannounced.add(list)
+    if (first.paging.cut) truncated(list, first.value)
+    if (first.paging.unannounced) unannounced.add(list)
   })
-  // CONCURRENCY at a time, added in page order.
-  const pageReads = new Array(morePages.length).fill(null)
-  await eachBounded(morePages, CONCURRENCY, () => stopped || aborted(), async ({ list, page }, index) => {
-    try {
-      pageReads[index] = await listPage(list, page)
-    } catch (error) {
-      if (!stopped && !aborted()) listFailed(error, list)
-    }
-  })
-  pageReads.forEach((answer, index) => {
-    if (answer === null) return
-    const { list, page } = morePages[index]
+  const morePages = pagesOf.flat()
+  for (const { error, list } of morePages) if (error !== null) listFailed(error, list)
+  for (const { list, page, answer } of morePages) {
+    if (answer === null) continue
     list.collect(rowsOf(answer.body) || [])
     if (page === list.maxPages && unannounced.has(list) && full(answer)) truncated(list, answer)
-  })
+  }
   // A single-page list without `total_page` that came back full was cut at its first page.
   for (const list of unannounced) if (list.maxPages === 1) truncated(list, firstPages[lists.indexOf(list)].value)
 
@@ -807,7 +868,7 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   }
   // Only a complete listing says a pull request is gone; a failed or cut one keeps the cache.
   const listedFully = (which) => lists.every((list, index) => list.list !== which || firstPages[index].status === 'fulfilled') &&
-    morePages.every(({ list }, index) => list.list !== which || pageReads[index] !== null)
+    morePages.every(({ list, answer }) => list.list !== which || answer !== null)
   if (listedFully('authored')) for (const map of [cache.checked, cache.comments]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id)
   // A request found through a notification that this read missed is read again when it comes back.
   const requestIds = new Set([...shownRequests, ...shownNotified].map((pull) => pull.id))

@@ -4,6 +4,7 @@
 
 ### Changed
 
+- A GitCode refresh reads a list's further pages as soon as that list's first page says there are more, rather than after every list's first page, so an account with long lists refreshes about one request (some 1.4 s) sooner. It sends the same requests, still at most four at a time.
 - The README screenshots of a group's draft, an SSH host's agents and the launch environments are rendered by `npm run screenshots` from invented accounts, hosts and folders, like the others.
 - The conflict and review pills on pull request rows (*Conflict*, *Approved*, *Changes*, *Review*) and the approvers line in the review groups come from the same forge-neutral facts on GitHub and GitCode: snapshot rows of pull requests carry `approved` and `mergeBlockers`, and GitCode rows no longer imitate GitHub's `reviewDecision` and `mergeable`. The pills look the same as before.
 
