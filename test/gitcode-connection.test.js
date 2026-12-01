@@ -12,6 +12,7 @@ import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/in
 import { normalizeSettings } from '../settings.js'
 import { FAKE_TOKEN, fakeGitcode, recorded } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
+import { tick } from './helpers/ticks.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
 const credentialOf = (token, fingerprint) => ({ token, host: 'gitcode.com', source: { variable: 'GITCODE_TOKEN', where: 'shell' }, fingerprint })
@@ -84,7 +85,7 @@ test('a read that started with the previous token never writes onto the new toke
   const override = { current: (path) => (path === '/user' ? new Promise((resolve) => { release = () => resolve(recorded('error-invalid-token')) }) : undefined) }
   const { account, adapter, check, switchTo } = await setup({ override })
   const reading = adapter.fetch()
-  await new Promise((resolve) => setImmediate(resolve))
+  await tick()
   await switchTo(credentialOf(FAKE_TOKEN, 'fp-b'))
   override.current = undefined
   await check()

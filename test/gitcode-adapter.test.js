@@ -13,6 +13,7 @@ import { CONCURRENCY, MAX_PENDING_LOGS, MAX_PULLS } from '../forges/gitcode/scan
 import { normalizeSettings } from '../settings.js'
 import { FAKE_CREDENTIAL, FAKE_TOKEN, fakeGitcode, recorded, requestsOf, reviewRequests, syntheticRow, withViewer } from './fixtures/fake-gitcode.js'
 import { fixedClock } from './helpers/forge-contract.js'
+import { tick, ticks } from './helpers/ticks.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
 const credential = FAKE_CREDENTIAL
@@ -27,8 +28,6 @@ async function setup({ fake = {}, config = {}, clock = fixedClock(NOW) } = {}) {
 }
 
 const review = (result) => classify(result.facts, { me: result.me, includeBotReviews: false, requireGreenChecks: true }, NOW).review
-// Waits `count` turns of the event loop.
-const ticks = (count) => Array.from({ length: count }).reduce((wait) => wait.then(() => new Promise((resolve) => setImmediate(resolve))), Promise.resolve())
 // The `page` of a request as `seen` lists it.
 const pageOf = (entry) => new URLSearchParams(entry.split('?')[1]).get('page')
 
@@ -116,7 +115,7 @@ test('the organization filter and the personal toggle apply before the cap, so e
 test('detail reads run at most CONCURRENCY at a time', async () => {
   const rows = Array.from({ length: 12 }, (_, index) => syntheticRow('cann/ops-nn', index + 1))
   const { adapter, api } = await setup({
-    fake: { requests: requestsOf(rows), delay: () => new Promise((resolve) => setImmediate(resolve)) },
+    fake: { requests: requestsOf(rows), delay: tick },
   })
   await adapter.fetch()
   assert.equal(api.state.maxInFlight, CONCURRENCY)

@@ -11,6 +11,7 @@ import { createSnapshotStore, READ_DEADLINE } from '../host/snapshot.js'
 import { normalizeSettings } from '../settings.js'
 import { createFakeForge, fakeBranch, fakeForgeSettings, fakeIssue, fakePull, fakeSource, manualClock } from './fixtures/fake-forge.js'
 import { fakeCtx, handle, ok, pr, searchData, viewer } from './fixtures/fake-gh.js'
+import { tick } from './helpers/ticks.js'
 
 const NOW = Date.parse('2026-01-08T12:00:00.000Z')
 
@@ -40,7 +41,6 @@ function harness({ fake = {}, config = {}, answers, ready } = {}) {
   return { clock, github, forge, store }
 }
 
-const settle = () => new Promise((resolve) => setImmediate(resolve))
 const teamPull = (number) => fakeSource('org', 'team', { pulls: [fakePull('fake', 'team/app', number)] })
 const items = (snapshot) => snapshot.sections.flatMap((section) => section.items.map((item) => ({ section: section.id, ...item })))
 const idsIn = (snapshot, section) => snapshot.sections.find((entry) => entry.id === section).items.map((item) => item.id)
@@ -139,7 +139,7 @@ test('a fake forge that never answers is cut off at its deadline: GitHub\'s rows
   const { store, forge, github, clock } = harness({ fake: { mode: 'hang', sources: [teamPull(1)] } })
   const startedAt = clock.now()
   const pending = store().cache.read(false)
-  await settle()
+  await tick()
   assert.ok(github.calls.length > 0 && forge.reads === 1, 'both forges are read at the same time')
   clock.advance(READ_DEADLINE.softMs)
   assert.equal(forge.signals[0].aborted, true, 'the soft deadline aborts the read')
@@ -155,7 +155,7 @@ test('a fake forge that never answers is cut off at its deadline: GitHub\'s rows
 test('a forge that answers only after its soft deadline is incomplete', async () => {
   const { store, clock } = harness({ fake: { mode: 'slow', sources: [teamPull(1)] } })
   const pending = store().cache.read(false)
-  await settle()
+  await tick()
   clock.advance(READ_DEADLINE.softMs)
   const snapshot = await pending
   assert.equal(snapshot.status, 'partial')
@@ -342,7 +342,7 @@ test('a forge is planned only once its credential lookup (ready) ends, and GitHu
     built = true
     return snapshot
   })
-  await settle()
+  await tick()
   assert.ok(github.calls.length > 0, 'GitHub is read while the lookup runs')
   assert.deepEqual([forge.reads, built], [0, false])
   release()
@@ -408,7 +408,7 @@ test('a switched or removed credential drops the previous account\'s rows while 
 test('a forge whose read fails after its soft deadline reports the deadline', async () => {
   const { store, clock } = harness({ fake: { mode: 'abort-fail', sources: [teamPull(1)] } })
   const pending = store().cache.read(false)
-  await settle()
+  await tick()
   clock.advance(READ_DEADLINE.softMs)
   const snapshot = await pending
   assert.equal(snapshot.meta.forges.fake.outcome, 'failed')
@@ -419,7 +419,7 @@ test('a read cut off at the hard deadline is not started again while it is still
   const { store, forge, clock } = harness({ fake: { mode: 'hang', sources: [teamPull(1)] } })
   const current = store()
   const pending = current.cache.read(false)
-  await settle()
+  await tick()
   clock.advance(READ_DEADLINE.softMs + READ_DEADLINE.graceMs)
   await pending
   const again = await current.cache.read(true)
@@ -467,11 +467,11 @@ test('a read joined across a credential switch never shows the previous account\
   const { store, forge } = harness({ fake: { mode: 'gated', sources: [teamPull(1)] } })
   const before = store()
   const first = before.cache.read(false)
-  await settle()
+  await tick()
   // The account switches and a save replaces the store while the read is in flight.
   forge.state.credential = 'token-b'
   const second = store({ includeBotReviews: true }, before).cache.read(false)
-  await settle()
+  await tick()
   forge.state.mode = 'fail'
   forge.release()
   await first
@@ -484,7 +484,7 @@ test('a switched credential while a cut-off read still runs fails that forge, no
   const { store, forge, clock } = harness({ fake: { mode: 'hang', sources: [teamPull(1)] } })
   const current = store()
   const pending = current.cache.read(false)
-  await settle()
+  await tick()
   clock.advance(READ_DEADLINE.softMs + READ_DEADLINE.graceMs)
   await pending
   forge.state.credential = 'token-b'

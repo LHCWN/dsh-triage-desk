@@ -2048,6 +2048,22 @@ const inbox = (overrides = {}) => ({
   ],
   ...(overrides.status ? { status: overrides.status } : {}),
 })
+// GitCode next to GitHub: its group and the viewer's GitCode account as
+// sources, a row in cann/ops-nn (a pull request, or an issue, which reads no
+// checks), and an inbox naming both forges.
+const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
+const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
+const gitcodeRow = (section, number, { kind = 'pull', ...extra } = {}) => {
+  const base = pull(section, number)
+  const [prefix, path, checks] = kind === 'issue' ? ['issue', 'issues/', null] : ['pr', 'merge_requests/', base.checks]
+  return {
+    ...base, kind, forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:' + prefix + ':cann/ops-nn#' + number,
+    url: 'https://gitcode.com/cann/ops-nn/' + path + number, checks, ...extra,
+  }
+}
+const forgesMeta = (gitcode = 'complete') => ({ forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: gitcode } } })
+/** `inbox(overrides)` with GitCode's sources after GitHub's and both forges' outcomes; `extra` replaces any field. */
+const mixedInbox = (overrides, extra = {}) => ({ ...inbox(overrides), sources: [tester, acme, gitcodeMe, cann], meta: forgesMeta(), ...extra })
 const memoryStorage = (initial = {}) => {
   const data = { ...initial }
   return {
@@ -3089,17 +3105,8 @@ const openSettings = async (harness, t = (key) => key) => {
   // carry a forge mark, and a GitCode row cannot launch on a host that lists
   // only GitHub (one from before GitCode could launch); the section group
   // leaves it out.
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
-  const gitcodeRow = {
-    ...pull('review', 17258), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#17258',
-    title: 'GitCode PR', url: 'https://gitcode.com/cann/ops-nn/merge_requests/17258', reasonDetail: 'direct approval request',
-  }
-  const mixed = {
-    ...inbox({ review: [pull('review', 1), gitcodeRow], respond: [pull('respond', 8, { url: 'https://example.com/elsewhere' })] }),
-    sources: [tester, acme, gitcodeMe, cann],
-    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
-  }
+  const gitcodePull = gitcodeRow('review', 17258, { title: 'GitCode PR', reasonDetail: 'direct approval request' })
+  const mixed = mixedInbox({ review: [pull('review', 1), gitcodePull], respond: [pull('respond', 8, { url: 'https://example.com/elsewhere' })] })
   const harness = settingsHarness({ snapshotPayload: mixed, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
   await harness.flush()
   const chips = flattenTree(harness.nodes().find((node) => node.props?.className === 'adx-filters adx-filters--sources').props.children)
@@ -3129,24 +3136,16 @@ const openSettings = async (harness, t = (key) => key) => {
   // GitCode's sections for my pull requests next to GitHub's: each GitCode row
   // carries its forge mark and the same pills (conflict, review, CI) as a
   // GitHub row, and a limit of GitCode's whole refresh names GitCode.
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
-  const mine = (section, number, extra) => ({
-    ...pull(section, number), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#' + number,
-    title: 'GitCode ' + section + ' ' + number, url: 'https://gitcode.com/cann/ops-nn/merge_requests/' + number, author: { login: 'gc-user' }, ...extra,
-  })
+  const mine = (section, number, extra) => gitcodeRow(section, number, { title: 'GitCode ' + section + ' ' + number, author: { login: 'gc-user' }, ...extra })
   const red = { state: 'failure', total: 2, failing: [{ name: 'build', url: null }], pending: 0, truncated: false }
-  const mixed = {
-    ...inbox({
-      feedback: [mine('feedback', 31, { reason: 'review-feedback', approved: false, mergeBlockers: ['approvals'] })],
-      merge: [pull('merge', 5, { source: acme, reason: 'ready-to-merge' }), mine('merge', 32, { reason: 'ready-to-merge', approved: true, mergeBlockers: [] })],
-      respond: [pull('respond', 4, { reason: 'conflict', mergeBlockers: ['conflict'] }), mine('respond', 33, { reason: 'conflict', approved: false, mergeBlockers: ['conflict', 'approvals'] })],
-      ci: [pull('ci', 4, { reason: 'checks-failing', checks: red }), mine('ci', 34, { reason: 'checks-failing', checks: red, approved: null, mergeBlockers: [] })],
-    }),
-    sources: [tester, acme, gitcodeMe, cann],
+  const mixed = mixedInbox({
+    feedback: [mine('feedback', 31, { reason: 'review-feedback', approved: false, mergeBlockers: ['approvals'] })],
+    merge: [pull('merge', 5, { source: acme, reason: 'ready-to-merge' }), mine('merge', 32, { reason: 'ready-to-merge', approved: true, mergeBlockers: [] })],
+    respond: [pull('respond', 4, { reason: 'conflict', mergeBlockers: ['conflict'] }), mine('respond', 33, { reason: 'conflict', approved: false, mergeBlockers: ['conflict', 'approvals'] })],
+    ci: [pull('ci', 4, { reason: 'checks-failing', checks: red }), mine('ci', 34, { reason: 'checks-failing', checks: red, approved: null, mergeBlockers: [] })],
+  }, {
     warnings: [{ code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'authored', read: 50, total: 64 }, message: 'GitCode: showing 50 of 64' }],
-    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
-  }
+  })
   const harness = settingsHarness({ snapshotPayload: mixed, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
   await harness.flush()
   const rowText = (title) => flattenTree(rowNodes(harness, title)[0].props.children)
@@ -3215,18 +3214,9 @@ const openSettings = async (harness, t = (key) => key) => {
   const mention = (number, draft) => pull('respond', number, {
     title: 'GitHub mention ' + number, reason: 'mentioned', checks: null, draft, approved: false, mergeBlockers: ['approvals'],
   })
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const gitcodeMention = {
-    ...pull('respond', 52), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#52',
-    url: 'https://gitcode.com/cann/ops-nn/merge_requests/52', title: 'GitCode mention 52', reason: 'mentioned', checks: null,
-    draft: false, approved: null, mergeBlockers: null,
-  }
+  const gitcodeMention = gitcodeRow('respond', 52, { title: 'GitCode mention 52', reason: 'mentioned', checks: null, draft: false, approved: null, mergeBlockers: null })
   const githubOnly = inbox({ respond: [mention(50, true), mention(51, false)] })
-  const mixed = {
-    ...inbox({ respond: [mention(50, true), mention(51, false), gitcodeMention] }),
-    sources: [tester, acme, { forge: 'gitcode', kind: 'user', login: 'gc-user' }, cann],
-    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
-  }
+  const mixed = mixedInbox({ respond: [mention(50, true), mention(51, false), gitcodeMention] })
   for (const [label, snapshotPayload] of [['GitHub only', githubOnly], ['mixed forges', mixed]]) {
     const harness = settingsHarness({ snapshotPayload, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
     await harness.flush()
@@ -3252,31 +3242,22 @@ const openSettings = async (harness, t = (key) => key) => {
   // issue and a pull request with one number in one GitCode repository are
   // two rows; each counts once and snoozes with its forge, and a cut mention
   // list is a limit tagged GitCode.
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
-  const onGitcode = (kind, number, extra) => ({
-    ...pull('respond', number), kind, forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:' + (kind === 'pull' ? 'pr' : 'issue') + ':cann/ops-nn#' + number,
-    url: 'https://gitcode.com/cann/ops-nn/' + (kind === 'pull' ? 'merge_requests/' : 'issues/') + number, checks: kind === 'pull' ? pull('respond', number).checks : null, ...extra,
-  })
   const githubIssue = { ...pull('respond', 12), id: 'acme/app#12', kind: 'issue', url: 'https://github.com/acme/app/issues/12', title: 'GitHub issue 12', reason: 'assigned-to-you', checks: null }
   const respondRows = [
     pull('respond', 4, { reason: 'conflict', mergeBlockers: ['conflict'] }),
-    onGitcode('pull', 12, { title: 'GitCode PR 12', reason: 'conflict', mergeBlockers: ['conflict'] }),
+    gitcodeRow('respond', 12, { title: 'GitCode PR 12', reason: 'conflict', mergeBlockers: ['conflict'] }),
     githubIssue,
-    onGitcode('issue', 12, { title: 'GitCode issue 12', reason: 'assigned-to-you', reasonDetail: 'assigned to you' }),
-    onGitcode('issue', 13, { title: 'user-b mentioned you: please look', reason: 'mentioned', author: { login: 'user-b' }, reasonDetail: 'you were @-mentioned and have not replied yet' }),
-    onGitcode('pull', 14, { title: 'user-c mentioned you', reason: 'mentioned', author: { login: 'user-c' } }),
+    gitcodeRow('respond', 12, { kind: 'issue', title: 'GitCode issue 12', reason: 'assigned-to-you', reasonDetail: 'assigned to you' }),
+    gitcodeRow('respond', 13, { kind: 'issue', title: 'user-b mentioned you: please look', reason: 'mentioned', author: { login: 'user-b' }, reasonDetail: 'you were @-mentioned and have not replied yet' }),
+    gitcodeRow('respond', 14, { title: 'user-c mentioned you', reason: 'mentioned', author: { login: 'user-c' } }),
   ]
-  const mixed = {
-    ...inbox({ respond: respondRows }),
-    sources: [tester, acme, gitcodeMe, cann],
+  const mixed = mixedInbox({ respond: respondRows }, {
     warnings: [
       { code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'mentions', read: 50, total: 64 }, message: 'GitCode: showing the 50 most recently updated of 64 mentions' },
       { code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'notified', read: 200, total: 230 }, message: 'GitCode pull request notifications: only the 200 most recently updated were listed' },
       { code: 'notified-deferred', kind: 'limit', source: null, forge: 'gitcode', params: { read: 20, total: 25 }, message: 'GitCode: checked the 20 newest of 25 notified pull requests; the rest are checked on the next refresh' },
     ],
-    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
-  }
+  })
   const storage = memoryStorage()
   const harness = settingsHarness({ snapshotPayload: mixed, withPanel: true, storage, clock: { now: snoozeNow }, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
   await harness.flush()
@@ -3315,14 +3296,13 @@ const openSettings = async (harness, t = (key) => key) => {
   // Mentions hidden for GitCode (the notifications endpoint is missing or
   // forbidden): GitCode is incomplete, so the snapshot is partial and the
   // problem is listed, while GitCode's other rows stay.
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const gitcodeIssue = { ...pull('respond', 21), kind: 'issue', forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:issue:cann/ops-nn#21', title: 'GitCode issue 21', url: 'https://gitcode.com/cann/ops-nn/issues/21', reason: 'assigned-to-you', checks: null }
+  const gitcodeIssue = gitcodeRow('respond', 21, { kind: 'issue', title: 'GitCode issue 21', reason: 'assigned-to-you' })
   const partial = {
     ...inbox({ respond: [pull('respond', 4), gitcodeIssue] }),
     status: 'partial',
     sources: [tester, acme, cann],
     warnings: [{ code: 'mentions-unavailable', source: null, forge: 'gitcode', message: 'GitCode mentions are hidden: the GitCode token lacks a permission (HTTP 403)' }],
-    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'incomplete' } } },
+    meta: forgesMeta('incomplete'),
   }
   const harness = settingsHarness({ snapshotPayload: partial, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
   await harness.flush()
@@ -3339,24 +3319,16 @@ const openSettings = async (harness, t = (key) => key) => {
   // the same reason text as a GitHub row (new commits, the author's reply,
   // the reply muted), its exact reason in the tooltip; GitCode rows launch
   // like GitHub's, and the section group includes them.
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
-  const onGitcode = (number, extra) => ({
-    ...pull('rereview', number), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#' + number,
-    title: 'GitCode re-review ' + number, url: 'https://gitcode.com/cann/ops-nn/merge_requests/' + number, author: { login: 'user-b' }, ...extra,
-  })
+  const onGitcode = (number, extra) => gitcodeRow('rereview', number, { title: 'GitCode re-review ' + number, author: { login: 'user-b' }, ...extra })
   const rows = [
     pull('rereview', 8, { title: 'GitHub re-review 8', rereviewCause: 'new-head', reason: 'changes-after-my-review' }),
     onGitcode(41, { rereviewCause: 'new-head', reason: 'changes-after-my-review', myReview: { state: 'APPROVED', submittedAt: '2026-01-01T08:00:00.000Z' },
       reasonDetail: 'new head c0ffee0 committed 2026-01-01T09:30:00.000Z; your last action was 2026-01-01T08:00:00.000Z' }),
     onGitcode(42, { rereviewCause: 'author-reply', reason: 'author-replied', reasonDetail: 'author replied to you at 2026-01-01T10:00:00.000Z; your last action was 2026-01-01T08:00:00.000Z' }),
   ]
-  const mixed = {
-    ...inbox({ rereview: rows }),
-    sources: [tester, acme, gitcodeMe, cann],
+  const mixed = mixedInbox({ rereview: rows }, {
     warnings: [{ code: 'rereview-log-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { entries: 150, pulls: 2 }, message: 'GitCode: on 2 review requests you accepted, …' }],
-    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
-  }
+  })
   const expected = {
     en: { 'new-head': 'new commits since your review', 'author-reply': 'the author replied to you after your review', section: 'Awaiting my re-review' },
     zh: { 'new-head': '你审核后有新提交', 'author-reply': '作者回复了你', section: '等待我复审' },
@@ -3418,27 +3390,15 @@ const openSettings = async (harness, t = (key) => key) => {
   // (opening the item's page doesn't mark it read), so its tooltip says so;
   // a GitHub mention, alone or next to it, keeps the classifier's reason, and
   // a GitCode row of another reason keeps its own.
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
   const githubDetail = 'you were @-mentioned and have not replied yet'
-  const gitcodeRow = (kind, number, extra) => {
-    const [prefix, path] = kind === 'pull' ? ['pr', 'merge_requests/'] : ['issue', 'issues/']
-    return {
-      ...pull('respond', number), kind, forge: 'gitcode', source: cann, repo: 'cann/ops-nn', checks: null,
-      id: 'gitcode:' + prefix + ':cann/ops-nn#' + number, url: 'https://gitcode.com/cann/ops-nn/' + path + number, ...extra,
-    }
-  }
+  const onGitcode = (kind, number, extra) => gitcodeRow('respond', number, { kind, checks: null, ...extra })
   const githubMention = pull('respond', 13, { title: 'GitHub mention 13', reason: 'mentioned', reasonDetail: githubDetail })
-  const mixed = {
-    ...inbox({ respond: [
-      githubMention,
-      gitcodeRow('issue', 21, { title: 'GitCode mention 21', reason: 'mentioned', reasonDetail: githubDetail }),
-      gitcodeRow('pull', 22, { title: 'GitCode mention 22', reason: 'mentioned' }),
-      gitcodeRow('issue', 23, { title: 'GitCode issue 23', reason: 'assigned-to-you', reasonDetail: 'assigned to you' }),
-    ] }),
-    sources: [tester, acme, gitcodeMe, cann],
-    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
-  }
+  const mixed = mixedInbox({ respond: [
+    githubMention,
+    onGitcode('issue', 21, { title: 'GitCode mention 21', reason: 'mentioned', reasonDetail: githubDetail }),
+    onGitcode('pull', 22, { title: 'GitCode mention 22', reason: 'mentioned' }),
+    onGitcode('issue', 23, { title: 'GitCode issue 23', reason: 'assigned-to-you', reasonDetail: 'assigned to you' }),
+  ] })
   const expected = {
     en: { mentioned: 'you were mentioned', assigned: 'assigned to you', gitcode: 'Unread on GitCode until you open it from GitCode’s notifications; opening the issue or pull request itself doesn’t mark it read.' },
     zh: { mentioned: '有人提到了你', assigned: '分配给你', gitcode: '在 GitCode 的通知中打开之前，它在 GitCode 上一直是未读；直接打开议题或拉取请求不会将其标为已读。' },
@@ -3473,18 +3433,8 @@ const openSettings = async (harness, t = (key) => key) => {
   // EN and ZH dictionaries: the row's launch button and its menu, the prompt
   // preview the host renders for the row (POSIX for an SSH host), a plain
   // terminal, a mixed group as one request, and a GitHub-only inbox unchanged.
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const gitcodeMe = { forge: 'gitcode', kind: 'user', login: 'gc-user' }
   const gitcodeUrl = 'https://gitcode.com/cann/ops-nn/merge_requests/17258'
-  const gitcodeRow = {
-    ...pull('review', 17258), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#17258',
-    title: 'GitCode PR', url: gitcodeUrl, reasonDetail: 'direct approval request',
-  }
-  const mixed = {
-    ...inbox({ review: [pull('review', 1), gitcodeRow] }),
-    sources: [tester, acme, gitcodeMe, cann],
-    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
-  }
+  const mixed = mixedInbox({ review: [pull('review', 1), gitcodeRow('review', 17258, { title: 'GitCode PR', reasonDetail: 'direct approval request' })] })
   // On Windows the local draft is PowerShell and an SSH host's POSIX: switching renders the GitCode row again.
   const configExtra = { ...runOnConfig, platform: 'win32', supportsTerminalTarget: true, supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'] }
   for (const lang of ['en', 'zh']) {
@@ -3555,9 +3505,7 @@ const openSettings = async (harness, t = (key) => key) => {
   // (never a value), for the forges in use: in Settings the inbox's sources'
   // forges, in a launch menu the forges of the rows it launches.
   const ssh = { ...runOnConfig, supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'] }
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const gitcodeRow = { ...pull('review', 7), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#7', title: 'GitCode PR', url: 'https://gitcode.com/cann/ops-nn/merge_requests/7' }
-  const withGitcode = { ...inbox({ review: [pull('review', 1), gitcodeRow] }), sources: [tester, cann] }
+  const withGitcode = { ...inbox({ review: [pull('review', 1), gitcodeRow('review', 7, { title: 'GitCode PR' })] }), sources: [tester, cann] }
   // The agents line, then any credential notes in their own lines.
   const status = (harness) => {
     const lines = harness.nodes().filter((node) => node.props?.role === 'status').map((node) => flattenTree(node.props.children).join(''))
@@ -3657,7 +3605,7 @@ const openSettings = async (harness, t = (key) => key) => {
     for (const [label, meta, forges] of cases) {
       const title = lang + ', ' + label
       const expected = forges === 'github' ? 'GitHub' : forges === 'both' ? 'GitHub+GitCode' : 'GitCode'
-      const sources = forges === 'github' ? [tester, acme] : forges === 'both' ? [tester, { forge: 'gitcode', kind: 'user', login: 'gc-user' }] : [{ forge: 'gitcode', kind: 'user', login: 'gc-user' }]
+      const sources = forges === 'github' ? [tester, acme] : forges === 'both' ? [tester, gitcodeMe] : [gitcodeMe]
       const rateLimit = forges === 'github' ? { remaining: 4321 } : null
       const harness = settingsHarness({ snapshotPayload: { ...inbox(), sources, meta: { ...meta, rateLimit } }, t: tr, configExtra: gitcodeConfig })
       harness.host.gitcode = gitcodeState('no-token')
@@ -3719,16 +3667,14 @@ const openSettings = async (harness, t = (key) => key) => {
   // doesn't say how long it is reads as its most recent rows, not "of …".
   assert.ok(source.includes('.adx-row-meta > .adx-forge-mark + span::before { content: none; }'), 'no " · " inside the source pill after the forge mark')
   const nested = { forge: 'gitcode', kind: 'org', login: 'group' }
-  const gitcodeRow = {
+  const nestedRow = {
     ...pull('review', 7), forge: 'gitcode', source: nested, repo: 'group/team/sub/a-rather-long-repository-name', id: 'gitcode:pr:group/team/sub/a-rather-long-repository-name#7',
     title: 'Nested GitCode PR', url: 'https://gitcode.com/group/team/sub/a-rather-long-repository-name/merge_requests/7',
   }
-  const mixed = {
-    ...inbox({ review: [pull('review', 1), gitcodeRow] }),
-    sources: [tester, acme, { forge: 'gitcode', kind: 'user', login: 'gc-user' }, nested],
+  const mixed = mixedInbox({ review: [pull('review', 1), nestedRow] }, {
+    sources: [tester, acme, gitcodeMe, nested],
     warnings: [{ code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'mentions', read: 100, total: null }, message: 'GitCode mentions: only the 100 most recently updated were listed' }],
-    meta: { forges: { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'complete' } } },
-  }
+  })
   const expected = {
     en: { limit: 'Mentions: the 100 most recently updated', source: 'GitCode · group' },
     zh: { limit: '提及：显示最近更新的 100 个', source: 'GitCode · group' },
@@ -3772,9 +3718,7 @@ const openSettings = async (harness, t = (key) => key) => {
   // Host warnings and launch errors read with the real EN and ZH dictionaries:
   // rendered from their code and params, the host's message for a code the
   // panel doesn't know or one sent without its params (an older or newer host).
-  const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
-  const forges = { github: { label: 'GitHub', outcome: 'complete' }, gitcode: { label: 'GitCode', outcome: 'incomplete' } }
-  const partial = (warnings, sources) => ({ ...inbox(), status: 'partial', sources, warnings, meta: { forges } })
+  const partial = (warnings, sources) => ({ ...inbox(), status: 'partial', sources, warnings, meta: forgesMeta('incomplete') })
   const problems = async (tr, warnings, sources = [tester, acme, cann]) => {
     const harness = settingsHarness({ snapshotPayload: partial(warnings, sources), t: tr, configExtra: { supportsGitcodeConnection: true, launchForges: ['github'] } })
     await harness.flush()

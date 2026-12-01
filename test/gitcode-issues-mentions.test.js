@@ -9,15 +9,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { classify } from '../classify.js'
-import { githubForge } from '../forges/github/index.js'
-import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../forges/gitcode/index.js'
+import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { CONCURRENCY, MAX_ITEMS, MENTION_WINDOW_DAYS, scanGitcode } from '../forges/gitcode/scan.js'
-import { createSnapshotStore } from '../host/snapshot.js'
 import { normalizeSettings } from '../settings.js'
 import { FAKE_CREDENTIAL, FAKE_TOKEN, assignedIssue, fakeGitcode, mentionOf, myPulls, recorded } from './fixtures/fake-gitcode.js'
-import { manualClock } from './fixtures/fake-forge.js'
-import { fakeCtx, pr } from './fixtures/fake-gh.js'
 import { fixedClock } from './helpers/forge-contract.js'
+import { mixedSnapshot } from './helpers/mixed-snapshot.js'
+import { tick } from './helpers/ticks.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
 const RULES = { includeBotReviews: false, requireGreenChecks: true }
@@ -294,7 +292,7 @@ test('without a filter one page of assigned issues is read, since it holds the 5
 test('the issue and mention reads share the 4-at-a-time queue with every other request', async () => {
   const { adapter, api } = await setup({
     requests: account({ issues: [assignedIssue('cann/ops-nn', 1)], mentions: [mentionOf(ISSUE_URL('cann/ops-nn', 2))] }),
-    delay: () => new Promise((resolve) => setImmediate(resolve)),
+    delay: tick,
   })
   await adapter.fetch()
   assert.equal(api.state.maxInFlight, CONCURRENCY)
@@ -315,18 +313,7 @@ test('no token and no email from an issue author, an assignee or a mention\'s ac
 })
 
 test('in one snapshot, GitCode\'s assigned issue and mention join GitHub\'s Needs your action, counted, each naming its forge', async () => {
-  const clock = manualClock(NOW)
-  const github = fakeCtx({ prs: () => [pr({ number: 7, headOid: 'h7', requested: true })] })
-  const api = fakeGitcode({ requests: account({ issues: [assignedIssue('cann/cann-local-lm', 79)], mentions: [mentionOf(ISSUE_URL('cann/ops-nn', 12))] }) })
-  const gitcode = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
-  const settings = normalizeSettings({ cwd: '/work' })
-  const store = createSnapshotStore({
-    forges: [githubForge({ settings, transport: github.ctx.subprocess, clock }), gitcodeForge({ settings, transport: api.transport, clock, account: gitcode })],
-    settings,
-    log: () => {},
-    clock,
-  })
-  const snapshot = await store.cache.read(false)
+  const { snapshot } = await mixedSnapshot({ now: NOW, gitcode: account({ issues: [assignedIssue('cann/cann-local-lm', 79)], mentions: [mentionOf(ISSUE_URL('cann/ops-nn', 12))] }) })
   assert.equal(snapshot.status, 'ok')
   const respondSection = snapshot.sections.find((section) => section.id === 'respond')
   assert.deepEqual(respondSection.items.map((item) => [item.id, item.kind, item.forge]), [

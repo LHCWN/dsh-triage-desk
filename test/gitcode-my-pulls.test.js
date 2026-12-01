@@ -8,15 +8,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { classify } from '../classify.js'
-import { githubForge } from '../forges/github/index.js'
-import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../forges/gitcode/index.js'
+import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
 import { normalizeSettings } from '../settings.js'
-import { createSnapshotStore, READ_DEADLINE } from '../host/snapshot.js'
+import { READ_DEADLINE } from '../host/snapshot.js'
 import { CONCURRENCY, MAX_PULLS } from '../forges/gitcode/scan.js'
 import { FAKE_CREDENTIAL, FAKE_TOKEN, asViewer, commentOf as comment, commenter, fakeGitcode, minePulls, myPulls, recorded, replyOf, requestsOf, syntheticRow, threadOf } from './fixtures/fake-gitcode.js'
-import { manualClock } from './fixtures/fake-forge.js'
-import { fakeCtx, pr } from './fixtures/fake-gh.js'
 import { fixedClock } from './helpers/forge-contract.js'
+import { mixedSnapshot } from './helpers/mixed-snapshot.js'
+import { tick } from './helpers/ticks.js'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
 const recordedAnswer = (name) => {
@@ -339,7 +338,6 @@ function simulatedClock(start) {
   let now = start
   const waits = []
   const timers = []
-  const idle = () => new Promise((resolve) => setImmediate(resolve))
   return {
     now: () => now,
     sleep: (ms) => new Promise((resolve) => waits.push({ at: now + ms, resolve })),
@@ -353,7 +351,7 @@ function simulatedClock(start) {
       const done = promise.finally(() => { settled = true })
       done.catch(() => {})
       while (!settled) {
-        for (let index = 0; index < 5 && !settled; index += 1) await idle()
+        for (let index = 0; index < 5 && !settled; index += 1) await tick()
         if (settled) break
         const due = [...waits.map((wait) => wait.at), ...timers.filter((timer) => !timer.controller.signal.aborted).map((timer) => timer.at)]
         if (due.length === 0) throw new Error('nothing to wait for, but the read has not ended')
@@ -438,28 +436,10 @@ test('an hour at the shortest refresh interval stays under half of GitCode\'s ho
   assert.ok(ttls.slice(1).every((ttl) => ttl >= settings.ttlMs))
 })
 
-/** One snapshot store over GitHub (one review request on the fake `gh`) and GitCode over `requests`. */
-async function mixedSnapshot(requests, config = {}) {
-  const clock = manualClock(NOW)
-  const github = fakeCtx({ prs: () => [pr({ number: 7, headOid: 'h7', requested: true })] })
-  const api = fakeGitcode({ requests })
-  const account = createGitcodeAccount({ lookup: async () => credential, clock })
-  const settings = normalizeSettings({ cwd: '/work', ...config })
-  const store = createSnapshotStore({
-    forges: [
-      githubForge({ settings, transport: github.ctx.subprocess, clock }),
-      gitcodeForge({ settings, transport: api.transport, clock, account }),
-    ],
-    settings,
-    log: () => {},
-    clock,
-  })
-  return { snapshot: await store.cache.read(false), settings }
-}
 const idsIn = (snapshot, section) => snapshot.sections.find((entry) => entry.id === section).items.map((item) => item.id)
 
 test('in one snapshot, GitCode\'s rows join GitHub\'s sections, each naming its forge, and GitCode reports its request count', async () => {
-  const { snapshot, settings } = await mixedSnapshot(myPulls())
+  const { snapshot, settings } = await mixedSnapshot({ now: NOW, gitcode: myPulls() })
   assert.equal(snapshot.status, 'ok')
   assert.deepEqual(idsIn(snapshot, 'review'), ['acme/app#7'])
   assert.deepEqual(idsIn(snapshot, 'merge'), ['gitcode:pr:atomgit-cli/cli#646'])
@@ -477,7 +457,7 @@ test('in one snapshot, GitCode\'s rows join GitHub\'s sections, each naming its 
 
 test('a read that runs into the request budget warns on the GitCode source, and its cost stretches GitCode\'s cache time in meta.forges', async () => {
   // The clock stands still, so the 200-a-minute budget ends this read early.
-  const { snapshot, settings } = await mixedSnapshot(account(rowsIn('cann/ops-nn', MAX_PULLS), rowsIn('cann/ops-math', MAX_PULLS)), { refreshSeconds: 15 })
+  const { snapshot, settings } = await mixedSnapshot({ now: NOW, gitcode: account(rowsIn('cann/ops-nn', MAX_PULLS), rowsIn('cann/ops-math', MAX_PULLS)), config: { refreshSeconds: 15 } })
   assert.equal(snapshot.status, 'partial')
   const budget = snapshot.warnings.filter((warning) => warning.code === 'scan-budget')
   assert.deepEqual(budget.map((warning) => warning.forge), ['gitcode'])
