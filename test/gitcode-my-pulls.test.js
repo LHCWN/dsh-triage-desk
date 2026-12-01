@@ -187,6 +187,9 @@ test('past the comment window without reaching a person or my last comment, the 
   const result = await adapter.fetch()
   assert.deepEqual(result.warnings.map((warning) => [warning.code, warning.kind]), [['truncated-history', 'limit']])
   assert.match(result.warnings[0].message, /^GitCode: /)
+  // The cut read is cached like any other, and the next refresh still says it was cut.
+  const again = await adapter.fetch()
+  assert.deepEqual(again.warnings.map((warning) => warning.code), ['truncated-history'])
 })
 
 test('a comment time without a zone is GitCode\'s +08:00 and is ordered correctly against my reply', async () => {

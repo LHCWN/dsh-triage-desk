@@ -311,7 +311,6 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   // Newest first until the newest comment from a person: the viewer's own
   // (answered) or someone else's (newer than the viewer's last, so
   // feedback). This mirrors the feedback rule in `classify.js`.
-  let unreached = 0
   const readComments = async (pull) => {
     try {
       const comments = []
@@ -329,9 +328,9 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
           return false
         })
       if (aborted()) return
-      if (!reached) unreached += 1
       pull.comments = comments
-      cache.comments.set(pull.id, { updatedAt: pull.row.updated_at, notes: pull.row.notes, comments })
+      // `reached`: false when the read stopped at the window with only bots read.
+      cache.comments.set(pull.id, { updatedAt: pull.row.updated_at, notes: pull.row.notes, comments, reached })
     } catch (error) {
       failed(error, `GitCode comments of ${pull.repo.slug}#${pull.number}`)
     }
@@ -385,6 +384,8 @@ export async function scanGitcode({ settings, client, signal, cache = createScan
   const mineListed = SCOPES.every(({ scope }, index) => scope !== 'created_by_me' || firstPages[index].status === 'fulfilled') &&
     morePages.every(({ scope }, index) => scope.scope !== 'created_by_me' || pageReads[index] !== null)
   if (mineListed) for (const map of [cache.checked, cache.comments]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id)
+  // Counted over the comments shown, read now or cached, so a cut read stays reported.
+  const unreached = shownMine.filter((pull) => !gone.has(pull.id) && cache.comments.has(pull.id) && !cache.comments.get(pull.id).reached).length
   if (unreached > 0) {
     warnings.push(limitWarning('truncated-history', { comments: MAX_COMMENT_PAGES * COMMENT_PAGE_SIZE, pulls: unreached },
       `GitCode: on ${unreached} of your pull requests, only the newest ${MAX_COMMENT_PAGES * COMMENT_PAGE_SIZE} comments were read, all from bots`))
