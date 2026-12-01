@@ -89,11 +89,18 @@ test('each failing gate is named as the classifier\'s merge gate, and the rows c
   // pull-detail-conflict: conflict, behind (fast-forward only), unresolved discussions, missing approvals.
   assert.deepEqual([...conflict.mergeability.blockers].sort(), ['approvals', 'behind', 'conflict', 'discussions'])
   assert.deepEqual(conflict.mergeability.unknown, [])
-  assert.deepEqual(conflict.display, { reviewDecision: 'REVIEW_REQUIRED', mergeable: 'CONFLICTING' })
   assert.equal(conflict.approved, false)
   const open = pulls.find((pull) => pull.number === 646)
   assert.deepEqual(open.mergeability, { blockers: [], unknown: [] })
-  assert.deepEqual(open.display, { reviewDecision: null, mergeable: 'MERGEABLE' })
+  assert.equal(open.approved, null, 'no approvals required: no verdict')
+  // The pills read the neutral facts: no GitHub values imitated.
+  for (const pull of pulls) assert.deepEqual(pull.display, {}, `${pull.id} display`)
+})
+
+test('the review verdict: approved once every approval gate passes where approvals are required', async () => {
+  const approved = withGates((state) => { state.merge_request_switch = { ...state.merge_request_switch, approval_required_reviewers_count: 1 } })
+  const pulls = (await (await setup({ fake: { requests: approved } })).adapter.fetch()).facts.sources.flatMap((facts) => facts.pulls)
+  assert.equal(pulls.find((pull) => pull.number === 646).approved, true)
 })
 
 /** `myPulls()` with #646's pipeline runs replaced: `[status, head?, workflow?, run_number?]` each. */
@@ -410,7 +417,9 @@ test('in one snapshot, GitCode\'s rows join GitHub\'s sections, each naming its 
   assert.deepEqual(idsIn(snapshot, 'respond'), ['gitcode:pr:openHiTLS/openhitls#1881'])
   const conflict = snapshot.sections.find((entry) => entry.id === 'respond').items[0]
   assert.equal(conflict.forge, 'gitcode')
-  assert.equal(conflict.mergeable, 'CONFLICTING', 'the row carries the conflict pill field')
+  assert.ok(conflict.mergeBlockers.includes('conflict'), 'the row carries the conflict pill field')
+  assert.equal(conflict.approved, false)
+  assert.ok(!('mergeable' in conflict) && !('reviewDecision' in conflict), 'no GitHub values on a GitCode row')
   const meta = snapshot.meta.forges.gitcode
   assert.equal(meta.outcome, 'complete')
   assert.equal(meta.ttlMs, settings.ttlMs)

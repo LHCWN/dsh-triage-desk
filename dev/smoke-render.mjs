@@ -2497,8 +2497,8 @@ const allRows = (harness) => harness.nodes().filter((node) => node.props?.classN
       ],
       rereview: [
         pull('rereview', 8, { rereviewCause: 'new-head', reason: 'changes-after-my-review' }),
-        pull('rereview', 10, { rereviewCause: 'author-reply', reason: 'author-replied', reviewDecision: 'APPROVED' }),
-        pull('rereview', 9, { optional: true, reviewDecision: 'APPROVED', approvedBy: [{ login: 'review-app', bot: true }] }),
+        pull('rereview', 10, { rereviewCause: 'author-reply', reason: 'author-replied', approved: true }),
+        pull('rereview', 9, { optional: true, approved: true, approvedBy: [{ login: 'review-app', bot: true }] }),
       ],
       feedback: [pull('feedback', 6)],
     }),
@@ -3128,10 +3128,10 @@ const openSettings = async (harness, t = (key) => key) => {
   const red = { state: 'failure', total: 2, failing: [{ name: 'build', url: null }], pending: 0, truncated: false }
   const mixed = {
     ...inbox({
-      feedback: [mine('feedback', 31, { reason: 'review-feedback', reviewDecision: 'REVIEW_REQUIRED', mergeable: 'MERGEABLE' })],
-      merge: [pull('merge', 5, { source: acme, reason: 'ready-to-merge' }), mine('merge', 32, { reason: 'ready-to-merge', reviewDecision: 'APPROVED', mergeable: 'MERGEABLE' })],
-      respond: [pull('respond', 4, { reason: 'conflict', mergeable: 'CONFLICTING' }), mine('respond', 33, { reason: 'conflict', reviewDecision: null, mergeable: 'CONFLICTING' })],
-      ci: [pull('ci', 4, { reason: 'checks-failing', checks: red }), mine('ci', 34, { reason: 'checks-failing', checks: red, reviewDecision: null, mergeable: 'MERGEABLE' })],
+      feedback: [mine('feedback', 31, { reason: 'review-feedback', approved: false, mergeBlockers: ['approvals'] })],
+      merge: [pull('merge', 5, { source: acme, reason: 'ready-to-merge' }), mine('merge', 32, { reason: 'ready-to-merge', approved: true, mergeBlockers: [] })],
+      respond: [pull('respond', 4, { reason: 'conflict', mergeBlockers: ['conflict'] }), mine('respond', 33, { reason: 'conflict', approved: false, mergeBlockers: ['conflict', 'approvals'] })],
+      ci: [pull('ci', 4, { reason: 'checks-failing', checks: red }), mine('ci', 34, { reason: 'checks-failing', checks: red, approved: null, mergeBlockers: [] })],
     }),
     sources: [tester, acme, gitcodeMe, cann],
     warnings: [{ code: 'prs-truncated', kind: 'limit', source: null, forge: 'gitcode', params: { list: 'authored', read: 50, total: 64 }, message: 'GitCode: showing 50 of 64' }],
@@ -3164,6 +3164,43 @@ const openSettings = async (harness, t = (key) => key) => {
 }
 
 {
+  // GitHub only: the review and conflict pills come from the neutral row
+  // facts (`approved`, `mergeBlockers`) as the classifier writes them next
+  // to GitHub's own values; a draft comes first, then a conflict, then the
+  // verdict. GitHub's raw values alone draw no pill.
+  const github = (number, reviewDecision, mergeable, approved, mergeBlockers, extra = {}) =>
+    pull('feedback', number, { reason: 'review-feedback', reviewDecision, mergeable, approved, mergeBlockers, ...extra })
+  const harness = settingsHarness({
+    snapshotPayload: inbox({
+      feedback: [
+        github(41, 'APPROVED', 'MERGEABLE', true, []),
+        github(42, 'CHANGES_REQUESTED', 'MERGEABLE', false, ['changes-requested']),
+        github(43, 'REVIEW_REQUIRED', 'MERGEABLE', false, ['approvals', 'policy']),
+        github(44, 'APPROVED', 'CONFLICTING', true, ['conflict']),
+        github(45, null, 'UNKNOWN', false, []),
+        github(46, 'APPROVED', 'CONFLICTING', true, ['conflict'], { draft: true }),
+        pull('feedback', 47, { reason: 'review-feedback', reviewDecision: 'APPROVED', mergeable: 'CONFLICTING' }),
+      ],
+      rereview: [pull('rereview', 48, { reason: 'author-replied', reviewDecision: 'APPROVED' })],
+    }),
+  })
+  await harness.flush()
+  const rowText = (title) => flattenTree(rowNodes(harness, title)[0].props.children)
+  const reviewPills = (title) => rowText(title).filter((node) => node?.props?.className === 'adx-pill')
+    .map((node) => [node.props['data-tone'], flattenTree(node.props.children).filter((part) => typeof part === 'string').join('')])
+    .filter(([, text]) => !text.startsWith('checks.'))
+  assert.deepEqual(reviewPills('PR 41'), [['success', 'review.approved']])
+  assert.deepEqual(reviewPills('PR 42'), [['warning', 'review.changes-requested']])
+  assert.deepEqual(reviewPills('PR 43'), [['outline', 'review.required']])
+  assert.deepEqual(reviewPills('PR 44'), [['danger', 'meta.conflict']], 'a conflict outranks the approval')
+  assert.deepEqual(reviewPills('PR 45'), [], 'no verdict, no review pill')
+  assert.deepEqual(reviewPills('PR 46'), [['neutral', 'meta.draft']], 'a draft outranks a conflict')
+  assert.deepEqual(reviewPills('PR 47'), [], 'raw GitHub values without the neutral facts draw no pill')
+  assert.ok(!rowText('PR 48').includes('meta.approvedByOthers'), 'nor do they name approvers in a review group')
+  harness.dispose()
+}
+
+{
   // GitHub only: a limit without a source gets no forge tag.
   const harness = settingsHarness({ snapshotPayload: { ...inbox(), warnings: [{ code: 'orgs-truncated', kind: 'limit', source: null, params: { max: 10 }, message: 'cap' }] } })
   await harness.flush()
@@ -3186,8 +3223,8 @@ const openSettings = async (harness, t = (key) => key) => {
   })
   const githubIssue = { ...pull('respond', 12), id: 'acme/app#12', kind: 'issue', url: 'https://github.com/acme/app/issues/12', title: 'GitHub issue 12', reason: 'assigned-to-you', checks: null }
   const respondRows = [
-    pull('respond', 4, { reason: 'conflict', mergeable: 'CONFLICTING' }),
-    onGitcode('pull', 12, { title: 'GitCode PR 12', reason: 'conflict', mergeable: 'CONFLICTING' }),
+    pull('respond', 4, { reason: 'conflict', mergeBlockers: ['conflict'] }),
+    onGitcode('pull', 12, { title: 'GitCode PR 12', reason: 'conflict', mergeBlockers: ['conflict'] }),
     githubIssue,
     onGitcode('issue', 12, { title: 'GitCode issue 12', reason: 'assigned-to-you', reasonDetail: 'assigned to you' }),
     onGitcode('issue', 13, { title: 'user-b mentioned you: please look', reason: 'mentioned', author: { login: 'user-b' }, reasonDetail: 'you were @-mentioned and have not replied yet' }),

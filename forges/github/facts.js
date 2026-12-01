@@ -135,6 +135,9 @@ function mergeabilityOf(pr) {
   return { blockers, unknown }
 }
 
+/** GitHub's review decision as the review verdict: no decision (no review required) is not an approval. */
+const approvedOf = (pr) => pr.reviewDecision === 'APPROVED'
+
 /** Records the `last:` windows that left older reviews, comments or threads unread. */
 export function countTruncated(pr, truncated) {
   if (hasOlder(pr.reviews)) truncated.reviews += 1
@@ -204,7 +207,7 @@ export function pullFact(pr, repoName, found, teams, viewerLogin) {
     headRef: pr.headRefName || null,
     headSha: pr.headRefOid || (headCommit && headCommit.oid) || null,
     headAt: headCommit ? iso(headCommit.committedDate) : null,
-    approved: pr.reviewDecision === 'APPROVED',
+    approved: approvedOf(pr),
     requests: requestsOf(pr, found, teams, viewerLogin),
     reviews,
     comments,
@@ -282,12 +285,21 @@ export function issueFact(node) {
   return fields && { ...fields, viewerMaintains: maintainsOf(node.repository) }
 }
 
+/** A mentioned pull request's gates: the mention search reads no `mergeStateStatus`, so `policy` is unknown. */
+function mentionMergeability(node) {
+  const { blockers, unknown } = mergeabilityOf(node)
+  return { blockers, unknown: [...unknown, 'policy'] }
+}
+
 export function mentionFact(node) {
   const fields = issueFields(node)
+  const pull = typeof node.url === 'string' && node.url.includes('/pull/')
   return fields && {
     ...fields,
-    kind: typeof node.url === 'string' && node.url.includes('/pull/') ? 'pull' : 'issue',
+    kind: pull ? 'pull' : 'issue',
     comments: nodesOf(node.comments).map(commentOf),
+    approved: pull ? approvedOf(node) : null,
+    mergeability: pull ? mentionMergeability(node) : null,
     display: { reviewDecision: node.reviewDecision || null, mergeable: node.mergeable || null },
   }
 }

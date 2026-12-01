@@ -43,6 +43,28 @@ function pullFact(fields = {}) {
   }
 }
 
+/** A mention of the viewer by carol, without comments; a pull request's state unread. */
+function mentionFact(number, kind, fields = {}) {
+  return {
+    id: `acme/app#${number}`,
+    kind,
+    repo: 'acme/app',
+    number,
+    title: `Item ${number}`,
+    url: `https://forge.example/acme/app/${kind === 'pull' ? 'pull' : 'issues'}/${number}`,
+    author: person('carol'),
+    createdAt: '2026-01-04T10:00:00Z',
+    updatedAt: '2026-01-06T10:00:00Z',
+    labels: [],
+    assignees: [],
+    comments: [],
+    approved: null,
+    mergeability: null,
+    display: {},
+    ...fields,
+  }
+}
+
 const facts = (fields) => ({
   sources: [{ source: SOURCE, pulls: [], branches: [], mentions: [], assignedIssues: [], newIssues: [], ...fields }],
 })
@@ -208,21 +230,10 @@ test('my pull request with requested changes and a conflict needs feedback; a me
       reviews: [{ author: person('bob'), state: 'changes-requested', at: '2026-01-06T10:00:00Z', commit: 'head-sha' }],
       mergeability: { blockers: ['conflict', 'changes-requested'], unknown: [] },
     })],
-    mentions: [{
-      id: 'acme/app#7',
-      kind: 'issue',
-      repo: 'acme/app',
-      number: 7,
+    mentions: [mentionFact(7, 'issue', {
       title: 'Question',
-      url: 'https://forge.example/acme/app/issues/7',
-      author: person('carol'),
-      createdAt: '2026-01-04T10:00:00Z',
-      updatedAt: '2026-01-06T10:00:00Z',
-      labels: [],
-      assignees: [],
       comments: [{ author: person('carol'), at: '2026-01-06T10:00:00Z', body: '@me?', replyTo: null }],
-      display: {},
-    }],
+    })],
   }), SETTINGS, NOW)
   assert.deepEqual(reasons(sections), {
     feedback: ['acme/app#1 changes-requested'],
@@ -262,6 +273,27 @@ test('a team the adapter marks as mine counts even without a slug or name; displ
   assert.equal(item.draft, false)
   assert.equal(item.url, 'https://forge.example/acme/app/pull/1')
   assert.equal(item.mergeable, 'MERGEABLE')
+})
+
+test('pull request rows, mentions included, carry the review verdict and merge blockers for the pills; issue rows do not', () => {
+  const bare = mentionFact(10, 'pull')
+  delete bare.approved
+  delete bare.mergeability
+  const sections = classify(facts({
+    pulls: [pullFact({ author: person('me'), approved: true, mergeability: { blockers: ['conflict', 'policy'], unknown: ['checks'] } })],
+    mentions: [
+      mentionFact(7, 'pull', { approved: false, mergeability: { blockers: ['approvals'], unknown: [] } }),
+      mentionFact(8, 'pull', {}),
+      mentionFact(9, 'issue', {}),
+      bare,
+    ],
+  }), SETTINGS, NOW)
+  const rows = Object.fromEntries(Object.values(sections).flat().map((item) => [item.number, item]))
+  assert.deepEqual([rows[1].approved, rows[1].mergeBlockers], [true, ['conflict', 'policy']])
+  assert.deepEqual([rows[7].approved, rows[7].mergeBlockers], [false, ['approvals']])
+  assert.deepEqual([rows[8].approved, rows[8].mergeBlockers], [null, null], 'a mention without the pull request\'s state says unknown')
+  assert.deepEqual([rows[10].approved, rows[10].mergeBlockers], [null, null], 'a fact that leaves them out says unknown, not a crash')
+  assert.ok(!('approved' in rows[9]) && !('mergeBlockers' in rows[9]), 'an issue has no review pill fields')
 })
 
 test('a bot\'s comment on my pull request is neither feedback nor my reply, whatever the bot-reviews setting', () => {

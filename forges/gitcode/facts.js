@@ -220,16 +220,17 @@ export function mergeabilityOf(detail) {
 }
 
 /**
- * The review verdict of a detail read: `REVIEW_REQUIRED` while an approval
- * gate fails, `APPROVED` once every one passes where the repository requires
- * approvals, else null. Spelled as the row contract spells GitHub's.
+ * The review verdict of a detail read: not approved while an approval gate
+ * fails, approved once every one passes where the repository requires
+ * approvals, else unknown.
+ * @returns {import('../../classify.js').Tri}
  */
-function reviewDecisionOf(detail) {
+function approvedOf(detail) {
   const state = isObject(detail) ? detail.mergeable_state : null
   if (!isObject(state)) return null
-  if (APPROVAL_GATES.some((gate) => state[gate] === false)) return 'REVIEW_REQUIRED'
+  if (APPROVAL_GATES.some((gate) => state[gate] === false)) return false
   const required = isObject(state.merge_request_switch) && Number(state.merge_request_switch.approval_required_reviewers_count) > 0
-  return required && APPROVAL_GATES.every((gate) => state[gate] === true) ? 'APPROVED' : null
+  return required && APPROVAL_GATES.every((gate) => state[gate] === true) ? true : null
 }
 
 /** GitCode Actions run statuses (upper case, no `conclusion`, #70) as check states; `IGNORED` is a skipped run. */
@@ -426,9 +427,6 @@ export function pullFact(row, detail, roles, me, extra = {}) {
   const { blockers, unknown } = mergeabilityOf(detail)
   if (stale.gates) unknown.push('policy')
   if (stale.checks) unknown.push('checks')
-  const decision = reviewDecisionOf(detail)
-  const state = isObject(detail) ? detail.mergeable_state : null
-  const conflict = isObject(state) && typeof state.conflict_passed === 'boolean' ? state.conflict_passed : null
   return {
     id: itemId('pull', repo.slug, number),
     repo: repo.slug,
@@ -443,7 +441,7 @@ export function pullFact(row, detail, roles, me, extra = {}) {
     headSha: typeof head.sha === 'string' ? head.sha : (row.diff_refs && typeof row.diff_refs.head_sha === 'string' ? row.diff_refs.head_sha : null),
     // Not in the list row or the detail read: the push log's, for review requests the viewer accepted.
     headAt: extra.headAt || null,
-    approved: decision === 'APPROVED' ? true : decision === 'REVIEW_REQUIRED' ? false : null,
+    approved: approvedOf(detail),
     requests,
     // GitCode has no reviews list (#70: `/pulls/{n}/reviews` is a 404): the
     // viewer's acceptance and comments stand in for their review.
@@ -453,11 +451,7 @@ export function pullFact(row, detail, roles, me, extra = {}) {
     checks: extra.checks || { state: 'unknown', failing: [], pending: 0, total: 0, truncated: false },
     labels: labelsOf(source.labels),
     assignees: loginsOf(source.assignees),
-    // The row fields GitHub's rows carry, for the conflict and review pills.
-    display: detail === null ? {} : {
-      reviewDecision: decision,
-      mergeable: conflict === true ? 'MERGEABLE' : conflict === false ? 'CONFLICTING' : null,
-    },
+    display: {},
   }
 }
 
@@ -583,6 +577,9 @@ export function mentionFact(entry, parseUrl) {
     labels: [],
     assignees: [],
     comments: [],
+    // A notification does not say how the pull request stands.
+    approved: null,
+    mergeability: null,
     display: {},
   }
 }

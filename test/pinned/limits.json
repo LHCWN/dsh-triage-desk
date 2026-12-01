@@ -157,6 +157,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-51",
             "checks": {
@@ -204,6 +206,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-52",
             "checks": {
@@ -251,6 +255,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-53",
             "checks": {
@@ -298,6 +304,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-54",
             "checks": {
@@ -358,6 +366,8 @@
             "reviewDecision": null,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": null,
+            "approved": false,
+            "mergeBlockers": [],
             "approvedBy": [],
             "headRefName": "feature-60",
             "checks": {
