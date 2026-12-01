@@ -9,7 +9,7 @@
  * `CHROME` names the Chrome or Chromium binary when none is found on PATH;
  * `CHROME_NO_SANDBOX=1` starts it without its sandbox where the OS refuses
  * one (it only opens the local pages this script writes). Pass shot names
- * (`inbox reviews connections`) to render only those.
+ * (keys of `shots`, such as `inbox ssh-agents`) to render only those.
  */
 /* global WebSocket */
 import { spawn, spawnSync } from 'node:child_process'
@@ -17,7 +17,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { buildScenarioPrompt, defaultScenarios, scenarioTitle, SSH_AGENTS } from '../launcher.js'
+import { publicConfig } from '../host/config.js'
+import { buildScenarioPrompt, normalizeLauncherConfig, scenarioTitle, SSH_AGENTS, terminalCatalog } from '../launcher.js'
+import { normalizeSettings } from '../settings.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(here, '..')
@@ -100,42 +102,33 @@ const snapshot = {
   },
 }
 
-const agents = [
-  { id: 'claude', label: 'Claude Code', command: '', draftFlag: '--prefill' },
-  { id: 'codex', label: 'Codex', command: '' },
-]
-const scenarios = defaultScenarios()
-// The feedback group's draft, rendered by the host's own prompt builder.
-const replyScenario = scenarios.find(({ id }) => id === 'reply-mentions')
-if (!replyScenario) throw new Error('no reply-mentions scenario in defaultScenarios()')
-const feedbackItems = sections.feedback.map((item) => ({ ...item, section: 'feedback' }))
-const feedbackDraft = buildScenarioPrompt(replyScenario, { items: feedbackItems, section: 'feedback' })
-const config = {
-  orgs: ['acme'], includePersonal: false, refreshSeconds: 1200, requireGreenChecks: true, includeBotReviews: false,
-  forges: {
-    github: { orgs: ['acme'], includePersonal: false, sourcesAuto: false },
-    gitcode: { orgs: ['lumen'], includePersonal: false, sourcesAuto: false },
-  },
-  agents, defaultAgent: 'claude', detectedAgents: { claude: { available: true }, codex: { available: true } },
-  scenarios, defaultScenario: '', scenarioDefaults: scenarios,
-  limits: { scenarios: 30, scenarioTemplate: 4000, prompt: 16000 },
-  editable: true, cloneDirsDefault: ['~/Projects'], cloneDirs: ['~/code/acme'],
-  supportsPrompt: true, supportsEditablePrompt: true, supportsTerminalTarget: true, supportsAgentDiscovery: true,
-  supportsRunOn: true, supportsForgeSettings: true, supportsForgeRepoKeys: true, supportsGitcodeConnection: true,
-  launchForges: ['github', 'gitcode'],
-  platform: 'darwin',
-  terminal: 'ghostty', promptDelivery: 'paste', promptPaste: { available: true },
-  terminals: {
-    platform: 'darwin', auto: 'terminal', autoLabel: 'Terminal',
-    options: [
-      { id: 'terminal', label: 'Terminal', tabs: false, available: true },
-      { id: 'iterm', label: 'iTerm2', tabs: true, available: false },
-      { id: 'ghostty', label: 'Ghostty', tabs: true, available: true },
-    ],
-  },
-  sshServers: [{ alias: 'devbox', agent: 'claude', folders: ['~/code'], alternatives: [] }],
-  sshHosts: ['devbox'], sshAgents: SSH_AGENTS,
+// The config route's payload, built by the host from a saved profile and
+// what it found on this (invented) Mac: Claude Code and Codex installed,
+// Ghostty but not iTerm2, and the SSH host `devbox`.
+const settings = normalizeSettings({ orgs: ['acme'], includePersonal: false, forges: { gitcode: { orgs: ['lumen'], includePersonal: false } } })
+const launcher = {
+  ...normalizeLauncherConfig({
+    defaultAgent: 'claude', terminal: 'ghostty', promptDelivery: 'paste',
+    sshServers: [{ alias: 'devbox', agent: 'claude', folders: ['~/code'] }],
+  }),
+  // Set after normalizing, which would expand `~` to this machine's home folder.
+  cloneDirs: ['~/code/acme'],
 }
+const installed = new Set(['claude', 'codex'])
+const detected = Object.fromEntries(launcher.agents.map(({ id }) => [id, installed.has(id)
+  ? { available: true, path: '/opt/homebrew/bin/' + id }
+  : { available: false, path: null, reason: 'missing' }]))
+const terminals = {
+  platform: 'darwin', auto: 'terminal', autoLabel: 'Terminal',
+  options: terminalCatalog('darwin').map(({ id, label, tabs }) => ({ id, label, tabs, available: id !== 'iterm' })),
+}
+const config = publicConfig(settings, { sources: snapshot.sources, editable: true }, launcher, detected,
+  { platform: 'darwin', terminals, promptPaste: { available: true }, sshHosts: ['devbox'] })
+// The feedback group's draft, rendered by the host's own prompt builder.
+const replyScenario = launcher.scenarios.find(({ id }) => id === 'reply-mentions')
+if (!replyScenario) throw new Error('no reply-mentions scenario in the default scenarios')
+const feedbackItems = snapshot.sections.find(({ id }) => id === 'feedback').items
+const feedbackDraft = buildScenarioPrompt(replyScenario, { items: feedbackItems, section: 'feedback' })
 const routes = {
   '/triage-desk/snapshot': snapshot,
   '/triage-desk/config': { ok: true, config, saveError: null },
@@ -159,6 +152,8 @@ const routes = {
     ok: true, agents: SSH_AGENTS.slice(0, 5), credentials: { gitcode: { label: 'GitCode', state: 'present' } },
   },
 }
+// The host's normalizers expand `~` in local paths: no shot may show this machine's home folder.
+if (JSON.stringify(routes).includes(os.homedir())) throw new Error('a route payload holds this machine\'s home folder')
 
 /*
  * Each shot: the steps the page takes once the inbox has loaded, and what is
@@ -167,14 +162,15 @@ const routes = {
  * the select inside one (`['choose', selector, text, value]`). The capture
  * spans the `box` element's width and `margin` on each side, from `above`
  * over `top` to `below` under `bottom`; `top` and `bottom` default to `box`,
- * and `above` and `below` to `margin`.
+ * `margin` to 0, and `above` and `below` to `margin`.
  */
-const settings = ['click', '[aria-label="Settings"]']
+const openSettings = ['click', '[aria-label="Settings"]']
+const column = { box: ['.adx-col'] }
 const shots = {
-  inbox: { steps: [], clip: { box: ['.adx-col'], margin: 0 } },
-  reviews: { steps: [['click', '.adx-chip', 'Reviews']], clip: { box: ['.adx-col'], margin: 0 } },
+  inbox: { steps: [], clip: column },
+  reviews: { steps: [['click', '.adx-chip', 'Reviews']], clip: column },
   connections: {
-    steps: [settings, ['click', 'summary', 'GitCode (AtomGit)']],
+    steps: [openSettings, ['click', 'summary', 'GitCode (AtomGit)']],
     clip: { top: ['.adx-settings-heading'], box: ['details.adx-advanced', 'GitCode (AtomGit)'], margin: 24, below: 2 },
   },
   'group-prompt': {
@@ -182,17 +178,17 @@ const shots = {
       ['click', '[data-section="feedback"] [aria-label="Open a draft for this group"]'],
       ['choose', '.adx-draft label', 'Agent', 'codex'],
     ],
-    clip: { box: ['.adx-launch-menu'], margin: 0 },
+    clip: { box: ['.adx-launch-menu'] },
   },
   'ssh-agents': {
-    steps: [settings, ['choose', '.adx-run-on', 'Run on', 'devbox']],
+    steps: [openSettings, ['choose', '.adx-run-on', 'Run on', 'devbox']],
     clip: {
       top: ['summary', 'Agents'], box: ['details.adx-advanced', 'Agents'], bottom: ['.adx-form-note', 'A GitCode token'],
       margin: 24, above: 16, below: 12,
     },
   },
   'launch-environments': {
-    steps: [settings, ['click', 'summary', 'Launch environments']],
+    steps: [openSettings, ['click', 'summary', 'Launch environments']],
     clip: {
       top: ['summary', 'Launch environments'], box: ['details.adx-advanced', 'Launch environments'], bottom: ['#adx-clone-dirs'],
       margin: 24, above: 16, below: 12,
@@ -294,24 +290,27 @@ window.shoot = async () => {
   if (!document.querySelector('.adx-row')) throw new Error('the inbox rendered no rows: ' + document.body.innerText.slice(0, 300))
   for (const [action, selector, text, value] of SHOT.steps) {
     const node = need(selector, text)
+    const where = selector + ' ' + (text || '')
     if (action === 'click') node.click()
-    else {
+    else if (action === 'choose') {
       // React reads a select's new value from its change event.
       const select = node.querySelector('select')
-      if (!select) throw new Error('no select in: ' + selector + ' ' + (text || ''))
+      if (!select) throw new Error('no select in: ' + where)
       select.value = value
-      if (select.value !== value) throw new Error('no option ' + value + ' in: ' + selector + ' ' + (text || ''))
+      if (select.value !== value) throw new Error('no option ' + value + ' in: ' + where)
       select.dispatchEvent(new Event('change', { bubbles: true }))
-    }
+    } else throw new Error('unknown step: ' + action)
     await settle()
   }
   await settle()
   if (window.unexpected.length > 0) throw new Error('unexpected requests: ' + window.unexpected.join(', '))
-  const { box, top = box, bottom = box, margin, above = margin, below = margin } = SHOT.clip
+  const { box, top = box, bottom = box, margin = 0, above = margin, below = margin } = SHOT.clip
+  // Page coordinates, which the capture's clip uses: a step may have scrolled.
   const area = need(...box).getBoundingClientRect()
+  const { scrollX, scrollY } = window
   return {
-    left: area.left - margin, right: area.right + margin,
-    top: need(...top).getBoundingClientRect().top - above, bottom: need(...bottom).getBoundingClientRect().bottom + below,
+    left: scrollX + area.left - margin, right: scrollX + area.right + margin,
+    top: scrollY + need(...top).getBoundingClientRect().top - above, bottom: scrollY + need(...bottom).getBoundingClientRect().bottom + below,
   }
 }
 </script>
@@ -417,9 +416,11 @@ try {
     const result = await chrome.send('Runtime.evaluate', { expression: 'window.shoot()', awaitPromise: true, returnByValue: true }, sessionId)
     if (result.exceptionDetails) throw new Error(name + ': ' + (result.exceptionDetails.exception?.description || result.exceptionDetails.text))
     // Whole device pixels inside the area, so no edge blends in what lies beyond it.
-    const edges = Object.fromEntries(Object.entries(result.result.value).map(([edge, at]) =>
-      [edge, Math[edge === 'left' || edge === 'top' ? 'ceil' : 'floor'](at * SCALE) / SCALE]))
-    const clip = { x: edges.left, y: edges.top, width: edges.right - edges.left, height: edges.bottom - edges.top, scale: 1 }
+    const { left, top, right, bottom } = result.result.value
+    const snap = (round, at) => round(at * SCALE) / SCALE
+    const x = snap(Math.ceil, left)
+    const y = snap(Math.ceil, top)
+    const clip = { x, y, width: snap(Math.floor, right) - x, height: snap(Math.floor, bottom) - y, scale: 1 }
     const { data } = await chrome.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true }, sessionId)
     fs.writeFileSync(path.join(outDir, name + '.png'), Buffer.from(data, 'base64'))
     console.log('%s.png: %dx%d CSS px at %dx', name, Math.round(clip.width), Math.round(clip.height), SCALE)
