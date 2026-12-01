@@ -10,10 +10,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { classify } from '../classify.js'
-import { createGitcodeAccount, createGitcodeAdapter } from '../forges/gitcode/index.js'
+import { githubForge } from '../forges/github/index.js'
+import { createGitcodeAccount, createGitcodeAdapter, gitcodeForge } from '../forges/gitcode/index.js'
+import { createSnapshotStore } from '../host/snapshot.js'
 import { CONCURRENCY } from '../forges/gitcode/scan.js'
 import { normalizeSettings } from '../settings.js'
 import { ACCEPTED, FAKE_CREDENTIAL, acceptedLog, acceptedRequest, fakeGitcode, pushLog, recorded, reviewThread } from './fixtures/fake-gitcode.js'
+import { manualClock } from './fixtures/fake-forge.js'
+import { fakeCtx, pr } from './fixtures/fake-gh.js'
 import { fixedClock } from './helpers/forge-contract.js'
 
 const NOW = Date.parse('2026-04-10T12:00:00.000Z')
@@ -212,4 +216,36 @@ test('history reads share the queue: at most CONCURRENCY requests in flight, thr
   const { api } = await setup({ requests, delay: () => new Promise((resolve) => setImmediate(resolve, tick++)) })
   assert.ok(api.state.maxInFlight <= CONCURRENCY && api.state.maxInFlight > 1, `in flight: ${api.state.maxInFlight}`)
   assert.equal(api.seen.filter((entry) => /\/pulls\/\d+(?:\/|$|\?)/.test(entry)).length, 30)
+})
+
+test('in one snapshot, GitCode\'s re-review joins GitHub\'s, each row naming its forge', async () => {
+  const clock = manualClock(NOW)
+  // GitHub: my review was on an older head.
+  const github = fakeCtx({ prs: () => [pr({ number: 8, headOid: 'h8', headAt: '2026-04-09T12:00:00Z', review: { at: '2026-04-09T10:00:00Z', oid: 'h7' } })] })
+  const sha = 'c0ffee00d15ea5e0000000000000000000000001'
+  const api = fakeGitcode({
+    requests: acceptedRequest({
+      logs: [pushLog('2026-04-10T09:30:00+08:00', sha), ...acceptedLog()],
+      comments: [reviewThread({ at: '2026-04-09T17:10:00+08:00', replyAt: '2026-04-10T10:00:00+08:00' })],
+      detail: { head: { ...acceptedRequest().details[ACCEPTED].head, sha } },
+    }),
+  })
+  const account = createGitcodeAccount({ lookup: async () => FAKE_CREDENTIAL, clock })
+  const settings = normalizeSettings({ cwd: '/work' })
+  const store = createSnapshotStore({
+    forges: [githubForge({ settings, transport: github.ctx.subprocess, clock }), gitcodeForge({ settings, transport: api.transport, clock, account })],
+    settings,
+    log: () => {},
+    clock,
+  })
+  const snapshot = await store.cache.read(false)
+  assert.equal(snapshot.status, 'ok')
+  const rows = snapshot.sections.find((section) => section.id === 'rereview').items
+  assert.deepEqual(rows.map((row) => [row.id, row.forge, row.rereviewCause]), [
+    // Newest activity first: the GitCode author's reply (02:00Z) is after GitHub's last activity.
+    [ID, 'gitcode', 'new-head'],
+    ['acme/app#8', 'github', 'new-head'],
+  ])
+  assert.equal(snapshot.meta.forges.gitcode.outcome, 'complete')
+  assert.equal(snapshot.meta.forges.gitcode.rateLimit.cost, 9, '/user, five list pages, the detail, the log and the comments')
 })

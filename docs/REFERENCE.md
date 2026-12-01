@@ -48,6 +48,8 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
   covering the new head can make the re-review optional when GitHub's review
   requirements are satisfied. A review GitHub attached to an older commit
   counts as a review of that commit, even if it was submitted after the push.
+  GitCode's re-reviews come from its logs and comments, for requests you
+  accepted ([GitCode](#gitcode-atomgit)).
 - **Approvers**: a review row for a PR GitHub reports as approved names who
   approved it, and marks bots, for example `review-app (bot)`. Each reviewer's
   latest approval or change request counts; a later comment does not withdraw
@@ -125,7 +127,7 @@ same way:
 | Section | From GitCode |
 |---|---|
 | Awaiting my review | Pull requests that ask for your review, approval or testing |
-| Awaiting my re-review | Not yet: GitCode has no reviews list ([#74](https://github.com/LHCWN/dsh-triage-desk/issues/74)) |
+| Awaiting my re-review | Review requests you accepted that got a push or a reply from their author since (see **Re-review** below) |
 | Feedback on my PRs | Your pull requests with a comment from someone else after your last comment |
 | Ready to merge | Your pull requests that aren't drafts and pass every merge gate GitCode reports, with (by default) green CI |
 | Needs your action | Your pull requests with a merge conflict, open issues assigned to you, and mentions from the last 30 days still unread on GitCode |
@@ -190,6 +192,11 @@ you or the machine.
    newer ones elsewhere (up to 500 per list). No repository list is read;
 4. `GET /repos/{owner}/{repo}/pulls/{number}` for
    each review request, because list rows leave the request roles empty;
+   for each request you accepted in every role that names you, its log
+   (`GET …/pulls/{number}/operate_logs`, newest first, 50 a page, until your
+   newest acceptance, at most 3 pages) and its comments with their threads
+   (`GET …/pulls/{number}/comments?direction=desc`, 50 a page, at most 3
+   pages), for re-review (below), read again on every refresh;
    then for each of your pull requests its detail (the merge gates: list rows
    don't carry them, and their `mergeable` can be out of date), its pipeline
    runs (`GET /api/v8/repos/{owner}/{repo}/actions/runs?pull_request_id=N`)
@@ -221,7 +228,12 @@ failing pipeline the repository doesn't require, and which events change
 `updated_at` and the comment count. For issues and mentions: that an issue
 "in progress" is listed (it should be: see below), what a real mention's
 link and text look like, whether opening it on GitCode marks it read, and
-which token permission `/notifications` needs.
+which token permission `/notifications` needs. For re-review: whether a
+request you accepted stays in the `/user/pulls` review scopes (if GitCode
+drops it, its re-review can't be found), how a tester's acceptance is logged,
+whether every repository logs acceptances and resets as the public ones do,
+and whether a push or a threaded reply changes `updated_at` (until then the
+log and comments are read on every refresh).
 
 **Your pull requests.**
 
@@ -262,6 +274,41 @@ which token permission `/notifications` needs.
 - Times GitCode sends without a zone are read in its `+08:00`, the zone of
   every time it sends with one.
 
+**Re-review.** GitCode has no list of reviews (`/pulls/{n}/reviews` answers
+404), so *Awaiting my re-review* is built from what GitCode logs. It covers
+the review requests above that you accepted in every role naming you, which
+GitCode no longer counts as awaiting you:
+
+- *Your review* is the newest of your acceptance and your comments on the
+  pull request (slash commands such as `/lgtm` included). GitCode logs an
+  acceptance by the person accepting, as "Review Gate : pass" or "Approval
+  Gate : pass"; the detail read has no acceptance time. When the log shows no
+  acceptance of yours, the pull request's creation stands in for it, so a
+  push since shows the row rather than hiding it.
+- *New commits since your review*: a push after your review, logged as
+  "added N commit(s)". Pushes you made yourself don't count. An "update merge
+  request" entry is not a push: GitCode also logs it for a new virtual merge,
+  after `/compile` or a change of target branch.
+- *The author replied to you*: a comment from the pull request's author after
+  your last action, either a reply in a thread you wrote in (GitCode nests a
+  thread's replies under its first comment) or one that @-mentions you. A
+  slash command from the author is not a reply. As on GitHub, a reply alone is
+  shown quieter, at the end of the section.
+- *Re-requested*: GitCode has no separate re-request. When GitCode resets your
+  acceptance (logged as "Reset reviewers: …" or "Reset approvers: …", for
+  example after a push or a change of target branch) or adds you again, the
+  request is open and the pull request is under *Awaiting my review* with its
+  role, until you accept again.
+- The log is read until your newest acceptance, at most 150 entries; when
+  those hold neither your acceptance nor a push, it can't tell whether a push
+  followed your acceptance, and the request is shown under *Awaiting my
+  review*. Comments are read up to 150 threads. When the log or the comments
+  can't be read, the request is shown under *Awaiting my review* rather than
+  hidden, and GitCode is marked incomplete. When GitCode refuses the log (403)
+  or doesn't have it (404), re-review is hidden with one warning for that
+  refresh (`rereview-unavailable`) and no further log is read.
+- Agents can't be launched from these rows yet, like other GitCode rows.
+
 **Assigned issues and mentions.** Both go to *Needs your action*, counted
 and snoozable like GitHub's. An issue and a pull request with the same
 number in one repository are two rows.
@@ -300,8 +347,10 @@ and 4,000 an hour per user, shared by everything that uses the token. Its
 answers carry no rate-limit headers, so Triage Desk counts its own requests
 and stays under half of each limit (200 a minute, 2,000 an hour), refreshes
 and **Check again** together. A refresh is 6 requests, plus one per review
-request and two or three per pull request of yours: 37 to 47 for 10 of
-each, about 15 seconds. With 50 of each the first refresh is about 210
+request, two more per request you accepted (its log and its comments, more
+for very long ones), and two or three per pull request of yours: 37 to 47
+for 10 of each with none accepted, about 15 seconds; 47 to 57 when 5 of the
+requests are accepted ones. With 50 of each the first refresh is about 210
 requests, more than the 45-second read deadline allows. Timed refreshes plan for at most 1,000
 requests an hour: when a refresh costs more than the shared cache time
 allows, GitCode's own cache time is stretched (`meta.forges.gitcode.ttlMs`,

@@ -32,7 +32,7 @@ a named SSH host. The inbox reads GitHub through the signed-in local CLI.
 - **Agent tool**: `triage_desk` gives a DSH agent the same snapshot and can open a terminal on request.
 - **Sources and languages**: personal repositories plus up to 10 organizations; the panel follows the DSH language (English or Chinese).
 - **Large organizations**: organizations as big as `llvm` load in a lighter mode instead of failing ([details](docs/REFERENCE.md#large-sources)).
-- **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review**, your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, and issues assigned to you and unread mentions under **Needs your action**, next to GitHub's ([setup](#gitcode-atomgit)).
+- **GitCode (AtomGit)**, optional: review requests from GitCode appear under **Awaiting my review**, those you accepted that got new commits or a reply from the author since under **Awaiting my re-review**, your own GitCode pull requests under **Feedback on my PRs**, **Ready to merge**, **Needs your action** (merge conflicts) and **CI is failing**, and issues assigned to you and unread mentions under **Needs your action**, next to GitHub's ([setup](#gitcode-atomgit)).
 
 <img src="docs/screenshots/reviews.png" width="900" alt="Reviews tab showing a PR with new commits since my review and feedback on my own PRs">
 
@@ -244,16 +244,21 @@ Details: [terminal launcher reference](docs/REFERENCE.md#terminal-launcher).
 ## GitCode (AtomGit)
 
 gitcode.com and atomgit.com are one platform. Connecting it adds its review
-requests to **Awaiting my review**, and your own open GitCode pull requests to
+requests to **Awaiting my review**, the requests you accepted that got new
+commits or a reply from the author since to **Awaiting my re-review**, and
+your own open GitCode pull requests to
 **Feedback on my PRs** (comments after your last one), **Ready to merge**
 (every merge gate GitCode reports passes), **Needs your action** (merge
 conflicts) and **CI is failing** (the GitCode Actions runs of the head
 commit). Open issues assigned to you, and mentions from the last 30 days that
 are still unread on GitCode, go to **Needs your action**; snooze a mention you
 answered without opening it there. GitHub keeps working as before, and a GitHub-only setup shows
-nothing new apart from a collapsed GitCode line in Settings. Re-reviews and
-new issues come from GitHub only for now, and CI that an external bot reports
-only through labels or comments isn't read.
+nothing new apart from a collapsed GitCode line in Settings. New issues come
+from GitHub only for now, and CI that an external bot reports only through
+labels or comments isn't read. GitCode keeps no list of reviews, so a
+re-review comes from its log of pushes and acceptances and from the comments;
+a request whose acceptance GitCode reset is open again and goes back to
+**Awaiting my review**.
 
 1. Create a personal access token on GitCode (AtomGit) with read access to
    your user, organizations, pull requests, issues, notifications and Actions ([how](https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html)).

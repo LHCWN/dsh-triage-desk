@@ -70,7 +70,8 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {'approved' | 'changes-requested' | 'commented' | 'dismissed' | 'pending' | null} state
  *   `null`: a state the adapter does not know; it is neither approval nor feedback.
  * @property {string | null} at  Submission time, UTC ISO.
- * @property {string | null} commit  The commit the review was attached to.
+ * @property {string | null} commit  The commit the review was attached to; when
+ *   null, the review's time is compared with `headAt` instead.
  *
  * @typedef {object} Comment
  *   A conversation or inline comment. One from a bot (`author.isBot`) is
@@ -112,7 +113,8 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {Tri} draft
  * @property {string | null} headRef  Source branch name.
  * @property {string | null} headSha
- * @property {string | null} headAt  Commit time of the head, UTC ISO.
+ * @property {string | null} headAt  Commit time of the head, UTC ISO; a forge
+ *   that only logs pushes (GitCode) gives the time of the newest push.
  * @property {Tri} approved
  *   The forge's overall review verdict approves. Missing approvals and
  *   requested changes are merge blockers.

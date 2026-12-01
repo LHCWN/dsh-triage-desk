@@ -156,8 +156,8 @@ files `npm pack` ships and fails on a missing one.
   the PRs found and do not expand discovery. Cost estimates per query are in
   the comments next to the query texts.
 - `forges/gitcode/` — the GitCode adapter, with the capabilities `review`,
-  `feedback`, `merge`, `respond` and `ci` (re-review needs review history,
-  #74; new issues would need a repository list): `index.js` (`createGitcodeAdapter`,
+  `rereview`, `feedback`, `merge`, `respond` and `ci` (new issues would need
+  a repository list): `index.js` (`createGitcodeAdapter`,
   whose `cacheTtlMs()` stretches the shared cache time when the last read's
   request count would take timed refreshes past half the hourly budget
   (`REFRESH_SHARE`), and whose `meta.rateLimit` is `{ cost, remaining,
@@ -178,7 +178,14 @@ files `npm pack` ships and fails on a missing one.
   filter before each list's cap (`MAX_PULLS`, `MAX_ITEMS`; a failed issue or
   mention list loses only its rows, and a 403 or 404 from `/notifications`
   is `mentions-unavailable`), then: review
-  requests' details, and for each of the viewer's pull requests, those
+  requests' details, and for one the viewer accepted in every role naming
+  them (`viewerAccepted`), its log (`operate_logs`, newest first until the
+  viewer's newest acceptance, `MAX_LOG_PAGES`) and its comments with their
+  threads, read on every refresh (`rereviewFacts`: the viewer's last action as
+  one approving review without a commit, the newest push by someone else as
+  `headAt`; unread, or a log too long to decide, makes the acceptance
+  unknown, so the row is under review; a 403 or 404 on the log is
+  `rereview-unavailable`), and for each of the viewer's pull requests, those
   checked longest ago first, its detail, its head commit's pipeline runs and
   its comments newest first until the newest one from a person, bots and
   bot commands skipped (a `truncated-history` limit past 60); `createScanCache`, the
@@ -189,6 +196,10 @@ files `npm pack` ships and fails on a missing one.
   notification has neither, with `plainText` for its HTML text; `mergeabilityOf`, every `*_passed` gate but the
   viewer's `merged_by_user_passed` plus `status_without_user_auth`, failing
   closed; `checksOf`, each workflow's latest run on the head; `commentFact`;
+  `threadComments`, a thread's nested `reply` list flattened, a reply
+  answering the viewer when they wrote in the thread before it; `logFacts`,
+  pushes ("added N commits") and the viewer's acceptances ("… Gate : pass")
+  in a log;
   `botFlag`, from the login or a `（机器人）` display name; `utcIso`, which
   reads an ISO time without a zone in GitCode's `+08:00`, and `gitcodeTime`,
   which writes one there; identity fields
@@ -414,7 +425,8 @@ TypeScript and no build step.
   fake transport and a fixed clock: the descriptor (including `label` and
   `credential()`), every fact's shape (UTC
   timestamps, yes/no/unknown flags, request roles, merge gates, slugs the
-  adapter parses), rows only in declared sections, each failure fixture's
+  adapter parses), rows only in declared sections and rows in every declared
+  section across the success scenarios, each failure fixture's
   shared code, slug parsing and link parsing. Reads run with the system clock,
   `performance.now()`, timers and `fetch` throwing (`withoutSystemClockOrNetwork`), so an adapter that reaches
   them on its own fails. `test/github-contract.test.js` runs it for GitHub.
@@ -808,7 +820,7 @@ binding persist.
     `README.md` lists them and how they were sanitized.
     `test/gitcode-fixtures.test.js` asserts the API facts the GitCode
     adapter builds on. `test/fixtures/fake-gitcode.js` answers the adapter's
-    requests from them (rejecting a wrong token, an unknown scope or route,
+    requests from them, operate logs included (rejecting a wrong token, an unknown scope or route,
     comments read oldest first, runs read without `pull_request_id`,
     `state=progressing` with its recorded 400, notifications of another type
     or a `since` in another format), with
@@ -817,7 +829,9 @@ binding persist.
     mention notifications in the recorded entry shape (`mentionOf`), the
     viewer put into recorded detail roles or made the author for
     `created_by_me` (`myPulls`, `minePulls`), and comments and v8 pipeline
-    runs served per pull request.
+    runs served per pull request; `acceptedRequest` is the recorded
+    openHiTLS/openhitls#1120 as a request the viewer accepted, with its log
+    (`acceptedLog`), pushes (`pushLog`) and a review thread (`reviewThread`).
   - `test/gitcode-contract.test.js` runs `adapterContract` for GitCode;
     `test/gitcode-adapter.test.js` covers the review requests (accepted
     roles, the filter before the cap, detail concurrency, the 429 wait, the
@@ -831,6 +845,11 @@ binding persist.
     mentions (issue-kind IDs, the link parser, read and old notifications,
     HTML text, one row per item, a missing or forbidden notifications
     endpoint, the filter before the cap, the shared queue, and the store);
+    `test/gitcode-rereview.test.js` re-reviews (nothing new after an
+    acceptance, a push, the viewer's own push, a reset request back under
+    review, author replies in threads and by mention, the creation standing in
+    for an unlogged acceptance, log paging, failed and refused reads, the
+    abort, the shared queue, and the store);
     `test/gitcode-connection.test.js` the card's state as checks and reads
     keep it; `test/gitcode-credential.test.js` the token lookup order and the
     transport against local HTTP servers (Bearer only, a redirect refused
