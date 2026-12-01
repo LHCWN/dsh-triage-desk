@@ -820,9 +820,15 @@ whole file.
   agent editor with the **Find agents** scan, `config.invalidAgents` loaded as
   editable rows flagged invalid (with a summary warning), and the Connections
   cards: GitHub's and, from a host with `supportsGitcodeConnection`,
-  GitCode's (`renderGitcode` over the store's `gitcode` state and
-  `loadGitcode(check)`; organizations and the personal toggle are the form's
-  `gitcodeOrgs` / `gitcodeIncludePersonal`, sent as `forges.gitcode`); native picker
+  GitCode's (`renderGitcode` over the store's `gitcode` and
+  `gitcodeSections` state and `loadGitcode(check)`; organizations and the
+  personal toggle are the form's `gitcodeOrgs` / `gitcodeIncludePersonal`,
+  sent as `forges.gitcode`). Both headers show `connectionStatus` (`[text,
+  tone]` from `githubStatus` / `gitcodeStatus`). GitCode's setup step lists
+  `GITCODE_TOKEN_SCOPES` (the token page's sections and items, in its
+  English labels) as a missing permission is named, and its details list the sections the connection route answers
+  (the adapter's `capabilities.sections`, `GITCODE_SECTIONS`), one
+  `settings.gitcodeSection.<id>` entry each; native picker
   completions merge through functional form updates, and manual clone mapping
   syntax is validated before a save request is sent;
 - `launchDsh` in the row/section menus asks `POST /triage-desk/prompt` for the

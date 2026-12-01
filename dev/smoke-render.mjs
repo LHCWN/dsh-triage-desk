@@ -16,6 +16,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { snapshot } from './fixtures/snapshot.mjs'
 import { defaultScenarios, SCENARIO_SECTION_LABELS } from '../launcher.js'
+import { GITCODE_SECTIONS } from '../forges/gitcode/index.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const registry = []
@@ -669,7 +670,9 @@ function settingsHarness({
         if (host.gitcodeFails) return Promise.resolve(response(500, { ok: false, error: { message: 'check failed' } }))
         const connection = options?.method === 'POST' ? host.gitcodeChecked ?? host.gitcode : host.gitcode
         if (options?.method === 'POST') host.gitcode = connection
-        return Promise.resolve(response(200, { ok: true, connection }))
+        // `host.gitcodeSections` stands in for the adapter's sections; null leaves them out, as an older host does.
+        const sections = host.gitcodeSections === undefined ? GITCODE_SECTIONS : host.gitcodeSections
+        return Promise.resolve(response(200, { ok: true, connection, ...(sections === null ? {} : { sections }) }))
       }
       if (url.split('?')[0] === '/triage-desk/snapshot') {
         host.snapshotReads += 1
@@ -774,6 +777,8 @@ const flattenTree = (node) => {
   if (node === null || node === undefined || node === false) return []
   return typeof node === 'object' ? [node, ...flattenTree(node.props.children)] : [node]
 }
+/** The status shown in a Connections card's header (`connectionStatus`). */
+const statusOf = (summary) => flattenTree(summary.props.children).find((node) => node?.props?.className === 'adx-conn-status')
 
 async function editSettings(harness) {
   await harness.flush()
@@ -1601,11 +1606,27 @@ for (const machine of ['', 'staging']) {
   const authSummary = () => harness.nodes().find((node) => node.type === 'summary' && node.props.children.includes('settings.githubTitle'))
   harness.click(authSummary())
   assert.ok(flattenTree(authSummary().props.children).includes('settings.githubAuthError:Host timeout'))
-  assert.ok(!flattenTree(authSummary().props.children).includes('@tester'))
+  assert.ok(!flattenTree(authSummary().props.children).includes('settings.githubConnected:tester'))
   harness.host.authError = ''
   await harness.store.loadAuth(true)
   await harness.flush()
-  assert.ok(flattenTree(authSummary().props.children).includes('@tester'))
+  // The header shows the status the same way GitCode's card does: a toned dot and the account.
+  const githubBadge = statusOf(authSummary())
+  assert.equal(githubBadge.props['data-tone'], 'ok')
+  assert.ok(flattenTree(githubBadge.props.children).includes('settings.githubConnected:tester'))
+  {
+    // gh signed in but its output named no account: plain "Connected", never a stray "@".
+    const saved = state.auth
+    state.auth = { ...saved, login: null }
+    await harness.store.loadAuth(true)
+    await harness.flush()
+    const badge = statusOf(authSummary())
+    assert.ok(flattenTree(badge.props.children).includes('settings.githubConnectedNoLogin'))
+    assert.equal(badge.props['data-tone'], 'ok')
+    state.auth = saved
+    await harness.store.loadAuth(true)
+    await harness.flush()
+  }
   const pick = () => labeledControl(harness, 'launch.machine')
   harness.change(labeledControl(harness, 'settings.foldersOn'), 'staging')
   harness.change(labeledControl(harness, 'settings.ssh.folders', 'textarea'), '~/projects')
@@ -2970,6 +2991,7 @@ const gitcodeConfig = { ...runOnConfig, supportsForgeSettings: true, supportsGit
   forges: { github: { orgs: [], includePersonal: true, sourcesAuto: true }, gitcode: { orgs: [], includePersonal: true, sourcesAuto: true } } }
 const summaryOf = (harness, title) => harness.nodes().find((node) => node.type === 'summary' && flattenTree(node.props.children).includes(title))
 const detailsOf = (harness, title) => harness.nodes().find((node) => node.type === 'details' && node.props.children[0] === summaryOf(harness, title))
+const GITCODE_TOKEN_PAGE = 'https://atomgit.com/setting/token-classic'
 /** Opens Settings; `t` is the harness's dictionary when it reads real strings. */
 const openSettings = async (harness, t = (key) => key) => {
   await harness.flush()
@@ -2995,18 +3017,44 @@ const openSettings = async (harness, t = (key) => key) => {
   const card = detailsOf(harness, 'settings.gitcodeTitle')
   assert.equal(card.props.open, false, 'collapsed while no token is found')
   assert.ok(flattenTree(summaryOf(harness, 'settings.gitcodeTitle').props.children).includes('settings.gitcodeStatus.no-token'))
-  assert.ok(!text.includes('settings.gitcodeSetup'), 'the setup text stays folded away')
+  for (const key of ['settings.gitcodeIntro', 'settings.gitcodeStepToken', 'settings.gitcodeDetails']) {
+    assert.ok(!text.includes(key), key + ' stays folded away')
+  }
   assert.ok(text.indexOf('settings.bots') < text.indexOf('settings.gitcodeTitle') && text.indexOf('settings.gitcodeTitle') < text.indexOf('settings.agentsSection'))
   assert.deepEqual(harness.host.gitcodeCalls, ['GET'], 'the card reads the known state once')
 
-  // Expanded: how to set a token, copy, and Check again (a POST).
+  // Expanded: one line on what GitCode adds, three numbered steps (the token
+  // page and its permissions, the shell profile line, Check again), and the
+  // rest folded under the details.
   harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
   const opened = harness.text()
-  assert.ok(opened.includes('settings.gitcodeSetupGc:gc auth login'))
-  for (const key of ['settings.gitcodeShows', 'settings.gitcodeSetup', 'settings.gitcodeSetupEnv', 'settings.gitcodeSetupOrder', 'settings.gitcodeTokenHelp']) {
-    assert.ok(opened.includes(key), key)
+  assert.ok(opened.includes('settings.gitcodeIntro'))
+  const steps = harness.nodes().find((node) => node.type === 'ol' && node.props.className === 'adx-steps')
+  assert.ok(steps, 'the setup is a numbered list')
+  const [tokenStep, envStep, checkStep] = flattenTree(steps.props.children).filter((node) => node?.type === 'li')
+  const tokenText = flattenTree(tokenStep.props.children)
+  assert.ok(tokenText.includes('settings.gitcodeStepToken'))
+  const tokenLink = tokenText.find((node) => node?.type === 'a')
+  assert.equal(tokenLink.props.href, GITCODE_TOKEN_PAGE)
+  assert.equal(tokenLink.props.target, '_blank')
+  assert.ok(flattenTree(tokenLink.props.children).includes('settings.gitcodeOpenTokenPage'))
+  // Step 1 names the token page's sections and items as its English UI does, Action (CI runs) included.
+  assert.ok(tokenText.includes('settings.gitcodeStepPermissions:Users; Organizations; Repositories → PR, Issue, Notes, Action'), 'step 1 names the permissions')
+  assert.ok(flattenTree(envStep.props.children).includes('settings.gitcodeStepEnv'))
+  assert.ok(flattenTree(envStep.props.children).includes('export GITCODE_TOKEN=<token>'))
+  assert.ok(flattenTree(checkStep.props.children).some((node) => node?.type === 'button' && flattenTree(node.props.children).includes('settings.gitcodeCheck')), 'Check again is the last step')
+  const more = detailsOf(harness, 'settings.gitcodeDetails')
+  assert.ok(more, 'the other ways to connect are in a details element')
+  assert.ok(!more.props.open, 'and folded by default')
+  const moreText = flattenTree(more.props.children)
+  assert.ok(moreText.includes('settings.gitcodeDetails'))
+  assert.ok(moreText.includes('settings.gitcodeSetupGc:gc auth login'))
+  for (const key of ['settings.gitcodeSetupOrder', 'settings.gitcodeTokenHelp', 'settings.gitcodeSectionsTitle', 'settings.gitcodeAgents']) {
+    assert.ok(moreText.includes(key), key + ' is in the details')
   }
-  assert.ok(opened.includes('export GITCODE_TOKEN=<token>'))
+  // The section list is the host's: the sections GitCode's adapter fills.
+  assert.deepEqual(moreText.filter((node) => typeof node === 'string' && node.startsWith('settings.gitcodeSectionLine:')),
+    GITCODE_SECTIONS.map((id) => 'settings.gitcodeSectionLine:section.' + id + ',settings.gitcodeSection.' + id))
   const button = (label) => harness.nodes().find((node) => node.type === 'button' && flattenTree(node.props.children).includes(label))
   harness.click(button('settings.gitcodeCopy'))
   await harness.flush()
@@ -3021,7 +3069,10 @@ const openSettings = async (harness, t = (key) => key) => {
   assert.ok(harness.host.snapshotReads > reads, 'a connection found by Check again reloads the inbox')
   assert.ok(!harness.host.snapshotRefreshes, 'with a plain read: GitHub is not refreshed')
   const connected = harness.text()
-  assert.ok(connected.includes('settings.gitcodeConnected:gc-user'))
+  // Connected: the status names the account, the steps are gone, one line says where the token is from.
+  assert.ok(flattenTree(summaryOf(harness, 'settings.gitcodeTitle').props.children).includes('settings.gitcodeConnected:gc-user'))
+  assert.ok(!harness.nodes().some((node) => node.type === 'ol' && node.props.className === 'adx-steps'), 'no steps once connected')
+  assert.ok(!connected.includes('settings.gitcodeIntro'))
   assert.ok(connected.includes('settings.gitcodeSource:settings.gitcodeWhere.shell:GITCODE_TOKEN'))
   assert.ok(connected.includes('CANN (cann)') && connected.includes('openHiTLS'))
 
@@ -3044,7 +3095,7 @@ const openSettings = async (harness, t = (key) => key) => {
   await openSettings(harness)
   harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
   const text = harness.text()
-  assert.ok(text.includes('setx GITCODE_TOKEN "<token>"') && text.includes('settings.gitcodeSetupEnvWindows'))
+  assert.ok(text.includes('setx GITCODE_TOKEN "<token>"') && text.includes('settings.gitcodeStepEnvWindows'))
   assert.ok(text.includes('settings.gitcodeSetupGc:gitcode auth login'), 'the Windows name of the gc CLI')
   harness.dispose()
 }
@@ -3065,39 +3116,136 @@ const openSettings = async (harness, t = (key) => key) => {
 }
 
 {
-  // Each broken state opens the card and says what is wrong in its own words.
+  // Every connection state: the header's status (text and tone), whether
+  // the card opens, and what the open card says in its own words.
+  // A missing permission is named as the token page's section and item, as in step 1.
+  const readOnly = (name, scope) => 'settings.gitcodePermissionReadOnly:' + name + ',' + scope
+  const missing = (name) => 'settings.gitcodeStatus.forbiddenNamed:' + name
   const cases = [
-    [gitcodeState('rejected'), 'settings.gitcodeStatus.rejected', 'settings.gitcodeRejected:settings.gitcodeWhere.shell:GITCODE_TOKEN'],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_pr' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.read_pr'],
-    [gitcodeState('rate-limited', { retryAt: '2026-01-01T10:30:00.000Z' }), 'settings.gitcodeStatus.rate-limited', 'settings.gitcodeRateLimited:'],
-    [gitcodeState('unreachable', { message: 'GitCode could not be reached (ENOTFOUND)' }), 'settings.gitcodeStatus.unreachable', 'settings.gitcodeUnreachable'],
-    [gitcodeState('error', { message: 'GitCode answered HTTP 502' }), 'settings.gitcodeStatus.error', 'settings.gitcodeError:GitCode answered HTTP 502'],
-    [gitcodeState('connected', { login: 'gc-user', orgs: [], expiresAt: '2026-01-05T00:00:00.000Z' }), null, 'settings.gitcodeExpiresSoon:'],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_groups' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.read_groups'],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_note' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermission.read_note'],
+    [gitcodeState('no-token'), 'settings.gitcodeStatus.no-token', 'neutral', 'settings.gitcodeIntro'],
+    [gitcodeState('connected', { login: 'gc-user', orgs: [] }), 'settings.gitcodeConnected:gc-user', 'ok', 'settings.gitcodeOrgsNone'],
+    [gitcodeState('rejected'), 'settings.gitcodeStatus.rejected', 'error', 'settings.gitcodeRejected:settings.gitcodeWhere.shell:GITCODE_TOKEN'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_pr' }), missing('Repositories → PR'), 'error', 'settings.gitcodeForbidden:' + readOnly('Repositories → PR', 'read_pr')],
+    [gitcodeState('rate-limited', { retryAt: '2026-01-01T10:30:00.000Z' }), 'settings.gitcodeStatus.rate-limited', 'warning', 'settings.gitcodeRateLimited:'],
+    [gitcodeState('unreachable', { message: 'GitCode could not be reached (ENOTFOUND)' }), 'settings.gitcodeStatus.unreachable', 'error', 'settings.gitcodeUnreachable'],
+    [gitcodeState('error', { message: 'GitCode answered HTTP 502' }), 'settings.gitcodeStatus.error', 'error', 'settings.gitcodeError:GitCode answered HTTP 502'],
+    // A token about to expire says so in the header's tone, the card being collapsed.
+    [gitcodeState('connected', { login: 'gc-user', orgs: [], expiresAt: '2026-01-05T00:00:00.000Z' }), 'settings.gitcodeConnected:gc-user', 'warning', 'settings.gitcodeExpiresSoon:'],
+    // No login to show: plain "Connected", never a stray "@".
+    [gitcodeState('connected', { login: null, orgs: [] }), 'settings.gitcodeStatus.connected', 'ok', 'settings.gitcodeOrgsNone'],
+    // A self-hosted token is made on that host, so the public token page isn't offered.
+    [gitcodeState('rejected', { host: 'git.example.com', selfHosted: true }), 'settings.gitcodeStatusHost:settings.gitcodeStatus.rejected,git.example.com', 'error', 'settings.gitcodeRejected:'],
+    [gitcodeState('no-token', { host: 'git.example.com', selfHosted: true }), 'settings.gitcodeStatusHost:settings.gitcodeStatus.no-token,git.example.com', 'neutral', 'settings.gitcodeIntro'],
+    // A self-hosted GitCode names its host in the status.
+    [gitcodeState('connected', { login: 'gc-user', orgs: [], host: 'git.example.com', selfHosted: true }),
+      'settings.gitcodeStatusHost:settings.gitcodeConnected:gc-user,git.example.com', 'ok', 'settings.gitcodeHost:git.example.com'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_groups' }), missing('Organizations'), 'error', 'settings.gitcodeForbidden:' + readOnly('Organizations', 'read_groups')],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_note' }), missing('Repositories → Notes'), 'error', 'settings.gitcodeForbidden:' + readOnly('Repositories → Notes', 'read_note')],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_user' }), missing('Users'), 'error', 'settings.gitcodeForbidden:' + readOnly('Users', 'read_user')],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_issue' }), missing('Repositories → Issue'), 'error', 'settings.gitcodeForbidden:' + readOnly('Repositories → Issue', 'read_issue')],
     // A scope GitCode names that the card has no words for is shown as GitCode spells it.
-    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_projects' }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermissionScope:read_projects'],
-    [gitcodeState('forbidden', { login: 'gc-user', permission: null }), 'settings.gitcodeStatus.forbidden', 'settings.gitcodeForbidden:settings.gitcodePermissionUnknown'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: 'read_projects' }), 'settings.gitcodeStatus.forbidden', 'error', 'settings.gitcodeForbidden:settings.gitcodePermissionScope:read_projects'],
+    [gitcodeState('forbidden', { login: 'gc-user', permission: null }), 'settings.gitcodeStatus.forbidden', 'error', 'settings.gitcodeForbidden:settings.gitcodePermissionUnknown'],
   ]
-  for (const [connection, summary, detail] of cases) {
+  for (const [connection, status, tone, detail] of cases) {
     const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig, clock: { now: Date.parse('2026-01-01T09:00:00.000Z') } })
     harness.host.gitcode = connection
     await openSettings(harness)
+    const label = connection.state + (connection.selfHosted ? ' (self-hosted)' : '')
+    const badge = statusOf(summaryOf(harness, 'settings.gitcodeTitle'))
+    assert.ok(flattenTree(badge.props.children).includes(status), label + ': the header says ' + status)
+    assert.equal(badge.props['data-tone'], tone, label + ': tone')
+    const broken = !['no-token', 'connected'].includes(connection.state)
+    // A warning or an error in a collapsed header is announced; an open card announces it in its body.
+    assert.equal(badge.props.role, !broken && tone === 'warning' ? 'status' : undefined, label + ': the header is announced only while collapsed')
     const card = detailsOf(harness, 'settings.gitcodeTitle')
-    assert.equal(card.props.open, summary !== null, connection.state + ': a broken connection opens the card')
-    if (summary === null) harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
-    assert.ok(harness.text().includes(detail), connection.state + ': ' + detail)
-    if (connection.state === 'connected') assert.ok(harness.text().includes('settings.gitcodeOrgsNone'))
+    assert.equal(card.props.open, broken, label + ': a broken connection opens the card')
+    if (!broken) harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
+    assert.ok(harness.text().includes(detail), label + ': ' + detail)
+    // A token to replace gets the token step again (unnumbered); the others don't.
+    const tokenStep = harness.nodes().some((node) => node.props?.href === GITCODE_TOKEN_PAGE)
+    assert.equal(tokenStep, ['no-token', 'rejected', 'forbidden'].includes(connection.state) && !connection.selfHosted, label + ': the token page')
+    // The body's status has the header's tone (a rate limit is a warning in both).
+    const bodyStatus = harness.nodes().find((node) => node.type === 'p' && node.props?.role === 'status')
+    if (broken) assert.equal(bodyStatus.props['data-tone'], tone, label + ': the body has the header\'s tone')
+    assert.ok(detailsOf(harness, 'settings.gitcodeDetails'), label + ': the details stay reachable')
     if (connection.orgs === null) {
       assert.ok(!harness.text().includes('settings.gitcodeOrgsNone'), 'organizations never read are not called none')
     }
     harness.dispose()
   }
-  const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig })
-  harness.host.gitcodeFails = true
-  await openSettings(harness)
-  assert.ok(flattenTree(summaryOf(harness, 'settings.gitcodeTitle').props.children).includes('settings.gitcodeCheckFailed:check failed'))
-  harness.dispose()
+  {
+    // The route failed: the header says so, as a live status.
+    const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig })
+    harness.host.gitcodeFails = true
+    await openSettings(harness)
+    const badge = statusOf(summaryOf(harness, 'settings.gitcodeTitle'))
+    assert.ok(flattenTree(badge.props.children).includes('settings.gitcodeCheckFailed:check failed'))
+    assert.deepEqual([badge.props['data-tone'], badge.props.role], ['error', 'status'])
+    harness.dispose()
+  }
+  {
+    // Check again fails on a card a broken connection opened: the open card
+    // announces the failure in its body, not just the stale state.
+    const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig })
+    harness.host.gitcode = gitcodeState('rejected')
+    await openSettings(harness)
+    harness.host.gitcodeFails = true
+    harness.click(harness.nodes().find((node) => node.type === 'button' && flattenTree(node.props.children).includes('settings.gitcodeCheck')))
+    await harness.flush()
+    await harness.flush()
+    assert.equal(detailsOf(harness, 'settings.gitcodeTitle').props.open, true)
+    const failed = harness.nodes().find((node) => node.type === 'p' && node.props?.role === 'status' && flattenTree(node.props.children).includes('settings.gitcodeCheckFailed:check failed'))
+    assert.ok(failed, 'the failed check is a live status in the open card')
+    assert.equal(failed.props['data-tone'], 'error')
+    harness.dispose()
+  }
+  {
+    // The section list follows the host's answer; an older host that sends none shows no list.
+    for (const [sections, lines] of [[['review', 'ci'], 2], [null, 0]]) {
+      const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig })
+      harness.host.gitcode = gitcodeState('no-token')
+      harness.host.gitcodeSections = sections
+      await openSettings(harness)
+      harness.click(summaryOf(harness, 'settings.gitcodeTitle'))
+      const text = harness.text()
+      assert.equal(text.split('settings.gitcodeSectionLine:').length - 1, lines, JSON.stringify(sections))
+      assert.equal(text.includes('settings.gitcodeSectionsTitle'), lines > 0)
+      if (sections) assert.ok(text.includes('settings.gitcodeSectionLine:section.ci,settings.gitcodeSection.ci') && !text.includes('section.merge,'))
+      harness.dispose()
+    }
+  }
+}
+
+{
+  // The card read in English and Chinese: the step 1 permissions are the
+  // ones a missing permission is named with, in the token page's words.
+  const expected = {
+    en: { permissions: 'Permissions (Read-only): Users; Organizations; Repositories → PR, Issue, Notes, Action', missing: 'Repositories → PR: Read-only (read_pr)',
+      section: 'Needs your action: your pull requests with merge conflicts, issues assigned to you and unread mentions' },
+    zh: { permissions: '权限（均设为 Read-only，即只读）：Users; Organizations; Repositories → PR, Issue, Notes, Action', missing: 'Repositories → PR 设为 Read-only（只读，read_pr）',
+      section: '需要你处理：有合并冲突的你的拉取请求、分配给你的议题和未读的提及' },
+  }
+  for (const lang of ['en', 'zh']) {
+    const tr = dictionaryT(lang)
+    for (const connection of [gitcodeState('no-token'), gitcodeState('forbidden', { login: 'gc-user', permission: 'read_pr' })]) {
+      const harness = settingsHarness({ snapshotPayload: inbox(), configExtra: gitcodeConfig, t: tr })
+      harness.host.gitcode = connection
+      await openSettings(harness, tr)
+      if (connection.state === 'no-token') harness.click(summaryOf(harness, tr('settings.gitcodeTitle')))
+      const text = harness.text()
+      assert.ok(text.includes(expected[lang].permissions), lang + ' ' + connection.state + ': ' + expected[lang].permissions)
+      assert.ok(text.includes(expected[lang].section), lang + ': ' + expected[lang].section)
+      if (connection.state === 'no-token') {
+        for (const key of ['settings.gitcodeIntro', 'settings.gitcodeStepToken', 'settings.gitcodeOpenTokenPage', 'settings.gitcodeStepEnv', 'settings.gitcodeCheck', 'settings.gitcodeDetails']) {
+          assert.ok(text.includes(tr(key)), lang + ': ' + key)
+        }
+      } else {
+        assert.ok(text.includes(tr('settings.gitcodeForbidden', { permission: expected[lang].missing })), lang + ': ' + expected[lang].missing)
+      }
+      harness.dispose()
+    }
+  }
 }
 
 {

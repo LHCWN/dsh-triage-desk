@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { GITCODE_SECTIONS } from '../forges/gitcode/index.js'
 import { publicConfig } from '../host/config.js'
 import { buildScenarioPrompt, normalizeLauncherConfig, scenarioTitle, SSH_AGENTS, terminalCatalog } from '../launcher.js'
 import { normalizeSettings } from '../settings.js'
@@ -133,14 +134,14 @@ const routes = {
   '/triage-desk/snapshot': snapshot,
   '/triage-desk/config': { ok: true, config, saveError: null },
   '/triage-desk/auth': { ok: true, auth: { available: true, authenticated: true, login: 'alex-dev', scopes: ['repo'], install: null } },
+  // The GitCode card before a token is set: the setup steps the README walks through.
   '/triage-desk/connections/gitcode': {
     ok: true,
     connection: {
-      state: 'connected', login: 'alex-gc', host: 'gitcode.com', selfHosted: false,
-      source: { variable: 'GITCODE_TOKEN', where: 'shell' },
-      orgs: [{ path: 'lumen', name: 'Lumen' }, { path: 'quartz-labs', name: 'Quartz Labs' }],
-      expiresAt: null, permission: null, retryAt: null, message: null,
+      state: 'no-token', login: null, host: 'gitcode.com', selfHosted: false, source: null,
+      orgs: null, expiresAt: null, permission: null, retryAt: null, message: null,
     },
+    sections: GITCODE_SECTIONS,
   },
   '/triage-desk/clones': { ok: true, clones: [] },
   '/triage-desk/prompt': {

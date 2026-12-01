@@ -27,8 +27,32 @@ window.__ModuleLoader__.load({
     const GITCODE_CONNECTION_URL = '/triage-desk/connections/gitcode'
     /** GitCode's official guide to tokens and how the API takes them. */
     const GITCODE_TOKEN_DOC_URL = 'https://atomgit-api-doc.atomgit.com/en/guide/2.auth.html'
-    /** The scopes the inbox reads with (`forges/gitcode/api.js`), which the card names in words; any other is shown as GitCode spells it. */
-    const GITCODE_NAMED_PERMISSIONS = ['read_user', 'read_groups', 'read_pr', 'read_issue', 'read_note']
+    /** GitCode's page for creating a personal access token, as its guide links it. */
+    const GITCODE_TOKEN_PAGE_URL = 'https://atomgit.com/setting/token-classic'
+    /**
+     * What the inbox needs set to Read-only under "Select scopes" on GitCode's
+     * token page, in its order: each section and item in the page's English
+     * labels (its Chinese ones aren't known, so both languages show these),
+     * with the scope a 403 names (`forges/gitcode/api.js`). Action, which CI
+     * runs need, is named by no 403. The card's setup step lists them all, and
+     * a missing scope is named the same way; any other scope is shown as
+     * GitCode spells it.
+     */
+    const GITCODE_TOKEN_SCOPES = [
+      { section: 'Users', scope: 'read_user' },
+      { section: 'Organizations', scope: 'read_groups' },
+      { section: 'Repositories', item: 'PR', scope: 'read_pr' },
+      { section: 'Repositories', item: 'Issue', scope: 'read_issue' },
+      { section: 'Repositories', item: 'Notes', scope: 'read_note' },
+      { section: 'Repositories', item: 'Action', scope: null },
+    ]
+    /** A token page entry as the card names it: `Users`, `Repositories → PR`. */
+    const tokenScopeName = ({ section, item }) => (item ? section + ' → ' + item : section)
+    /** Step 1's list: `Users; Organizations; Repositories → PR, Issue, Notes, Action`. */
+    const GITCODE_TOKEN_SCOPE_LIST = [...new Set(GITCODE_TOKEN_SCOPES.map(({ section }) => section))].map((section) => {
+      const items = GITCODE_TOKEN_SCOPES.filter((entry) => entry.section === section && entry.item).map(({ item }) => item)
+      return items.length > 0 ? section + ' → ' + items.join(', ') : section
+    }).join('; ')
     /** The card warns this long before the token expires. */
     const GITCODE_EXPIRY_WARNING_MS = 14 * 24 * 3600 * 1000
     const LAUNCH_URL = '/triage-desk/launch'
@@ -283,14 +307,26 @@ window.__ModuleLoader__.load({
       'settings.subtitle': 'Organization, refresh cadence, section rules, and terminal agents.',
       'settings.connections': 'Connections',
       'settings.gitcodeTitle': 'GitCode (AtomGit)',
-      'settings.gitcodeShows': 'Adds GitCode review requests to “Awaiting my review”, and those you accepted that got new commits or a reply from the author to “Awaiting my re-review”; your own GitCode pull requests to “Feedback on my PRs”, “Ready to merge”, “Needs your action” and “CI is failing”; and issues assigned to you and unread mentions to “Needs your action”, next to GitHub’s. Agents launched from GitCode rows get the GitCode token of the machine they run on.',
-      'settings.gitcodeSetup': 'Create a personal access token on GitCode (AtomGit), make it available to DSH in one of these ways, then press Check again:',
-      'settings.gitcodeSetupEnv': 'Export it in your shell profile:',
-      'settings.gitcodeSetupEnvWindows': 'Set it for your user in PowerShell:',
-      'settings.gitcodeSetupGc': 'Or sign in with the gc CLI: {command}',
+      'settings.gitcodeIntro': 'Show your GitCode pull requests and issues next to GitHub’s.',
+      'settings.gitcodeStepToken': 'Create a token on GitCode',
+      'settings.gitcodeOpenTokenPage': 'Open token page',
+      'settings.gitcodeStepPermissions': 'Permissions (Read-only): {list}',
+      'settings.gitcodeStepEnv': 'Add it to your shell profile',
+      'settings.gitcodeStepEnvWindows': 'Set it for your user in PowerShell',
+      'settings.gitcodeDetails': 'Other ways to connect and details',
+      'settings.gitcodeSetupGc': 'Instead of a variable, sign in with the gc CLI: {command}',
       'settings.gitcodeSetupOrder': 'GC_TOKEN, GITCODE_TOKEN and ATOMGIT_TOKEN are checked in that order, as gc does. The token stays on this computer: DSH never saves it.',
       'settings.gitcodeTokenHelp': 'How to create a token',
-      'settings.gitcodeCopy': 'Copy command',
+      'settings.gitcodeSectionsTitle': 'What GitCode adds to each section:',
+      'settings.gitcodeSectionLine': '{section}: {what}',
+      'settings.gitcodeSection.review': 'review requests',
+      'settings.gitcodeSection.rereview': 'requests you accepted that got new commits or a reply from the author',
+      'settings.gitcodeSection.feedback': 'new comments on your own pull requests',
+      'settings.gitcodeSection.merge': 'your pull requests that pass every merge gate GitCode reports',
+      'settings.gitcodeSection.respond': 'your pull requests with merge conflicts, issues assigned to you and unread mentions',
+      'settings.gitcodeSection.ci': 'your pull requests whose GitCode Actions run failed',
+      'settings.gitcodeAgents': 'Agents launched from GitCode rows get the GitCode token of the machine they run on.',
+      'settings.gitcodeCopy': 'Copy',
       'settings.gitcodeCopied': 'Copied',
       'settings.gitcodeCheck': 'Check again',
       'settings.gitcodeConnected': 'Connected as @{login}',
@@ -304,11 +340,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeExpiresSoon': 'The token expires on {date}. Create a new one before then.',
       'settings.gitcodeRejected': 'GitCode rejected the token. It may have expired or been revoked: create a new one, replace {source}, then check again.',
       'settings.gitcodeForbidden': 'The token lacks a permission: {permission}. Create a token that includes it, then check again.',
-      'settings.gitcodePermission.read_user': 'Users set to Read-only (read_user)',
-      'settings.gitcodePermission.read_groups': 'Organizations set to Read-only (read_groups)',
-      'settings.gitcodePermission.read_pr': 'read-only access to pull requests (read_pr)',
-      'settings.gitcodePermission.read_issue': 'read-only access to issues (read_issue)',
-      'settings.gitcodePermission.read_note': 'read-only access to notes, that is comments and logs (read_note)',
+      'settings.gitcodePermissionReadOnly': '{name}: Read-only ({scope})',
       'settings.gitcodePermissionScope': 'the {scope} scope',
       'settings.gitcodePermissionUnknown': 'a permission GitCode did not name',
       'settings.gitcodeRateLimited': 'GitCode is limiting requests. Triage Desk sends none before {time}.',
@@ -316,11 +348,14 @@ window.__ModuleLoader__.load({
       'settings.gitcodeError': 'GitCode answered with an error: {message}',
       'settings.gitcodeCheckFailed': 'The connection could not be checked: {message}',
       'settings.gitcodeStatus.no-token': 'Not connected',
+      'settings.gitcodeStatus.connected': 'Connected',
       'settings.gitcodeStatus.rejected': 'Token rejected',
       'settings.gitcodeStatus.forbidden': 'Permission missing',
+      'settings.gitcodeStatus.forbiddenNamed': 'Missing {name}',
       'settings.gitcodeStatus.rate-limited': 'Rate limited',
       'settings.gitcodeStatus.unreachable': 'Can’t reach GitCode',
       'settings.gitcodeStatus.error': 'Error',
+      'settings.gitcodeStatusHost': '{status} · {host}',
       'settings.gitcodeOrgs': 'Organizations',
       'settings.gitcodeOrgsHint': 'Pull requests, issues and mentions from the checked organizations. None checked: every organization.',
       'settings.gitcodeOrgsNone': 'GitCode lists no organizations for this account.',
@@ -329,6 +364,7 @@ window.__ModuleLoader__.load({
       'settings.githubTitle': 'GitHub',
       'settings.connectionChecking': 'Checking the connection…',
       'settings.githubConnected': 'Connected as @{login}',
+      'settings.githubConnectedNoLogin': 'Connected',
       'settings.githubNotLoggedIn': 'Not signed in to GitHub',
       'settings.githubGhMissing': 'GitHub CLI (gh) is not installed',
       'settings.githubInstall': 'Install: {command} — or download from {url}',
@@ -786,14 +822,26 @@ window.__ModuleLoader__.load({
       'settings.subtitle': '组织、刷新频率、分类规则与终端智能体。',
       'settings.connections': '连接',
       'settings.gitcodeTitle': 'GitCode（AtomGit）',
-      'settings.gitcodeShows': '与 GitHub 一起，在“等待我审核”中显示 GitCode 的审核请求，在“等待我复审”中显示你已通过、之后又有新提交或作者回复的请求，在“我的 PR 收到的反馈”“可以合并”“需要你处理”和“CI 失败”中显示你自己的 GitCode 拉取请求，并在“需要你处理”中显示分配给你的议题和未读的提及。从 GitCode 的行启动的智能体使用其运行所在机器上的 GitCode 令牌。',
-      'settings.gitcodeSetup': '在 GitCode（AtomGit）上创建个人访问令牌，用以下任一方式提供给 DSH，然后点击“重新检查”：',
-      'settings.gitcodeSetupEnv': '在 shell 配置文件中导出：',
-      'settings.gitcodeSetupEnvWindows': '在 PowerShell 中为当前用户设置：',
-      'settings.gitcodeSetupGc': '或使用 gc CLI 登录：{command}',
+      'settings.gitcodeIntro': '在 GitHub 旁边显示你在 GitCode 上的拉取请求和议题。',
+      'settings.gitcodeStepToken': '在 GitCode 上创建令牌',
+      'settings.gitcodeOpenTokenPage': '打开令牌页面',
+      'settings.gitcodeStepPermissions': '权限（均设为 Read-only，即只读）：{list}',
+      'settings.gitcodeStepEnv': '添加到 shell 配置文件',
+      'settings.gitcodeStepEnvWindows': '在 PowerShell 中为当前用户设置',
+      'settings.gitcodeDetails': '其他连接方式和详细信息',
+      'settings.gitcodeSetupGc': '也可以不设置变量，改用 gc CLI 登录：{command}',
       'settings.gitcodeSetupOrder': '按 GC_TOKEN、GITCODE_TOKEN、ATOMGIT_TOKEN 的顺序查找，与 gc 相同。令牌只保留在本机，DSH 从不保存它。',
       'settings.gitcodeTokenHelp': '如何创建令牌',
-      'settings.gitcodeCopy': '复制命令',
+      'settings.gitcodeSectionsTitle': 'GitCode 在各分区中添加的内容：',
+      'settings.gitcodeSectionLine': '{section}：{what}',
+      'settings.gitcodeSection.review': '审核请求',
+      'settings.gitcodeSection.rereview': '你已通过、之后又有新提交或作者回复的请求',
+      'settings.gitcodeSection.feedback': '你自己的拉取请求收到的新评论',
+      'settings.gitcodeSection.merge': '通过 GitCode 报告的所有合并门禁的你的拉取请求',
+      'settings.gitcodeSection.respond': '有合并冲突的你的拉取请求、分配给你的议题和未读的提及',
+      'settings.gitcodeSection.ci': 'GitCode Actions 运行失败的你的拉取请求',
+      'settings.gitcodeAgents': '从 GitCode 的行启动的智能体使用其运行所在机器上的 GitCode 令牌。',
+      'settings.gitcodeCopy': '复制',
       'settings.gitcodeCopied': '已复制',
       'settings.gitcodeCheck': '重新检查',
       'settings.gitcodeConnected': '已连接为 @{login}',
@@ -807,11 +855,7 @@ window.__ModuleLoader__.load({
       'settings.gitcodeExpiresSoon': '令牌将于 {date} 过期，请在此之前创建新令牌。',
       'settings.gitcodeRejected': 'GitCode 拒绝了该令牌，可能已过期或被撤销：请创建新令牌，替换{source}，然后重新检查。',
       'settings.gitcodeForbidden': '令牌缺少权限：{permission}。请创建包含该权限的令牌，然后重新检查。',
-      'settings.gitcodePermission.read_user': '“用户”只读（read_user）',
-      'settings.gitcodePermission.read_groups': '“组织”只读（read_groups）',
-      'settings.gitcodePermission.read_pr': '拉取请求只读（read_pr）',
-      'settings.gitcodePermission.read_issue': '议题只读（read_issue）',
-      'settings.gitcodePermission.read_note': 'notes（即评论和日志）只读（read_note）',
+      'settings.gitcodePermissionReadOnly': '{name} 设为 Read-only（只读，{scope}）',
       'settings.gitcodePermissionScope': '{scope} 权限',
       'settings.gitcodePermissionUnknown': 'GitCode 未说明的权限',
       'settings.gitcodeRateLimited': 'GitCode 正在限制请求，{time} 之前 Triage Desk 不会再发送请求。',
@@ -819,11 +863,14 @@ window.__ModuleLoader__.load({
       'settings.gitcodeError': 'GitCode 返回错误：{message}',
       'settings.gitcodeCheckFailed': '无法检查连接：{message}',
       'settings.gitcodeStatus.no-token': '未连接',
+      'settings.gitcodeStatus.connected': '已连接',
       'settings.gitcodeStatus.rejected': '令牌被拒绝',
       'settings.gitcodeStatus.forbidden': '缺少权限',
+      'settings.gitcodeStatus.forbiddenNamed': '缺少 {name}',
       'settings.gitcodeStatus.rate-limited': '请求受限',
       'settings.gitcodeStatus.unreachable': '无法连接 GitCode',
       'settings.gitcodeStatus.error': '出错',
+      'settings.gitcodeStatusHost': '{status} · {host}',
       'settings.gitcodeOrgs': '组织',
       'settings.gitcodeOrgsHint': '显示所勾选组织的拉取请求、议题和提及；不勾选则显示所有组织。',
       'settings.gitcodeOrgsNone': 'GitCode 未列出该账号的任何组织。',
@@ -832,6 +879,7 @@ window.__ModuleLoader__.load({
       'settings.githubTitle': 'GitHub',
       'settings.connectionChecking': '正在检查连接…',
       'settings.githubConnected': '已连接为 @{login}',
+      'settings.githubConnectedNoLogin': '已连接',
       'settings.githubNotLoggedIn': '尚未登录 GitHub',
       'settings.githubGhMissing': '未安装 GitHub CLI（gh）',
       'settings.githubInstall': '安装：{command} — 或从 {url} 下载',
@@ -1488,7 +1536,6 @@ window.__ModuleLoader__.load({
       .adx-advanced-summary { cursor: pointer; }
       .adx-form > .adx-advanced > summary { font-size: 15px; font-weight: 600; }
       .adx-form > .adx-advanced[open] > * + * { margin-block-start: 12px; }
-      .adx-account-name { margin-inline-start: 8px; font-size: 13px; font-weight: 400; color: var(--adx-ink-3); }
       .adx-settings-heading { margin: 0 0 -8px; font-size: 12px; line-height: 18px; font-weight: 600; color: var(--adx-ink-3); }
       .adx-gitcode { display: grid; gap: 8px; }
       .adx-gitcode p { margin: 0; }
@@ -1496,6 +1543,24 @@ window.__ModuleLoader__.load({
       .adx-gitcode-command { padding: 2px 6px; border-radius: 6px; background: var(--adx-hairline-soft);
                              font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
       .adx-gitcode-orgs { display: flex; flex-wrap: wrap; gap: 4px 0; }
+      /* A Connections card's status, at the header's end; on a narrow panel it wraps under the title. */
+      .adx-conn-status { float: inline-end; display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+                         margin-inline-start: 12px; font-size: 13px; line-height: 22px; font-weight: 400; color: var(--adx-ink-2); }
+      .adx-conn-status[data-tone='error'] { color: var(--adx-err); }
+      .adx-conn-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--adx-ink-4); }
+      .adx-conn-status[data-tone='ok'] .adx-conn-dot { background: var(--adx-ok); }
+      .adx-conn-status[data-tone='warning'] .adx-conn-dot { background: var(--adx-warn); }
+      .adx-conn-status[data-tone='error'] .adx-conn-dot { background: var(--adx-err); }
+      /* The badge floats rather than making the summary a flex row, which would drop its disclosure marker. */
+      .adx-advanced-summary:has(> .adx-conn-status)::after { content: ''; display: block; clear: both; }
+      .adx-steps { display: grid; gap: 12px; margin: 0; padding-inline-start: 20px; font-size: 13px; }
+      .adx-steps > li::marker { font-weight: 600; color: var(--adx-ink-2); }
+      .adx-steps > li > * + *, .adx-gitcode-token > * + * { margin-block-start: 4px; }
+      .adx-step-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+      a.adx-btn { text-decoration: none; }
+      .adx-gitcode-details > summary { font-size: 13px; color: var(--adx-ink-2); }
+      .adx-gitcode-details[open] > * + * { margin-block-start: 6px; }
+      .adx-gitcode-sections { margin: 0; padding-inline-start: 18px; color: var(--adx-ink-4); font-size: 12px; line-height: 18px; }
       .adx-forge-mark { display: inline-flex; align-items: center; margin-inline-end: 6px; padding: 0 5px; border: 1px solid var(--adx-hairline-soft);
                         border-radius: 4px; font-size: 10px; line-height: 16px; font-weight: 600; color: var(--adx-ink-2); }
       /* A badge like the source pill after it: no " · " before that pill, which would draw inside it. */
@@ -2723,6 +2788,8 @@ window.__ModuleLoader__.load({
         loginError: null,
         // GitCode's connection card (`GET|POST /triage-desk/connections/gitcode`).
         gitcode: null,
+        // The sections GitCode fills (the adapter's `capabilities.sections`); none from an older host.
+        gitcodeSections: [],
         gitcodeStatus: 'idle',
         gitcodeError: null,
         pollSeconds: 1200,
@@ -3091,7 +3158,10 @@ window.__ModuleLoader__.load({
           .then((payload) => {
             if (payload.connection === undefined) throw new Error('the GitCode connection state is missing')
             const before = state.gitcode
-            set({ gitcode: payload.connection, gitcodeStatus: 'ready', gitcodeError: null })
+            set({
+              gitcode: payload.connection, gitcodeSections: Array.isArray(payload.sections) ? payload.sections : [],
+              gitcodeStatus: 'ready', gitcodeError: null,
+            })
             const changed = before === null || before.state !== payload.connection.state || before.login !== payload.connection.login
             if (check === true && changed) void load(false)
             return payload.connection
@@ -3769,6 +3839,23 @@ window.__ModuleLoader__.load({
           ? button('launch.copyPrompt', () => actions.copyPrompt(selected.id)) : null,
         actions.manualPrompt === null ? null : h('label', null, t('launch.manualCopy'),
           h('textarea', { ref: area, readOnly: true, value: actions.manualPrompt, className: 'adx-input' })))
+    }
+
+    /** The header tone of each GitCode connection state; any other state is an `error`. */
+    const GITCODE_STATE_TONES = { connected: 'ok', 'no-token': 'neutral', 'rate-limited': 'warning' }
+
+    /**
+     * A Connections card's status in its header: a dot in the `tone` (`ok`,
+     * `neutral`, `warning`, `error`) and the text. A warning or an error is
+     * announced while the card is collapsed; an open card says it in its body.
+     * `status` is `[text, tone]`, or null for none yet.
+     */
+    function connectionStatus(status, open) {
+      if (status === null) return null
+      const [text, tone] = status
+      const live = !open && (tone === 'warning' || tone === 'error')
+      return h('span', { className: 'adx-conn-status', 'data-tone': tone, role: live ? 'status' : undefined },
+        h('span', { className: 'adx-conn-dot', 'aria-hidden': 'true' }), text)
     }
 
     function outlineButton(label, onClick) {
@@ -5675,6 +5762,15 @@ window.__ModuleLoader__.load({
       }
       const showGithub = githubExpanded ?? !state.auth?.authenticated
       const githubError = state.authError && t('settings.githubAuthError', { message: state.authError })
+      /** GitHub's header status, as GitCode's: `[text, tone]`, or null before the first check. */
+      const githubStatus = () => {
+        const auth = state.auth
+        if (githubError) return [githubError, 'error']
+        if (auth === null) return state.authStatus === 'loading' ? [t('settings.connectionChecking'), 'neutral'] : null
+        if (auth.available === false) return [t('settings.githubGhMissing'), 'error']
+        if (auth.authenticated === true) return [auth.login ? t('settings.githubConnected', { login: auth.login }) : t('settings.githubConnectedNoLogin'), 'ok']
+        return [t('settings.githubNotLoggedIn'), 'neutral']
+      }
       const renderAuth = () => {
         const auth = state.auth
         const rows = []
@@ -5758,7 +5854,8 @@ window.__ModuleLoader__.load({
       }
 
       // GitCode's card: collapsed while no token is found or the account
-      // works; open when a connection that was set up stopped working.
+      // works; open when a connection that was set up stopped working. Its
+      // header always shows the connection's status.
       const gitcode = state.gitcode || null
       const gitcodeBroken = gitcode !== null && gitcode.state !== 'no-token' && gitcode.state !== 'connected'
       const showGitcode = gitcodeExpanded ?? gitcodeBroken
@@ -5771,70 +5868,103 @@ window.__ModuleLoader__.load({
         if (source.file === 'gc') return t('settings.gitcodeSourceGc')
         return t('settings.gitcodeWhere.' + source.where, { variable: source.variable })
       }
-      const gitcodePermission = (scope) => {
-        if (!scope) return t('settings.gitcodePermissionUnknown')
-        if (GITCODE_NAMED_PERMISSIONS.includes(scope)) return t('settings.gitcodePermission.' + scope)
-        return t('settings.gitcodePermissionScope', { scope })
+      // The token page entry of the scope a forbidden connection lacks, if the card knows it.
+      const gitcodeMissing = gitcode !== null && gitcode.permission ? GITCODE_TOKEN_SCOPES.find((entry) => entry.scope === gitcode.permission) : undefined
+      const gitcodePermission = () => {
+        if (!gitcode.permission) return t('settings.gitcodePermissionUnknown')
+        if (gitcodeMissing) return t('settings.gitcodePermissionReadOnly', { name: tokenScopeName(gitcodeMissing), scope: gitcode.permission })
+        return t('settings.gitcodePermissionScope', { scope: gitcode.permission })
       }
-      const gitcodeSummary = () => {
-        if (state.gitcodeStatus === 'error') return t('settings.gitcodeCheckFailed', { message: state.gitcodeError })
-        if (gitcode === null) return state.gitcodeStatus === 'loading' ? t('settings.connectionChecking') : ''
-        if (gitcode.state === 'connected') return gitcode.login ? '@' + gitcode.login : ''
-        return t('settings.gitcodeStatus.' + gitcode.state)
+      // The token's expiry, warned about two weeks ahead (NaN when GitCode gives none).
+      const gitcodeExpires = gitcode !== null && gitcode.expiresAt ? Date.parse(gitcode.expiresAt) : NaN
+      const gitcodeExpiresSoon = gitcodeExpires - Date.now() < GITCODE_EXPIRY_WARNING_MS
+      const gitcodeTone = (connection) => (connection.state === 'connected' && gitcodeExpiresSoon ? 'warning' : GITCODE_STATE_TONES[connection.state] || 'error')
+      /** The header's status: `[text, tone]`, or null before the first check. */
+      const gitcodeStatus = () => {
+        if (state.gitcodeStatus === 'error') return [t('settings.gitcodeCheckFailed', { message: state.gitcodeError }), 'error']
+        if (gitcode === null) return state.gitcodeStatus === 'loading' ? [t('settings.connectionChecking'), 'neutral'] : null
+        const text = gitcode.state === 'connected' && gitcode.login ? t('settings.gitcodeConnected', { login: gitcode.login })
+          : gitcode.state === 'forbidden' && gitcodeMissing ? t('settings.gitcodeStatus.forbiddenNamed', { name: tokenScopeName(gitcodeMissing) })
+            : t('settings.gitcodeStatus.' + gitcode.state)
+        const tone = gitcodeTone(gitcode)
+        return [gitcode.selfHosted === true && gitcode.host ? t('settings.gitcodeStatusHost', { status: text, host: gitcode.host }) : text, tone]
       }
-      const gitcodeSummaryText = gitcodeSummary()
       const renderGitcode = () => {
         const rows = []
         const checkButton = h('button', {
           type: 'button', className: 'adx-btn adx-btn--outline', key: 'check',
           disabled: state.gitcodeStatus === 'loading', onClick: checkGitcode,
         }, t(state.gitcodeStatus === 'loading' ? 'settings.connectionChecking' : 'settings.gitcodeCheck'))
-        rows.push(h('p', { className: 'adx-form-note', key: 'shows' }, t('settings.gitcodeShows')))
+        const windows = configValue(config, 'platform') === 'win32'
+        // An open card's header isn't announced: the body says that the check itself failed.
         if (state.gitcodeStatus === 'error') {
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'failed' },
             t('settings.gitcodeCheckFailed', { message: state.gitcodeError })))
         }
-        if (gitcode === null || gitcode.state === 'no-token') {
-          const windows = configValue(config, 'platform') === 'win32'
-          const command = windows ? 'setx GITCODE_TOKEN "<token>"' : 'export GITCODE_TOKEN=<token>'
-          rows.push(h('p', { className: 'adx-form-note', key: 'setup' }, t('settings.gitcodeSetup')))
-          rows.push(h('div', { className: 'adx-gitcode-setup', key: 'env' },
-            h('span', null, t(windows ? 'settings.gitcodeSetupEnvWindows' : 'settings.gitcodeSetupEnv')),
-            h('code', { className: 'adx-gitcode-command' }, command),
-            h('button', {
-              type: 'button', className: 'adx-btn adx-btn--outline',
-              onClick: () => copyText(command).then(() => setGitcodeCopied(true), () => store.showToast(t('page.copyFailed'), 'warning')),
-            }, t(gitcodeCopied ? 'settings.gitcodeCopied' : 'settings.gitcodeCopy'))))
+        // Creating the token: GitCode's token page (a self-hosted token is made on
+        // that host, whose page isn't known) and what to set to Read-only there.
+        const tokenStep = () => [
+          h('div', { className: 'adx-step-head', key: 'head' },
+            h('span', null, t('settings.gitcodeStepToken')),
+            gitcode !== null && gitcode.selfHosted === true ? null : h('a', {
+              className: 'adx-btn adx-btn--outline', href: GITCODE_TOKEN_PAGE_URL, target: '_blank', rel: 'noreferrer noopener',
+            }, t('settings.gitcodeOpenTokenPage'), h('span', { 'aria-hidden': 'true' }, ' ↗'))),
+          h('p', { className: 'adx-form-note', key: 'permissions' }, t('settings.gitcodeStepPermissions', { list: GITCODE_TOKEN_SCOPE_LIST })),
+        ]
+        // What connecting doesn't need: the gc CLI, the lookup order, and what each section gets.
+        const details = h('details', { className: 'adx-gitcode-details', key: 'details' },
+          h('summary', { className: 'adx-advanced-summary' }, t('settings.gitcodeDetails')),
           // On Windows the CLI is `gitcode`: `gc` is PowerShell's Get-Content alias, and the CLI installs both names.
-          rows.push(h('p', { className: 'adx-form-note', key: 'gc' }, t('settings.gitcodeSetupGc', { command: (windows ? 'gitcode' : 'gc') + ' auth login' })))
-          rows.push(h('p', { className: 'adx-form-note', key: 'order' }, t('settings.gitcodeSetupOrder'), ' ',
-            h('a', { className: 'adx-link', href: GITCODE_TOKEN_DOC_URL, target: '_blank', rel: 'noreferrer noopener' }, t('settings.gitcodeTokenHelp'))))
-          rows.push(h('div', { className: 'adx-auth-actions', key: 'actions' }, checkButton))
+          h('p', { className: 'adx-form-note' }, t('settings.gitcodeSetupGc', { command: (windows ? 'gitcode' : 'gc') + ' auth login' })),
+          h('p', { className: 'adx-form-note' }, t('settings.gitcodeSetupOrder'), ' ',
+            h('a', { className: 'adx-link', href: GITCODE_TOKEN_DOC_URL, target: '_blank', rel: 'noreferrer noopener' }, t('settings.gitcodeTokenHelp'))),
+          state.gitcodeSections.length > 0 && [
+            h('p', { className: 'adx-form-note', key: 'title' }, t('settings.gitcodeSectionsTitle')),
+            h('ul', { className: 'adx-gitcode-sections', key: 'list' }, state.gitcodeSections.map((id) =>
+              h('li', { key: id }, t('settings.gitcodeSectionLine', { section: t('section.' + id), what: t('settings.gitcodeSection.' + id) })))),
+          ],
+          h('p', { className: 'adx-form-note' }, t('settings.gitcodeAgents')))
+        if (gitcode === null || gitcode.state === 'no-token') {
+          const command = windows ? 'setx GITCODE_TOKEN "<token>"' : 'export GITCODE_TOKEN=<token>'
+          rows.push(h('p', { className: 'adx-form-note', key: 'intro' }, t('settings.gitcodeIntro')))
+          rows.push(h('ol', { className: 'adx-steps', key: 'steps' },
+            h('li', { key: 'token' }, tokenStep()),
+            h('li', { key: 'env' },
+              h('div', { className: 'adx-step-head' }, t(windows ? 'settings.gitcodeStepEnvWindows' : 'settings.gitcodeStepEnv')),
+              h('div', { className: 'adx-gitcode-setup' },
+                h('code', { className: 'adx-gitcode-command' }, command),
+                h('button', {
+                  type: 'button', className: 'adx-btn adx-btn--outline',
+                  onClick: () => copyText(command).then(() => setGitcodeCopied(true), () => store.showToast(t('page.copyFailed'), 'warning')),
+                }, t(gitcodeCopied ? 'settings.gitcodeCopied' : 'settings.gitcodeCopy')))),
+            h('li', { key: 'check' }, checkButton)))
+          rows.push(details)
           return h('div', { className: 'adx-gitcode' }, rows)
         }
-        if (gitcode.state === 'connected') {
-          rows.push(h('p', { className: 'adx-auth-line', key: 'connected' }, t('settings.gitcodeConnected', { login: gitcode.login || '' })))
-        } else {
+        if (gitcode.state !== 'connected') {
           const brokenText = {
             rejected: () => t('settings.gitcodeRejected', { source: gitcodeSource(gitcode) }),
-            forbidden: () => t('settings.gitcodeForbidden', { permission: gitcodePermission(gitcode.permission) }),
+            forbidden: () => t('settings.gitcodeForbidden', { permission: gitcodePermission() }),
             'rate-limited': () => t('settings.gitcodeRateLimited', { time: formatSnoozeTime(t, gitcode.retryAt, Date.now()) || '…' }),
             unreachable: () => t('settings.gitcodeUnreachable'),
           }
           const text = (brokenText[gitcode.state] || (() => t('settings.gitcodeError', { message: gitcode.message || '' })))()
           // The transport's own words (a timeout, a DNS failure) stay one hover away.
-          rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'error', role: 'status', key: 'state', title: gitcode.message || undefined }, text))
+          rows.push(h('p', { className: 'adx-form-status', 'data-tone': gitcodeTone(gitcode), role: 'status', key: 'state', title: gitcode.message || undefined }, text))
+          // A token GitCode refuses is replaced by a new one: where to make it, with every permission.
+          if (gitcode.state === 'rejected' || gitcode.state === 'forbidden') rows.push(h('div', { className: 'adx-gitcode-token', key: 'token' }, tokenStep()))
         }
-        rows.push(h('p', { className: 'adx-form-note', key: 'source' }, t('settings.gitcodeSource', { source: gitcodeSource(gitcode) })))
+        // The one-line summary: where the token comes from, and Check again.
+        rows.push(h('div', { className: 'adx-auth', key: 'source' },
+          h('p', { className: 'adx-auth-line' }, t('settings.gitcodeSource', { source: gitcodeSource(gitcode) })),
+          h('div', { className: 'adx-auth-actions' }, checkButton)))
         if (gitcode.selfHosted === true && gitcode.host) {
           rows.push(h('p', { className: 'adx-form-note', key: 'host' }, t('settings.gitcodeHost', { host: gitcode.host })))
         }
-        const expires = gitcode.expiresAt ? Date.parse(gitcode.expiresAt) : NaN
-        if (expires - Date.now() < GITCODE_EXPIRY_WARNING_MS) {
+        if (gitcodeExpiresSoon) {
           rows.push(h('p', { className: 'adx-form-status', 'data-tone': 'warning', key: 'expires' },
-            t('settings.gitcodeExpiresSoon', { date: snoozeFormat(t, 'date', new Date(expires)) })))
+            t('settings.gitcodeExpiresSoon', { date: snoozeFormat(t, 'date', new Date(gitcodeExpires)) })))
         }
-        rows.push(h('div', { className: 'adx-auth-actions', key: 'actions' }, checkButton))
         // The filter: organizations GitCode lists, plus saved ones it no longer does.
         const listed = Array.isArray(gitcode.orgs) ? gitcode.orgs : []
         const options = listed.concat(form.gitcodeOrgs.filter((path) => !listed.some((org) => org.path === path)).map((path) => ({ path, name: path })))
@@ -5860,6 +5990,7 @@ window.__ModuleLoader__.load({
           onChange: (value) => update({ gitcodeIncludePersonal: value }),
           label: t('settings.gitcodePersonal'),
         })))
+        rows.push(details)
         return h('div', { className: 'adx-gitcode' }, rows)
       }
 
@@ -6454,9 +6585,7 @@ window.__ModuleLoader__.load({
           h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
             event.preventDefault()
             setGithubExpanded(!showGithub)
-          } }, t('settings.githubTitle'), !showGithub && (githubError
-            ? h('span', { className: 'adx-account-name', role: 'status' }, githubError)
-            : state.auth?.authenticated && state.auth.login && h('span', { className: 'adx-account-name' }, '@' + state.auth.login))),
+          } }, t('settings.githubTitle'), connectionStatus(githubStatus(), showGithub)),
           renderAuth(),
           h(
             Field,
@@ -6559,9 +6688,7 @@ window.__ModuleLoader__.load({
               h('summary', { className: 'adx-advanced-summary', onClick: (event) => {
                 event.preventDefault()
                 setGitcodeExpanded(!showGitcode)
-              } }, t('settings.gitcodeTitle'), !showGitcode && gitcodeSummaryText !== ''
-                ? h('span', { className: 'adx-account-name', role: gitcodeBroken ? 'status' : undefined }, gitcodeSummaryText)
-                : null),
+              } }, t('settings.gitcodeTitle'), connectionStatus(gitcodeStatus(), showGitcode)),
               showGitcode ? renderGitcode() : null)
           : null,
         h('details', { className: 'adx-advanced', open: true },

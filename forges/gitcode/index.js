@@ -25,7 +25,7 @@ const GITCODE_ID = gitcodeSettings.id
  * issues and mentions under *Needs your action*. New issues are not read:
  * that would mean listing repositories.
  */
-const GITCODE_SECTIONS = Object.freeze(['review', 'rereview', 'feedback', 'merge', 'respond', 'ci'])
+export const GITCODE_SECTIONS = Object.freeze(['review', 'rereview', 'feedback', 'merge', 'respond', 'ci'])
 /**
  * The share of the hourly request budget timed refreshes plan for: half of
  * it (1,000 an hour, a quarter of GitCode's limit), so Refresh, Check again
