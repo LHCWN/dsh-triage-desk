@@ -256,7 +256,9 @@ discussion threads included), **Ready to merge**
 (every merge gate GitCode reports passes), **Needs your action** (merge
 conflicts) and **CI is failing** (the GitCode Actions runs of the head
 commit). Open issues assigned to you, and mentions from the last 30 days that
-are still unread on GitCode, go to **Needs your action**. A GitCode mention
+are still unread on GitCode, go to **Needs your action**. An issue marked
+"done" in a project's workflow but not closed stays listed, because GitCode's
+list of assigned issues doesn't include the workflow state; snooze it. A GitCode mention
 stays unread until you open it from GitCode's notifications (opening the
 issue or pull request page doesn't mark it read), as its reason says on
 hover; snooze one you answered elsewhere. GitHub keeps working as before, and a GitHub-only setup shows

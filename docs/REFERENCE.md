@@ -428,8 +428,26 @@ number in one repository are two rows.
   progress" is a per-project workflow state in a separate field
   (`issue_state`), while `state` stays `open`, so `state=open` already
   includes such issues; a row whose `state` reads anything but `closed` or
-  `rejected` is listed. For the same reason an issue whose workflow state is
-  "done" but that nobody closed is still listed; snooze it.
+  `rejected` is listed. An open issue whose workflow state is "done"
+  (`已完成`) but that nobody closed is listed too: the assigned-issue list
+  carries no workflow state at all (no `issue_state` or
+  `issue_state_detail`, `test/fixtures/gitcode/user-issues-assigned-sandbox.json`),
+  while the same issue read on its own does, so the list leaves the field
+  out rather than leaving it empty. Telling such an issue apart would cost
+  a read per issue. GitCode's API docs agree: their `/user/issues` example
+  has no `issue_state`, while their repository issue list's has both fields.
+  A list from a repository with workflow states turned on has not been
+  recorded. Even then, GitCode's API
+  docs give no field that marks a state as finished: `issue_state_detail`
+  holds a `title`, a `serial` and, where workflow states are on, an `id`,
+  and `serial` is `0` for both "to do" and "done"
+  (`test/fixtures/gitcode/repo-issues.json`), so only the title, which a
+  project can name itself, could say so. Snooze such an issue. Workflow
+  states are off on personal repositories and, unless turned on, on
+  organization ones (setting one answers 400 "This feature is not
+  enabled"); there an open issue reads `issue_state: "待办的"` ("to do")
+  until it is closed (`test/fixtures/gitcode/issue-state-off.json`), so
+  `state=open` already means not done.
 - *Mentions* are `type=mention` notifications, which GitCode keeps unread
   until you open them from GitCode's notification list (the bell); reading
   the list through the API doesn't mark them read, and neither does opening
