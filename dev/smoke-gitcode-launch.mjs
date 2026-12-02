@@ -344,8 +344,10 @@ async function sshHostCheckCases() {
   }
   const argument = sshAgentProbe('build', [gitcodeLaunch]).at(-1)
   for (const loginShell of ['/bin/sh', fish]) {
-    // A token in the profile only, so the login-shell probe's printf (the line fish could break) must find it.
-    const home = await makeHome({ '.profile': 'export GITCODE_TOKEN=profile-token\n' })
+    // A token in the profile only, so the login-shell probe's printf (the line fish could break) must find it:
+    // .profile for /bin/sh, .zprofile for the zsh a Mac probes with.
+    const profile = 'export GITCODE_TOKEN=profile-token\n'
+    const home = await makeHome({ '.profile': profile, '.zprofile': profile })
     const result = spawnSync(loginShell, ['-c', argument], {
       encoding: 'utf8', timeout: 30_000, input: '',
       env: { ...baseEnv, HOME: home, SHELL: loginShell },
