@@ -26,6 +26,32 @@ export function which(tool) {
 }
 
 /**
+ * spawnSync for a launcher script or a login-shell probe: on macOS and Linux
+ * the child runs in a session of its own (`detached`, which spawnSync passes
+ * on as setsid(2)), without this process's controlling terminal, as
+ * `forges/login-probe.js` runs probes under setsid(1). A launcher script ends
+ * in an interactive shell (`exec /bin/zsh -i`): with a controlling terminal,
+ * macOS zsh reads the terminal instead of its stdin and ignores SIGTERM, so
+ * `npm run check` started from Terminal.app or iTerm waited on it forever.
+ * The time limit's signal is SIGKILL, which nothing ignores; a SIGKILL
+ * skips the child's own traps, so the child's process group (the session
+ * it leads, with what it started there) is killed too. Ctrl-C reaches only
+ * the smoke now: a smoke without a SIGINT handler leaves the run going.
+ */
+export function spawnSyncOffTerminal(command, args, options = {}) {
+  const detached = process.platform !== 'win32'
+  const result = spawnSync(command, args, { ...options, detached, killSignal: 'SIGKILL' })
+  if (detached && result.error?.code === 'ETIMEDOUT' && result.pid > 1) {
+    try {
+      process.kill(-result.pid, 'SIGKILL')
+    } catch {
+      // the group ended with its leader
+    }
+  }
+  return result
+}
+
+/**
  * A Python 3 with `pty`, or null. On macOS `/usr/bin/python3` is only an
  * installer stub until the Command Line Tools exist, and running it opens a
  * dialog, so it is skipped then (as the host does); every probe has a timeout.

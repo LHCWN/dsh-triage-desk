@@ -15,7 +15,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loginProbeCommand } from './fixtures/login-probes.mjs'
-import { withHome } from './fixtures/platform.mjs'
+import { spawnSyncOffTerminal, withHome } from './fixtures/platform.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const posix = process.platform !== 'win32'
@@ -621,7 +621,7 @@ await recordAsync('a trimmed group chooses a working directory from the reposito
       assert.equal(uploaded.status, 0, uploaded.stderr)
       const script = (await fs.readdir(remoteRoot)).find((file) => file.startsWith('.triage-desk-'))
       assert.ok(script, 'staging writes the remote launcher')
-      const launched = spawnSync('/bin/sh', [script], { cwd: remoteRoot, env, encoding: 'utf8', timeout: 5000 })
+      const launched = spawnSyncOffTerminal('/bin/sh', [script], { cwd: remoteRoot, env, encoding: 'utf8', timeout: 5000 })
       assert.equal(launched.status, 0, launched.stderr)
       const banner = 'SSH draft-fixture · claude · ' + await fs.realpath(remoteCwd) + '\n'
       const handoff = launched.stdout.indexOf(banner)

@@ -1939,6 +1939,21 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Whether `value` is an http(s) link, by the host's test (`webUrl` in
+     * snapshot.js). The host drops rows with any other link (`linkable`); an
+     * older host may not, so the panel checks again before it links a row.
+     */
+    function isWebUrl(value) {
+      if (typeof value !== 'string') return false
+      try {
+        const { protocol } = new URL(value)
+        return protocol === 'https:' || protocol === 'http:'
+      } catch {
+        return false
+      }
+    }
+
+    /**
      * A partial snapshot built while the plugin was being reloaded contains
      * "inactive context" warnings; when every source failed that way the host
      * serves the previous snapshot as stale, or an error. It is transient:
@@ -4300,7 +4315,8 @@ window.__ModuleLoader__.load({
           'span',
           { className: 'adx-row-main' },
           // In Select mode the title is plain text: a click selects, it never navigates.
-          selectMode
+          // So is a title whose link is no web link.
+          selectMode || !isWebUrl(item.url)
             ? h('span', { className: 'adx-row-title', title: item.title }, rowTitle)
             : h(
                 'a',

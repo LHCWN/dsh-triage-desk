@@ -40,7 +40,7 @@ import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { gitcodeReadCommand, gitcodeWriteCommand, GITCODE_API } from '../forges/gitcode/prompts.js'
 import { buildClipboardLauncherScript, buildWindowsClipboardLauncherScript, sshAgentProbe } from '../launcher.js'
 import { leftoverProcesses, probeShells, runInPtyHost, withProbeLimit } from './fixtures/login-probes.mjs'
-import { onCodePage437, pythonWithPty, removeOnExit, which } from './fixtures/platform.mjs'
+import { onCodePage437, pythonWithPty, removeOnExit, spawnSyncOffTerminal, which } from './fixtures/platform.mjs'
 
 const windows = process.platform === 'win32'
 const PYTHON_PTY = windows ? null : pythonWithPty()
@@ -136,7 +136,7 @@ async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expe
   await fs.writeFile(script, buildClipboardLauncherScript({ cwd: home, title: 'GitCode', bareCommand: agent, platform, environment }), { mode: 0o700 })
   // `pty`: the launcher runs in a terminal of its own, as a launch does.
   const [command, args] = pty ? [PYTHON_PTY, ['-I', '-c', PTY_RUN, shell, script]] : [shell, [script]]
-  const result = spawnSync(command, args, {
+  const result = spawnSyncOffTerminal(command, args, {
     encoding: 'utf8', timeout: 20_000, input: '',
     env: { ...baseEnv, HOME: home, PATH: onlyTools ? bin : bin + ':/usr/bin:/bin', EXPECT: expect ?? '', ...(pty ? { TD_PTY: '1' } : {}), ...withHome({ SHELL: loginShell, ...env }, home) },
   })
@@ -337,7 +337,7 @@ async function sshHostCheckCases() {
     // .profile for /bin/sh, .zprofile for the zsh a Mac probes with.
     const profile = 'export GITCODE_TOKEN=profile-token\n'
     const home = await makeHome({ '.profile': profile, '.zprofile': profile })
-    const result = spawnSync(loginShell, ['-c', argument], {
+    const result = spawnSyncOffTerminal(loginShell, ['-c', argument], {
       encoding: 'utf8', timeout: 30_000, input: '',
       env: { ...baseEnv, HOME: home, SHELL: loginShell },
     })
@@ -390,7 +390,76 @@ async function hostLookupCases() {
   console.log('host lookup in a terminal: %s', shells.map(([name]) => name).join('/'))
 }
 
+/**
+ * A stand-in for macOS `zsh -i` with a controlling terminal: as `-i` it
+ * ignores SIGTERM and reads the terminal instead of its stdin, so it never
+ * ends on stdin's EOF; without a terminal it says so and ends. Anything else
+ * runs /bin/sh.
+ */
+const TERMINAL_SHELL = '#!/bin/sh\nif [ "$1" = -i ]; then\n  trap "" TERM\n' +
+  '  if ! (: </dev/tty) 2>/dev/null; then echo "interactive shell: no terminal"; exit 0; fi\n' +
+  '  echo "interactive shell: reads the terminal"\n  while :; do read -r line </dev/tty || sleep 1; done\nfi\nexec /bin/sh "$@"\n'
+
+/**
+ * `npm run check` started from a terminal (Terminal.app, iTerm): this
+ * process has a controlling terminal, and a launcher run through
+ * `spawnSyncOffTerminal` must not hand it to the interactive shell the
+ * script ends with, or that shell holds the smoke forever. A host in a pty
+ * (Python's pty.spawn) runs a clipboard launcher whose shell is
+ * `TERMINAL_SHELL`; where /bin/zsh exists, also macOS's own script ending
+ * in `exec /bin/zsh -i`.
+ */
+async function terminalRunCases() {
+  // At the time limit, what the run started (a stuck probe beside its runner) is stopped with it.
+  // The command's stdio is not the run's, so only the group kill can stop it.
+  const stuck = spawnSyncOffTerminal('/bin/sh', ['-c', 'sleep 30 </dev/null >/dev/null 2>&1 & echo $!; wait'], { encoding: 'utf8', timeout: 2000 })
+  assert.equal(stuck.error?.code, 'ETIMEDOUT', 'the run reaches its time limit')
+  // Signal only a PID the run printed: an empty answer would be 0, this process's own group.
+  const sleeper = Number(stuck.stdout.trim())
+  assert.ok(Number.isInteger(sleeper) && sleeper > 1, `the run started its background command before the time limit (it printed ${JSON.stringify(stuck.stdout)})`)
+  let alive = true
+  for (let tries = 0; alive && tries < 20; tries += 1) {
+    try { process.kill(sleeper, 0) } catch { alive = false }
+    if (alive) await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  if (alive) process.kill(sleeper, 'SIGKILL')
+  assert.equal(alive, false, 'the time limit stops what the run started')
+  checks += 1
+  if (!PYTHON_PTY) {
+    console.log('skip the launcher run from a terminal: no Python with pty')
+    return
+  }
+  const driver = `import { spawnSyncOffTerminal } from ${JSON.stringify(new URL('./fixtures/platform.mjs', import.meta.url).href)}
+const [command, args, options] = JSON.parse(process.argv[1])
+const started = Date.now()
+const result = spawnSyncOffTerminal(command, args, { encoding: 'utf8', input: '', timeout: 5000, ...options })
+process.stdout.write('\\n__td_run__' + JSON.stringify({ ms: Date.now() - started, output: result.stdout + result.stderr, signal: result.signal }) + '\\n')
+`
+  const cases = [['an interactive shell that reads the terminal', 'linux', '/bin/sh'], ...(which('zsh') === '/bin/zsh' ? [['macOS\'s `exec /bin/zsh -i`', 'darwin', '/bin/zsh']] : [])]
+  const home = await makeHome({})
+  const terminalShell = path.join(home, 'interactive-shell')
+  await fs.writeFile(terminalShell, TERMINAL_SHELL, { mode: 0o755 })
+  const agent = path.join(home, 'fake-agent')
+  await fs.writeFile(agent, '#!/bin/sh\necho "agent: ran"\n', { mode: 0o755 })
+  const env = { ...baseEnv, HOME: home, ZDOTDIR: home, SHELL: terminalShell }
+  for (const [what, platform, shell] of cases) {
+    const script = path.join(home, `launch-${platform}.command`)
+    await fs.writeFile(script, buildClipboardLauncherScript({ cwd: home, title: 'GitCode', bareCommand: agent, platform, environment: [] }), { mode: 0o700 })
+    const host = spawnSyncOffTerminal(PYTHON_PTY, ['-I', '-c', 'import pty, sys; pty.spawn(sys.argv[1:])', process.execPath, '--input-type=module', '-e', driver, JSON.stringify([shell, [script], { env }])],
+      { encoding: 'utf8', input: '', timeout: 20_000 })
+    const line = (host.stdout || '').split(/\r?\n/).find((entry) => entry.startsWith('__td_run__'))
+    assert.ok(line, `${what}, from a terminal: the run returns (the interactive shell held it)\n${host.stdout}${host.stderr}`)
+    const run = JSON.parse(line.slice('__td_run__'.length))
+    assert.match(run.output, /agent: ran/, what + run.output)
+    assert.doesNotMatch(run.output, /interactive shell: reads the terminal/, `${what}: the launcher's shell gets no terminal\n${run.output}`)
+    assert.equal(run.signal, null, `${what}: the shell ends on stdin's end, not at the time limit (${run.ms} ms)\n${run.output}`)
+    checks += 1
+  }
+  console.log('launcher runs from a terminal: %s', cases.map(([, platform]) => platform).join('/'))
+}
+
 if (!windows) {
+  await terminalRunCases()
   await posixCredentialCases()
   await sshHostCheckCases()
   await hostLookupCases()

@@ -16,7 +16,7 @@ import { githubPrompt } from '../forges/github/prompts.js'
 import { githubLaunch } from '../forges/github/launch.js'
 import { apply } from '../index.js'
 import { leftoverProcesses, loginProbeCommand, probeShells, runInPtyHost } from './fixtures/login-probes.mjs'
-import { canSymlink, pythonWithPty, which, withHome, withPosixShell } from './fixtures/platform.mjs'
+import { canSymlink, pythonWithPty, spawnSyncOffTerminal, which, withHome, withPosixShell } from './fixtures/platform.mjs'
 import { createProcesses } from '../host/processes.js'
 import { loginProbe } from '../forges/login-probe.js'
 import {
@@ -1298,7 +1298,7 @@ await checkAsync('macOS detection reads PATH configured only in the user zshrc',
   await withPlatformHost('darwin', (spec, handle) => {
     assert.equal(loginProbeCommand(spec.argv)[0], '/bin/zsh')
     if (nativeZsh) {
-      const result = spawnSync(spec.argv[0], spec.argv.slice(1), {
+      const result = spawnSyncOffTerminal(spec.argv[0], spec.argv.slice(1), {
         env: { HOME: shellHome, ZDOTDIR: shellHome, PATH: '/usr/bin:/bin', TERM: 'dumb' },
         encoding: 'utf8', timeout: 3000,
       })
@@ -2016,7 +2016,7 @@ await checkAsync('the probe classifies aliases, functions and rc noise in real s
       continue
     }
     const argv = buildExecutableProbe(shell, names)
-    const result = spawnSync(argv[0], argv.slice(1), {
+    const result = spawnSyncOffTerminal(argv[0], argv.slice(1), {
       env: { HOME: home, ZDOTDIR: home, PATH: '/usr/bin:/bin', TERM: 'dumb' },
       encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -2076,7 +2076,8 @@ await checkAsync('a host that stops the probe runner (SIGTERM) stops a stuck pro
   const home = await fs.mkdtemp(path.join(fixture, 'stopped-probe-'))
   await fs.writeFile(path.join(home, '.bash_profile'), 'echo $$ > "$HOME/probe.pid"\nwhile :; do :; done\n')
   const { argv } = loginProbe([bash, '+m', '-lic', 'true'], 30_000)
-  const runner = spawn(argv[0], argv.slice(1), { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: home } })
+  // In a session of its own, as `spawnSyncOffTerminal` runs one: without setsid(1) (macOS), an interactive bash would take the terminal.
+  const runner = spawn(argv[0], argv.slice(1), { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: home }, detached: true })
   runner.stdout.resume()
   runner.stderr.resume()
   const closed = new Promise((resolve) => runner.on('close', resolve))
