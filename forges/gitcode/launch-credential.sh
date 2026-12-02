@@ -23,12 +23,14 @@
 td_gc_awk='
 function trim(v) { gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", v); return v }
 function ispublic(h,   i) { for (i in pub) if (pub[i] == h) return 1; return 0 }
-# normalizeHost in credential.js: "" when the value is no host name; port 443 is left out.
+# normalizeHost in credential.js: "" when the value is no host name; the port is read as a
+# number, and port 443 is left out.
 function normhost(v,   port) {
   v = tolower(trim(v)); sub(/^https?:\/\//, "", v); sub(/\/+$/, "", v); sub(/^www\./, "", v)
   port = ""
   if (match(v, /:[0-9]+$/)) { port = substr(v, RSTART); v = substr(v, 1, RSTART - 1); if (length(port) > 6) return "" }
   if (v !~ /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/) return ""
+  while (port ~ /^:0[0-9]/) port = ":" substr(port, 3)
   return port == ":443" ? v : v port
 }
 function first(name) { return env[name] != "" ? env[name] : shell[name] }

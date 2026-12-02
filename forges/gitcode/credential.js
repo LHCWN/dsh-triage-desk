@@ -50,14 +50,14 @@ const HOSTNAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z
 
 /**
  * A host as `GC_HOST` may spell it (`https://Example.com/`), or null when it
- * is not a host name. The API and the web host are https, so port 443 is
- * left out (`git.example.com:443` is `git.example.com`), as links and
- * `URL.host` write it; another port stays.
+ * is not a host name. The port is read as a number, and as the API and
+ * the web host are https, port 443 is left out (`git.example.com:443` is
+ * `git.example.com`), as links and `URL.host` write it; another port stays.
  */
 export function normalizeHost(value) {
   if (typeof value !== 'string') return null
   const host = value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '').replace(/^www\./, '')
-  return HOSTNAME.test(host) ? host.replace(/:443$/, '') : null
+  return HOSTNAME.test(host) ? host.replace(/:0+(?=\d)/, ':').replace(/:443$/, '') : null
 }
 
 /**
@@ -134,12 +134,14 @@ function fingerprint(host, source, token) {
  * `test/fixtures/gitcode/README.md`), and the token variables already serve
  * either host. A self-hosted host never takes a public login. `host` is
  * normalized (no `:443`), and a login `gc` saved under `<host>:443` is the
- * same server's.
+ * same server's. The first of those keys present wins, also when it holds no
+ * login, as in the launch scripts.
  */
 function loginFileToken(auth, host) {
   const hosts = auth && typeof auth === 'object' && auth.hosts && typeof auth.hosts === 'object' ? auth.hosts : {}
   const other = PUBLIC_HOSTS.includes(host) ? PUBLIC_HOSTS.find((name) => name !== host) : undefined
-  const entry = hosts[host] || hosts[`${host}:443`] || (other === undefined ? undefined : hosts[other])
+  const key = [host, `${host}:443`, other].find((name) => name !== undefined && Object.hasOwn(hosts, name))
+  const entry = key === undefined ? undefined : hosts[key]
   if (!entry || typeof entry !== 'object' || typeof entry.active_user !== 'string') return null
   const user = entry.users && typeof entry.users === 'object' ? entry.users[entry.active_user] : null
   return user && typeof user.token === 'string' && user.token.trim() !== '' ? user.token.trim() : null

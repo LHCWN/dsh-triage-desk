@@ -23,10 +23,10 @@ $tdGcSource = 'none'
 $tdGcToken = ''
 $tdGcHost = & $tdGcFirst 'GC_HOST'
 if ($tdGcHost -eq '') { $tdGcHost = $tdGcPublic[0] } else {
-  # normalizeHost in credential.js: no host name, no credential; port 443 is left out.
+  # normalizeHost in credential.js: no host name, no credential; the port is read as a number, and port 443 is left out.
   $tdGcHost = $tdGcHost.ToLowerInvariant() -replace '^https?://', '' -replace '/+\z', '' -replace '^www\.', ''
   if ($tdGcHost -cnotmatch '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{1,5})?\z') { $tdGcHost = '' }
-  $tdGcHost = $tdGcHost -replace ':443\z', ''
+  $tdGcHost = $tdGcHost -replace ':0+(?=\d)', ':' -replace ':443\z', ''
 }
 $tdGcIsPublic = $tdGcPublic -contains $tdGcHost
 if ($tdGcIsPublic) {

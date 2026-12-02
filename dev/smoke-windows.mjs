@@ -30,7 +30,9 @@
  *     as written, and reports a name with `*` or `?` missing, never a decoy
  *     file its wildcard reading would match (issue #151);
  *   - the executable probe finds an agent whose name and folder are outside
- *     the console's code page: its output is UTF-8 (issue #153).
+ *     the console's code page: its output is UTF-8 (issue #153), and neither
+ *     it nor the GitCode credential probe changes the code page of a console
+ *     it shares.
  *
  * Run with `npm run smoke:windows`. Not shipped in the npm package.
  */
@@ -56,6 +58,7 @@ import {
   withAgentExecutable,
 } from '../launcher.js'
 import { createProcesses } from '../host/processes.js'
+import { lookupGitcodeCredential } from '../forges/gitcode/credential.js'
 import { assertUnsentPaste } from './fixtures/paste.mjs'
 import { onCodePage437, removeOnExit } from './fixtures/platform.mjs'
 import { SINGLE_QUOTES, breakout, recordingSubprocess } from '../test/fixtures/windows-quotes.js'
@@ -544,6 +547,25 @@ await check('the Windows executable probe finds an agent whose name and folder a
   await fs.writeFile(path.join(dir, name + '.cmd'), '@echo off\r\n')
   const { located, output } = await runProbe([name], { cwd: root, dirs: [dir], wrap: onCodePage437 })
   assert.equal(located[name], path.join(dir, name + '.cmd'), output)
+})
+
+// A probe shares the console of DSH when DSH runs in one, so it must not
+// change the console's code page: it writes UTF-8 bytes to stdout instead.
+await check('the Windows probes leave the console\'s code page as they found it', async () => {
+  const { ctx, argvs } = recordingSubprocess()
+  await createProcesses({ ctx, settings: { cwd: root }, platform: 'win32' }).locateExecutables(['node'], 1000)
+  const runProcess = async (argv) => {
+    argvs.push(argv)
+    return { code: 0, stdout: '' }
+  }
+  await lookupGitcodeCredential({ env: {}, platform: 'win32', runProcess, readFile: async () => { throw new Error('no login file') }, homedir: root, shell: '' })
+  assert.equal(argvs.length, 2)
+  for (const argv of argvs) {
+    // The probe runs as a child of a PowerShell on code page 437, sharing its console; chcp reads the console's page after.
+    const shared = '[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(437); $null = & powershell.exe -NoProfile -NonInteractive -Command $env:TD_PROBE; chcp.com'
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', shared], { env: { ...process.env, TD_PROBE: argv[4] }, encoding: 'utf8', timeout: 60_000 })
+    assert.match(result.stdout, /\b437\s*$/, result.stdout + result.stderr)
+  }
 })
 
 // Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is

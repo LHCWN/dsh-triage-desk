@@ -321,7 +321,7 @@ async function posixCredentialCases() {
       // normalizeHost: port 443 is the host without it, for the token variables and the gc login alike.
       out = await run('GC_HOST gitcode.com:443', { env: { GC_HOST: 'https://GitCode.com:443/', GC_TOKEN: 'env-gc-token' }, expect: 'env-gc-token' })
       assert.match(out, /agent: token ok/, tag + ': gitcode.com:443 is the public host' + out)
-      for (const [setHost, saved] of [['git.example.com:443', 'git.example.com'], ['git.example.com', 'git.example.com:443']]) {
+      for (const [setHost, saved] of [['git.example.com:443', 'git.example.com'], ['git.example.com', 'git.example.com:443'], ['git.example.com:0443', 'git.example.com']]) {
         out = await run(`GC_HOST ${setHost} with a login saved for ${saved}`, { env: { GC_HOST: setHost }, files: { '.config/gc/auth.json': authJson(saved, 'self-hosted-token') }, expect: '' })
         assert.match(out, /GC_HOST names a self-hosted GitCode \(git\.example\.com\)/, `${tag}: ${setHost} finds the login saved for ${saved}` + out)
       }
@@ -482,7 +482,7 @@ async function powershellCases() {
   assert.doesNotMatch(out, /agent: GC_TOKEN set/, 'GC_TOKEN is cleared for the agent: ' + out)
   out = await runPowershell({ name: 'GC_HOST gitcode.com:443', env: { GC_HOST: 'https://GitCode.com:443/', GC_TOKEN: 'env-gc-token' }, expect: 'env-gc-token' })
   assert.match(out, /agent: token ok/, 'gitcode.com:443 is the public host: ' + out)
-  for (const [setHost, saved] of [['git.example.com:443', 'git.example.com'], ['git.example.com', 'git.example.com:443']]) {
+  for (const [setHost, saved] of [['git.example.com:443', 'git.example.com'], ['git.example.com', 'git.example.com:443'], ['git.example.com:0443', 'git.example.com']]) {
     out = await runPowershell({ name: `GC_HOST ${setHost} with a login saved for ${saved}`, env: { GC_HOST: setHost }, files: { '.config/gc/auth.json': authJson(saved, 'self-hosted-token') }, expect: '' })
     assert.match(out, /self-hosted GitCode \(git\.example\.com\)/, `${setHost} finds the login saved for ${saved}: ` + out)
   }

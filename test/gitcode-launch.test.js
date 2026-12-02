@@ -307,6 +307,17 @@ test('a row of a self-hosted GitCode (GC_HOST) is refused with the reason, not a
   assert.throws(() => renderScenarioPrompt({ url }), (error) => error.code === 'unsupported-host' &&
     error.message === 'launching from GitCode on git.example.com is not supported yet')
   assert.throws(() => launchFor({ rows: [] }).renderScenarioPrompt({ url }), (error) => error.code === 'bad-url', 'a bare unknown link stays unknown')
+  // The host is named as the snapshot's `unsupportedHost` names it: with a port other than the scheme's default.
+  const onPort = (port) => {
+    const link = `https://git.example.com${port}/team/app/merge_requests/4`
+    const item = { ...rows[0].item, url: link }
+    return assert.throws(() => launchFor({ rows: [{ section: 'review', item }] }).renderScenarioPrompt({ url: link }), (error) => {
+      assert.deepEqual([error.code, error.message, error.data.host], ['unsupported-host', `launching from GitCode on git.example.com${port === ':443' ? '' : port} is not supported yet`, `git.example.com${port === ':443' ? '' : port}`])
+      return true
+    })
+  }
+  onPort(':8443')
+  onPort(':443')
 })
 
 test('a group with a self-hosted GitCode row is refused with the reason instead of dropping the row silently', () => {
