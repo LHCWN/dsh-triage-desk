@@ -650,7 +650,7 @@ that forge's tooling note.
   is zsh with job control off (`+m`), which leaves the terminal alone.
   `timeout` is not used: GNU's and uutils' run the probe in the
   background, where an interactive bash stops on the terminal. The SSH host
-  check gets that time on top of the agent scan's 15 seconds.
+  check gets that time on top of the agent scan's 35 seconds.
 
 *Checked:* every read command the templates name, run against the live API
 (`npm run smoke:host:gitcode`), and the head of a fork pull request, public
@@ -1126,6 +1126,14 @@ configured commands, because the DSH app often starts with a minimal `PATH`:
 - On both, the probe runs without the terminal DSH may have been started
   from (in a session of its own where `setsid` exists, with job control off)
   and is stopped, with the commands its rc files started, at its time limit.
+- **SSH hosts**: the host check and the launch ask the host's `$SHELL` as an
+  interactive shell, then as an interactive login shell, for the PATH and
+  for aliases or functions named like an agent. Each probe is stopped after
+  10 seconds; a stopped probe counts for nothing, and the launch says which
+  profile didn't finish and looks for agents without it. The probes run without the SSH terminal,
+  in a session of their own (`setsid`, or perl's `setsid` where there is no
+  `setsid`, as on macOS and the BSDs), so a bash stopped there can't keep
+  the terminal from the agent; with neither, it can.
 - **Windows**: PowerShell `Get-Command`, limited to applications and scripts.
   A command name with `[`, `]`, `*` or `?` is looked up literally in the same
   order instead (each `PATH` folder, the name as written when it has an

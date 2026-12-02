@@ -6,6 +6,7 @@ import { AGENT_PRESETS } from './agents.js'
 import { agentExecutable, shellQuote } from './agent-command.js'
 import { environmentLines } from './common.js'
 import { FORGE_LAUNCH, repoKey } from './forges.js'
+import { LOGIN_PROBE_RUNNER } from '../forges/login-probe.js'
 import { PASTE_WRAPPER_PY, sanitizePastePrompt } from './paste-wrapper.js'
 
 // Remote presets run the installed program by name, independent of any local
@@ -16,7 +17,29 @@ const scanScript = readFileSync(new URL('./ssh-repositories.sh', import.meta.url
 const selectFolder = readFileSync(new URL('./ssh-select-folder.sh', import.meta.url), 'utf8')
 const selectAgent = readFileSync(new URL('./ssh-select-agent.sh', import.meta.url), 'utf8')
 
+/**
+ * How long each remote profile probe of ssh-environment.sh may take, in
+ * seconds. The probes (`$SHELL -ic`, then `-lic`) run through the host
+ * probes' runner, `td_probe_run` (`forges/login-probe.js`), so a profile that
+ * hangs or waits for input holds neither the launch nor the host check:
+ * - under `ssh -tt` an interactive bash takes the terminal and keeps it when
+ *   it is killed, so the probe runs without one: under setsid(1) where the
+ *   host has it, else perl's `POSIX::setsid` (`PERL_SETSID`; macOS and the
+ *   BSDs have perl but no setsid(1)). With neither, a bash stopped at the
+ *   limit can leave the terminal unusable; zsh's `+m` keeps it off the
+ *   terminal;
+ * - its output goes to a file (a pipe only without mktemp), so a command an
+ *   rc file left running, which the runner stops only with ps(1) or a
+ *   session of its own, holds no pipe open;
+ * - a probe stopped at the limit (status above 128) contributes nothing, and
+ *   the launch names it; the other still runs, since a bash .bash_profile
+ *   need not read .bashrc.
+ */
+export const SSH_PROFILE_LIMIT_S = 10
+/** Lets the probe runner detach with perl where setsid(1) is missing; every SSH script sets it, for GitCode's lookup too. */
+const PERL_SETSID = 'td_probe_perl_setsid=yes'
 const environment = 'agent_names=' + shellQuote(SSH_AGENTS.map(({ id }) => id).join(' ')) + '\n' +
+  'td_profile_limit=' + SSH_PROFILE_LIMIT_S + '\n' + LOGIN_PROBE_RUNNER.join('\n') + '\n' +
   readFileSync(new URL('./ssh-environment.sh', import.meta.url), 'utf8')
 export const SSH_ALIAS = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/
 
@@ -82,7 +105,7 @@ export async function configuredSshHosts(home = os.homedir()) {
 export function sshAgentProbe(alias, forges = []) {
   if (!SSH_ALIAS.test(alias)) throw new Error('Invalid SSH host alias')
   const checks = forges.flatMap((forge) => (typeof forge.credentialCheck === 'function' ? forge.credentialCheck() : []))
-  const probe = environment + '\nfor agent in ' + SSH_AGENTS.map(({ id }) => id).join(' ') +
+  const probe = PERL_SETSID + '\n' + environment + '\nfor agent in ' + SSH_AGENTS.map(({ id }) => id).join(' ') +
     '; do if agent_available "$agent"; then printf "__td_agent__%s\\n" "$agent"; fi; done' +
     (checks.length > 0 ? '\n' + checks.join('\n') : '')
   return ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', alias, remoteSh(probe)]
@@ -208,6 +231,7 @@ function sshWorkingFolder(server, repo, forges) {
   return [
     'set -eu',
     'rm -f "$0"',
+    PERL_SETSID,
     'repo=' + shellQuote(repo.toLowerCase()),
     'server=' + shellQuote(server.alias),
     'choice_file="$HOME/.triage-desk/working-copies/' + choiceKey + '"',

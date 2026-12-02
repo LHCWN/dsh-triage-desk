@@ -4,8 +4,10 @@
 user_shell=${SHELL:-/bin/sh}
 # Print the exported PATH in a POSIX child, even when the parent shell is fish.
 probe_script="sh -c 'printf \"__td_path__%s\\n\" \"\$PATH\"'"
+job_control=
 case "${user_shell##*/}" in
   bash|zsh)
+    job_control=+m
     probe_script="$probe_script
 for name in $agent_names; do
   if alias \"\$name\" >/dev/null 2>&1 || typeset -f \"\$name\" >/dev/null 2>&1; then printf '__td_shortcut__%s\\n' \"\$name\"; fi
@@ -16,8 +18,21 @@ for name in $agent_names
   if functions -q \$name; printf '__td_shortcut__%s\\n' \$name; end
 end" ;;
 esac
-interactive_env=$("$user_shell" -ic "$probe_script" </dev/null 2>/dev/null) || :
-login_env=$("$user_shell" -lic "$probe_script" </dev/null 2>/dev/null) || :
+# Bounded and off the terminal through td_probe_run; launcher/ssh.js says why.
+profile_output=$(mktemp 2>/dev/null) || profile_output=
+# probe_profile <flags> <name for the notice>
+probe_profile() {
+  profile_status=0
+  td_probe_run "$td_profile_limit" "$user_shell" $job_control "$1" "$probe_script" </dev/null >"${profile_output:-/dev/stdout}" 2>/dev/null || profile_status=$?
+  if [ "$profile_status" -gt 128 ]; then
+    printf 'The %s shell profile on %s did not finish within %s s and was skipped.\n' "$2" "${server:-this host}" "$td_profile_limit" >&2
+    return 1
+  fi
+  [ -z "$profile_output" ] || cat "$profile_output"
+}
+interactive_env=$(probe_profile -ic interactive) || interactive_env=
+login_env=$(probe_profile -lic login) || login_env=
+[ -z "$profile_output" ] || rm -f "$profile_output"
 for profile in "$login_env" "$interactive_env"; do
   extra=$(printf '%s\n' "$profile" | awk '/^__td_path__/ {sub(/^__td_path__/, ""); value=$0} END {print value}')
   if [ -n "$extra" ]; then PATH="$extra:$PATH"; fi

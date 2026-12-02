@@ -194,7 +194,7 @@ reconnecting. A force-closed launcher can also leave a staging file named
 `.triage-desk-<uuid>.sh` in your remote home directory.
 
 The local machine needs OpenSSH. The server needs a POSIX shell, a writable home
-directory and Git for repository discovery. The probe and launcher read the PATH from your interactive shell. Claude Code uses its native
+directory and Git for repository discovery. The probe and launcher read the PATH from your interactive shell. A shell profile that takes longer than 10 seconds is stopped, and agents are then looked for without it. Claude Code uses its native
 `--prefill` flag, which puts the prompt in its command-line arguments. On a
 shared server, users who can inspect that process can read the draft. To keep
 it out of the process list, open Claude yourself and use **Copy prompt**.

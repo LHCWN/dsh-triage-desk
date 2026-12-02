@@ -77,8 +77,8 @@ files `npm pack` ships and fails on a missing one.
     `python3` share one cached login-shell lookup (`locateTools`);
   - `agents.js` — `probeRemoteHost(alias, runProcess, forges)` (the SSH host
     check: agents found and, for the `forges` asked about, `credentials[forge]`
-    as `{ label, state }`, `present` or `missing`; the agent scan keeps its
-    15 s and each credential check adds `CREDENTIAL_CHECK_MS`) and
+    as `{ label, state }`, `present` or `missing`; the agent scan gets
+    15 s plus twice `SSH_PROFILE_LIMIT_S` and each credential check adds `CREDENTIAL_CHECK_MS`) and
     `probeRemoteAgents`; `createAgents`: `detectAgents` (one login-shell probe for all
     agents, absolute paths only; a Windows command path is reported resolved,
     and every found Windows agent also carries a `shim` verdict from
@@ -462,7 +462,12 @@ files `npm pack` ships and fails on a missing one.
     the fallback and stores remembered choices in the remote home, named by
     the SHA-256 of `[alias, key]`.
     `ssh-environment.sh` obtains the interactive shell PATH for both the launch and
-    the on-demand `POST /triage-desk/ssh/check` host probe.
+    the on-demand `POST /triage-desk/ssh/check` host probe, through the host
+    probes' runner (`forges/login-probe.js`): each probe stops after
+    `SSH_PROFILE_LIMIT_S` (10 s), runs without the terminal (setsid(1), or
+    perl's `POSIX::setsid`, which every SSH script allows with
+    `td_probe_perl_setsid`), and a stopped one is ignored with a notice; the
+    host check's timeout adds both probes' limits.
     `ssh-select-agent.sh` probes the preferred executable in that directory, offers
     configured alternatives on a miss, and can leave the user in a remote shell.
     The host knows the actual working directory only for local launches.

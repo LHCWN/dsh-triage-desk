@@ -135,4 +135,4 @@ export {
   terminalCatalog,
 } from './launcher/terminals.js'
 
-export { buildSshShellScripts, buildSshScripts, sshRepositoryScan, sshAgentProbe, configuredSshHosts, SSH_ALIAS, normalizeSshServers, SSH_AGENTS } from './launcher/ssh.js'
+export { buildSshShellScripts, buildSshScripts, sshRepositoryScan, sshAgentProbe, configuredSshHosts, SSH_ALIAS, normalizeSshServers, SSH_AGENTS, SSH_PROFILE_LIMIT_S } from './launcher/ssh.js'

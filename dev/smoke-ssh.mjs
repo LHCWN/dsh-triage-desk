@@ -6,12 +6,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
-import { FORGE_LAUNCH, buildSshShellScripts, buildSshScripts, sshRepositoryScan, sshAgentProbe, configuredSshHosts } from '../launcher.js'
+import { FORGE_LAUNCH, SSH_PROFILE_LIMIT_S, buildSshShellScripts, buildSshScripts, sshRepositoryScan, sshAgentProbe, configuredSshHosts } from '../launcher.js'
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { githubLaunch } from '../forges/github/launch.js'
 import { fakeForgeLaunch } from '../test/fixtures/fake-forge.js'
 import { pythonWithPty, removeOnExit, spawnSyncOffTerminal, which } from './fixtures/platform.mjs'
 import { assertUnsentPaste } from './fixtures/paste.mjs'
+import { leftoverProcesses } from './fixtures/login-probes.mjs'
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'triage-desk-ssh-test-'))
 removeOnExit(root)
@@ -51,7 +52,7 @@ shift 2
 if [ "$mode" = -tt ] && [ ! -e failed-once ]; then touch failed-once; exit 255; fi
 PATH="$REMOTE_BIN" exec "$@"
 `)
-  for (const tool of ['sh', 'rm', 'git', 'awk', 'sed', 'sort', 'mv', 'mkdir', 'mktemp', 'python3', 'node', 'touch']) {
+  for (const tool of ['sh', 'rm', 'git', 'awk', 'sed', 'sort', 'mv', 'mkdir', 'mktemp', 'python3', 'node', 'touch', 'sleep', 'cat']) {
     const which = spawnSync('which', [tool], { encoding: 'utf8' })
     if (which.status === 0) await fs.symlink(which.stdout.trim().split('\n')[0], path.join(bin, tool))
   }
@@ -371,6 +372,69 @@ async function checkGitcode() {
   assert.doesNotMatch(run(sshAgentProbe('build-one').at(-1)), /__td_credential__/, 'a launch\'s agent probe leaves credentials out')
 }
 
+/**
+ * An interactive profile that never finishes: the host check and the launch
+ * stop its probe at the limit (cut to 1 s) and still use the login profile,
+ * a .bash_profile that doesn't read .bashrc. With perl or setsid the launch
+ * runs in a pty, as under `ssh -tt`, and the agent still reads the terminal.
+ */
+async function checkHungProfile() {
+  const bash = which('bash')
+  if (bash === null) return console.log('skip the hung profile case: no bash here')
+  const python = pythonWithPty(['python3'])
+  const remote = await fs.mkdtemp(path.join(root, 'hung-'))
+  const record = path.join(remote, 'record')
+  const project = path.join(remote, 'projects', 'widgets')
+  await fs.mkdir(project, { recursive: true })
+  git(['init', '-q', project])
+  git(['-C', project, 'remote', 'add', 'origin', 'git@github.com:acme/widgets.git'])
+  await fs.mkdir(path.join(remote, 'login-bin'))
+  await fs.copyFile(path.join(bin, 'claude'), path.join(remote, 'login-bin', 'pi'))
+  await fs.writeFile(path.join(remote, '.bash_profile'), 'export PATH="$HOME/login-bin:$PATH"\n')
+  await fs.writeFile(path.join(remote, '.bashrc'), 'export PATH="$HOME/profile-bin:$PATH"\nsleep 60 &\nprintf "%s\\n" "$!" > "$HOME/profile.$!.pid"\nwait\n')
+  const limit = 'td_profile_limit=' + SSH_PROFILE_LIMIT_S + '\n'
+  const limited = (script) => {
+    assert.ok(script.includes(limit), 'the probe limit is in the script')
+    return script.replace(limit, 'td_profile_limit=1\n')
+  }
+  const server = { alias: 'build-one', agent: 'claude', folders: [path.dirname(project)] }
+  for (const [name, tools] of [['no setsid, perl or ps', []], ['perl only', ['perl']], ['setsid and ps', ['setsid', 'ps']]]) {
+    const found = tools.map((tool) => [tool, which(tool)])
+    const inPty = tools.length > 0
+    if (found.some(([, located]) => located === null) || (inPty && python === null)) { console.log('skip the hung profile case with ' + name + ': not installed here'); continue }
+    const toolBin = await fs.mkdtemp(path.join(root, 'hung-tools-'))
+    for (const [tool, located] of found) await fs.symlink(located, path.join(toolBin, tool))
+    // Ahead of the fixture's claude: it also records a line typed at the terminal.
+    await fs.writeFile(path.join(toolBin, 'claude'), '#!/bin/sh\nprintf "%s\\0" "$@" > "$RECORD"\nIFS= read -r typed || typed=EOF\nprintf "%s" "$typed" > "$RECORD.typed"\n', { mode: 0o700 })
+    const env = { ...fixtureEnv, HOME: remote, PATH: toolBin + path.delimiter + bin, RECORD: record, SHELL: bash }
+    const run = (argv, label, input = '') => {
+      const started = Date.now()
+      const result = spawnSyncOffTerminal(argv[0], argv.slice(1), { input, cwd: remote, env, encoding: 'utf8', timeout: 10_000 })
+      assert.equal(result.status, 0, label + ' with ' + name + ' finishes: ' + (result.error?.message || '') + result.stderr + '\n' + result.stdout)
+      assert.ok(Date.now() - started < 8000, label + ' with ' + name + ' stops the probe at its limit')
+      return result.stdout + result.stderr
+    }
+    const check = run(['/bin/sh', '-c', limited(sshAgentProbe('build-one').at(-1))], 'the host check')
+    assert.match(check, /^__td_agent__claude$/m, 'the host check finds agents on the non-interactive PATH')
+    assert.match(check, /^__td_agent__pi$/m, 'and on the login profile\'s PATH')
+    run(['/bin/sh', '-c', limited(buildSshScripts(server, prompt, 'linux', 'acme/widgets').stage)], 'the upload')
+    const launch = ['/bin/sh', '-c', 'sh .triage-desk-*.sh']
+    const output = inPty
+      ? run([python, '-I', '-c', 'import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))', ...launch], 'the launch in a pty', 'typed\n')
+      : run(launch, 'the launch')
+    assert.match(output, /interactive shell profile on build-one did not finish within 1 s/, 'the launch names the stopped probe')
+    assert.equal(await fs.readFile(record, 'utf8'), '--prefill\0' + prompt + '\0', 'and opens the agent')
+    if (inPty) assert.equal(await fs.readFile(record + '.typed', 'utf8'), 'typed', 'which reads the terminal with ' + name)
+    await fs.unlink(record)
+    const pids = (await fs.readdir(remote)).filter((file) => /^profile\.\d+\.pid$/.test(file))
+    assert.equal(pids.length, 2, 'the host check and the launch each ran the profile once')
+    // Without ps or a session of its own, what the profile started outlives the probe.
+    const left = await leftoverProcesses(remote, pids)
+    if (inPty) assert.deepEqual(left, [], 'what the profile started is stopped too with ' + name)
+    for (const file of pids) await fs.unlink(path.join(remote, file))
+  }
+}
+
 async function checkLaunch(agent, decline = false, alternative = false) {
   const fixture = await fs.mkdtemp(path.join(root, agent + '-'))
   const remote = path.join(fixture, 'remote')
@@ -439,5 +503,6 @@ if (!windows) {
   await checkRemoteChoices()
   await checkForgeChoices()
   await checkGitcode()
+  await checkHungProfile()
 }
 console.log('SSH smoke OK (' + process.platform + ')')
