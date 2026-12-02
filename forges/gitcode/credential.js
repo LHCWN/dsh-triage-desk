@@ -95,12 +95,13 @@ export function probePrintf() {
  * `[Environment]::GetEnvironmentVariable(name, 'User' | 'Machine')`, which
  * reads the registry, so a value `setx` wrote after DSH started is seen
  * (https://learn.microsoft.com/en-us/dotnet/api/system.environment.getenvironmentvariable#system-environment-getenvironmentvariable(system-string-system-environmentvariabletarget)).
- * One line per target: the marker, the target, then each value, in UTF-8
- * as the host reads it, not the console's code page.
+ * One line per target: the marker, the target, then each value, written to
+ * stdout as UTF-8 bytes as the host reads them, not in the console's code
+ * page, and without changing it (`locateExecutables` in host/processes.js).
  */
 function windowsProbe() {
   const names = VARIABLES.map((name) => `'${name}'`).join(',')
-  const script = `[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); foreach($t in 'User','Machine'){ $v=@(${names}) | ForEach-Object { [string][Environment]::GetEnvironmentVariable($_, $t) }; '${MARKER}' + [char]9 + $t + [char]9 + ($v -join [char]9) }`
+  const script = `$tdOut=[Console]::OpenStandardOutput(); foreach($t in 'User','Machine'){ $v=@(${names}) | ForEach-Object { [string][Environment]::GetEnvironmentVariable($_, $t) }; $tdBytes=[Text.UTF8Encoding]::new($false).GetBytes('${MARKER}' + [char]9 + $t + [char]9 + ($v -join [char]9) + [char]10); $tdOut.Write($tdBytes,0,$tdBytes.Length) }`
   return ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script]
 }
 
