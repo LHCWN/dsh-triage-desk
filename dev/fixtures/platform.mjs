@@ -41,7 +41,7 @@ export function which(tool) {
 export function spawnSyncOffTerminal(command, args, options = {}) {
   const detached = process.platform !== 'win32'
   const result = spawnSync(command, args, { ...options, detached, killSignal: 'SIGKILL' })
-  if (detached && result.error?.code === 'ETIMEDOUT' && result.pid) {
+  if (detached && result.error?.code === 'ETIMEDOUT' && result.pid > 1) {
     try {
       process.kill(-result.pid, 'SIGKILL')
     } catch {

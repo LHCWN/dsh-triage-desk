@@ -411,9 +411,12 @@ const TERMINAL_SHELL = '#!/bin/sh\nif [ "$1" = -i ]; then\n  trap "" TERM\n' +
  */
 async function terminalRunCases() {
   // At the time limit, what the run started (a stuck probe beside its runner) is stopped with it.
-  const stuck = spawnSyncOffTerminal('/bin/sh', ['-c', 'sleep 30 & echo $!; wait'], { encoding: 'utf8', timeout: 500 })
+  // The command's stdio is not the run's, so only the group kill can stop it.
+  const stuck = spawnSyncOffTerminal('/bin/sh', ['-c', 'sleep 30 </dev/null >/dev/null 2>&1 & echo $!; wait'], { encoding: 'utf8', timeout: 2000 })
   assert.equal(stuck.error?.code, 'ETIMEDOUT', 'the run reaches its time limit')
+  // Signal only a PID the run printed: an empty answer would be 0, this process's own group.
   const sleeper = Number(stuck.stdout.trim())
+  assert.ok(Number.isInteger(sleeper) && sleeper > 1, `the run started its background command before the time limit (it printed ${JSON.stringify(stuck.stdout)})`)
   let alive = true
   for (let tries = 0; alive && tries < 20; tries += 1) {
     try { process.kill(sleeper, 0) } catch { alive = false }
