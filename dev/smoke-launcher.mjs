@@ -16,7 +16,7 @@ import { githubPrompt } from '../forges/github/prompts.js'
 import { githubLaunch } from '../forges/github/launch.js'
 import { apply } from '../index.js'
 import { leftoverProcesses, loginProbeCommand, probeShells, runInPtyHost } from './fixtures/login-probes.mjs'
-import { canSymlink, pythonWithPty, withHome, withPosixShell } from './fixtures/platform.mjs'
+import { canSymlink, pythonWithPty, which, withHome, withPosixShell } from './fixtures/platform.mjs'
 import { createProcesses } from '../host/processes.js'
 import { loginProbe } from '../forges/login-probe.js'
 import {
@@ -2068,8 +2068,11 @@ await checkAsync('agent detection from a host in a terminal: a bash or zsh stuck
 })
 
 await checkAsync('a host that stops the probe runner (SIGTERM) stops a stuck probe with it', async () => {
-  const bash = spawnSync('/bin/sh', ['-c', 'command -v bash'], { encoding: 'utf8' }).stdout.trim()
-  if (process.platform === 'win32' || bash === '') return
+  const bash = process.platform === 'win32' ? null : which('bash')
+  if (bash === null) {
+    console.log('skip the stopped probe runner: no bash or no POSIX shell')
+    return
+  }
   const home = await fs.mkdtemp(path.join(fixture, 'stopped-probe-'))
   await fs.writeFile(path.join(home, '.bash_profile'), 'echo $$ > "$HOME/probe.pid"\nwhile :; do :; done\n')
   const { argv } = loginProbe([bash, '+m', '-lic', 'true'], 30_000)
