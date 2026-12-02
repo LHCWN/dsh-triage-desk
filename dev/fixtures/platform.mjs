@@ -103,3 +103,14 @@ export async function canSymlink(dir) {
     await fs.rm(target, { recursive: true, force: true }).catch(() => undefined)
   }
 }
+
+/**
+ * `argv` of a host PowerShell probe (`powershell.exe -NoProfile
+ * -NonInteractive -Command <script>`), run with the console's output set to
+ * code page 437 first, as on an English Windows: the CI runner's is UTF-8,
+ * which would hide output the probe leaves in the console's code page.
+ */
+export function onCodePage437(argv) {
+  if (argv.length !== 5 || argv.slice(0, 4).join(' ') !== 'powershell.exe -NoProfile -NonInteractive -Command') throw new Error('not a PowerShell probe: ' + argv.slice(0, 4).join(' '))
+  return [...argv.slice(0, 4), '[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(437); ' + argv[4]]
+}

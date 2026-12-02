@@ -38,7 +38,7 @@ import { lookupGitcodeCredential, VARIABLES } from '../forges/gitcode/credential
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { gitcodeReadCommand, gitcodeWriteCommand, GITCODE_API } from '../forges/gitcode/prompts.js'
 import { buildClipboardLauncherScript, buildWindowsClipboardLauncherScript, sshAgentProbe } from '../launcher.js'
-import { pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
+import { onCodePage437, pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
 
 const windows = process.platform === 'win32'
 const PYTHON_PTY = windows ? null : pythonWithPty()
@@ -509,20 +509,15 @@ async function powershellCases() {
     out = await runPowershell({ name: 'the user environment', user: { GITCODE_TOKEN: 'user-token' }, expect: 'user-token' })
     assert.match(out, /agent: token ok/, out)
     assert.match(out, /GITCODE_TOKEN \(user environment\)/, out)
-    // The host's lookup reads the user environment through powershell.exe,
-    // whose piped output is in the console's code page unless the probe sets
-    // UTF-8: a GC_CONFIG_DIR outside it came back garbled and found no login.
-    // The probe runs on a console set to code page 437 first, as on an
-    // English Windows (the runner's own may already be UTF-8).
+    // The host's probe of the user environment answers in UTF-8 whatever the console's code page.
     const gcDir = path.join(root, '\u5DE5\u4F5C \u00FC gc')
     await fs.mkdir(gcDir, { recursive: true })
     await fs.writeFile(path.join(gcDir, 'auth.json'), authJson('gitcode.com', 'user-dir-token'))
     powershellOutput("[Environment]::SetEnvironmentVariable('GC_CONFIG_DIR', $env:TD_VALUE, 'User')", { TD_VALUE: gcDir })
     try {
       const runProcess = async (argv, { timeoutMs }) => {
-        assert.deepEqual(argv.slice(0, 4), ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command'])
-        const script = '[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(437); ' + argv[4]
-        const result = spawnSync(argv[0], [...argv.slice(1, 4), script], { encoding: 'utf8', timeout: timeoutMs })
+        const [command, ...args] = onCodePage437(argv)
+        const result = spawnSync(command, args, { encoding: 'utf8', timeout: timeoutMs })
         return { code: result.status, stdout: result.stdout }
       }
       const readFile = (file) => fs.readFile(file, 'utf8')

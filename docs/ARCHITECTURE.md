@@ -202,7 +202,7 @@ files `npm pack` ships and fails on a missing one.
   `createGitcodeAccount`, `gitcodeForge`), `credential.js` (`lookupGitcodeCredential`: `GC_TOKEN`,
   `GITCODE_TOKEN`, `ATOMGIT_TOKEN` in the plugin's environment, then the
   login shell (`shellProbe`) or the Windows user and machine environment
-  (`windowsProbe`), then the `gc` login file, where either public host
+  (`windowsProbe`, which writes UTF-8), then the `gc` login file, where either public host
   reads the other's login when it has none; `GC_HOST` (`normalizeHost`,
   which leaves port 443 out), whose host the lookup resolves with the credential, also when none is found; a
   `fingerprint`, never the token), `http.js` (`createFetchTransport`: Bearer header,

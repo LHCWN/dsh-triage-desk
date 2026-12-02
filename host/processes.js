@@ -195,8 +195,13 @@ export function createProcesses({ ctx, settings, platform }) {
       const list = (values) => '@(' + values.map((name) => windowsQuote(name)).join(',') + ')'
       const wildcard = (name) => /[[\]*?]/.test(name)
       const answer = " '__td__\t{0}\t{1}\t' -f $name,$p"
+      // Piped output is in the console's code page, and runProcess reads UTF-8:
+      // UTF-8 without a byte order mark from here on
+      // (https://learn.microsoft.com/en-us/dotnet/api/system.console.outputencoding;
+      // dev/smoke-windows.mjs checks it on code page 437).
       const script =
-        '$names=' + list(unique.filter((name) => !wildcard(name))) + '; $literal=' + list(unique.filter(wildcard)) + ';'
+        '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);'
+        + ' $names=' + list(unique.filter((name) => !wildcard(name))) + '; $literal=' + list(unique.filter(wildcard)) + ';'
         + ' foreach($name in $names){$cmd=Get-Command $name -CommandType Application,ExternalScript'
         + " -ErrorAction SilentlyContinue | Select-Object -First 1; $p=''; if($cmd){$p=$cmd.Path};" + answer + '};'
         + " $exts=@('.ps1')+@($env:PATHEXT -split ';' | Where-Object {$_});"

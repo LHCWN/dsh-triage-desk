@@ -4097,9 +4097,9 @@ const openSettings = async (harness, t = (key) => key) => {
 }
 
 {
-  // A row of a self-hosted GitCode, which the host marks with the link's host
-  // and port (`unsupportedHost`), can't launch: its button is disabled up
-  // front with the reason, naming the port, and the group leaves it out. Public GitCode and GitHub rows
+  // A row of a self-hosted GitCode, which the host marks with the link's
+  // host and port (`unsupportedHost`), can't launch: its button is disabled
+  // up front with the reason, naming the port, and the group leaves it out. Public GitCode and GitHub rows
   // launch as before.
   const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
   const gitcodeRow = (number, title, extra = {}) => ({

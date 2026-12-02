@@ -95,11 +95,12 @@ export function probePrintf() {
  * `[Environment]::GetEnvironmentVariable(name, 'User' | 'Machine')`, which
  * reads the registry, so a value `setx` wrote after DSH started is seen
  * (https://learn.microsoft.com/en-us/dotnet/api/system.environment.getenvironmentvariable#system-environment-getenvironmentvariable(system-string-system-environmentvariabletarget)).
- * One line per target: the marker, the target, then each value.
+ * One line per target: the marker, the target, then each value, in UTF-8
+ * as the host reads it, not the console's code page.
  */
 function windowsProbe() {
   const names = VARIABLES.map((name) => `'${name}'`).join(',')
-  const script = `foreach($t in 'User','Machine'){ $v=@(${names}) | ForEach-Object { [string][Environment]::GetEnvironmentVariable($_, $t) }; '${MARKER}' + [char]9 + $t + [char]9 + ($v -join [char]9) }`
+  const script = `[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); foreach($t in 'User','Machine'){ $v=@(${names}) | ForEach-Object { [string][Environment]::GetEnvironmentVariable($_, $t) }; '${MARKER}' + [char]9 + $t + [char]9 + ($v -join [char]9) }`
   return ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script]
 }
 
