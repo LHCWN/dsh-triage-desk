@@ -13,10 +13,11 @@
  *     variables in the user environment are set aside around these cases;
  *     a system-environment one skips them;
  *   - a POSIX login shell stuck in its profile is stopped at the probe's
- *     limit and leaves no process running, with the system's timeout(1), a
- *     BSD-style one whose probe shell leaves its process group, and the
- *     watchdog used without either; in a terminal (a pty), a zsh probe,
- *     ended or stopped, leaves the agent in the terminal's foreground;
+ *     limit and leaves no process running, with setsid(1), without it (as
+ *     on macOS, also for a probe shell that leaves its process group) and
+ *     without ps(1); in a terminal (a pty), a bash or zsh probe, ended or
+ *     stopped, with the system's or GNU's timeout(1) on PATH,
+ *     neither stops on the terminal nor keeps it from the agent;
  *   - the SSH host check finds a profile token under a fish login shell;
  *   - the read and write commands the GitCode prompts give the agent
  *     (`gitcodeReadCommand`, `gitcodeWriteCommand`) are run against a local
@@ -38,23 +39,26 @@ import { lookupGitcodeCredential, VARIABLES } from '../forges/gitcode/credential
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { gitcodeReadCommand, gitcodeWriteCommand, GITCODE_API } from '../forges/gitcode/prompts.js'
 import { buildClipboardLauncherScript, buildWindowsClipboardLauncherScript, sshAgentProbe } from '../launcher.js'
-import { onCodePage437, pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
+import { leftoverProcesses, probeShells, runInPtyHost, withProbeLimit } from './fixtures/login-probes.mjs'
+import { onCodePage437, pythonWithPty, removeOnExit, which } from './fixtures/platform.mjs'
 
 const windows = process.platform === 'win32'
 const PYTHON_PTY = windows ? null : pythonWithPty()
 /**
  * Runs argv in a pty (Python's pty.spawn), as a launch runs in a terminal.
- * Once the fake agent says `agent: done`, it types Ctrl-D, which ends the
- * interactive shell the launcher leaves open after the agent.
+ * Once the fake agent says `agent: done`, it types Ctrl-D on each output
+ * after it, which ends the interactive shell the launcher leaves open after
+ * the agent (bash's readline drops one typed before its prompt).
  */
 const PTY_RUN = [
   'import os, pty, sys',
   'tail = [b""]',
+  'done = [False]',
   'def master_read(fd):',
   '    data = os.read(fd, 1024)',
   '    tail[0] = (tail[0] + data)[-64:]',
-  '    if b"agent: done" in tail[0]:',
-  '        tail[0] = b""',
+  '    done[0] = done[0] or b"agent: done" in tail[0]',
+  '    if done[0]:',
   '        os.write(fd, b"\\x04")',
   '    return data',
   'sys.exit(pty.spawn(sys.argv[1:], master_read) >> 8)',
@@ -89,12 +93,6 @@ function assertNoTokens(output, name) {
   return output
 }
 
-/** `which` for a POSIX tool, or null. */
-function which(tool) {
-  const result = spawnSync('/bin/sh', ['-c', 'command -v "$0"', tool], { encoding: 'utf8' })
-  return result.status === 0 && result.stdout.trim().startsWith('/') ? result.stdout.trim() : null
-}
-
 /** A `gc` login file holding `token` for `host`'s active user, beside a token of another user. */
 function authJson(host, token) {
   return JSON.stringify({ hosts: { [host]: { active_user: 'gc-user', users: { other: { token: 'not-the-active-user' }, 'gc-user': { token, user: 'gc-user' } }, git_protocol: 'https' } } }, null, 2)
@@ -107,13 +105,13 @@ function authJson(host, token) {
  * agent that reports whether it got `expect` as GITCODE_TOKEN. `home` files
  * are written first; `env` is the terminal's environment.
  */
-async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expect, loginShell, probeSeconds, withoutTimeout = false, tools = {}, pty = false }) {
+async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expect, loginShell, probeSeconds, onlyTools, tools = {}, pty = false }) {
   const home = await makeHome(files)
   const bin = path.join(home, 'bin')
   await fs.mkdir(bin, { recursive: true })
-  // `withoutTimeout`: PATH holds only the tools the lookup needs, without timeout(1), as on macOS.
-  if (withoutTimeout) {
-    for (const tool of ['uname', 'sed', 'sleep', 'ps']) {
+  // `onlyTools`: PATH holds only these of the system's tools, such as the lookup's without setsid(1), as on macOS.
+  if (onlyTools) {
+    for (const tool of onlyTools.filter((tool) => !(tool in tools))) {
       const file = which(tool)
       if (file) await fs.symlink(file, path.join(bin, tool))
     }
@@ -140,31 +138,34 @@ async function runPosix({ name, shell, platform, awk, files = {}, env = {}, expe
   const [command, args] = pty ? [PYTHON_PTY, ['-I', '-c', PTY_RUN, shell, script]] : [shell, [script]]
   const result = spawnSync(command, args, {
     encoding: 'utf8', timeout: 20_000, input: '',
-    env: { ...baseEnv, HOME: home, PATH: withoutTimeout ? bin : bin + ':/usr/bin:/bin', EXPECT: expect ?? '', ...(pty ? { TD_PTY: '1' } : {}), ...withHome({ SHELL: loginShell, ...env }, home) },
+    env: { ...baseEnv, HOME: home, PATH: onlyTools ? bin : bin + ':/usr/bin:/bin', EXPECT: expect ?? '', ...(pty ? { TD_PTY: '1' } : {}), ...withHome({ SHELL: loginShell, ...env }, home) },
   })
   return assertNoTokens(result.stdout + result.stderr, name)
 }
 
 /**
- * A BSD-style timeout(1), as the review in issue 137 describes macOS's: no
- * --version, and on expiry it signals its own process group only, never the
- * command's PID (GNU's and uutils' signal both), so a command that took a
- * group of its own runs on and keeps the output pipe open.
+ * GNU coreutils' timeout(1) as its timeout.c runs a command (read in
+ * coreutils 9.x, `main` and `cleanup`): without --foreground it moves into a
+ * process group of its own, so in a terminal the command runs in the
+ * background; it ignores SIGTTIN and SIGTTOU itself and the command gets
+ * them back; on expiry it signals the command and its group, then SIGCONT,
+ * then SIGKILL after -k. An interactive bash under it stops on the terminal.
  */
-const BSD_TIMEOUT = `#!/usr/bin/env perl
+const GNU_TIMEOUT = `#!/usr/bin/env perl
 use strict; use warnings; use POSIX ':sys_wait_h'; use Time::HiRes qw(time sleep);
-if (($ARGV[0] // '') eq '--version') { print STDERR "usage: timeout [-k time] duration command\\n"; exit 1 }
+if (($ARGV[0] // '') eq '--version') { print "timeout (GNU coreutils) 9.4\\n"; exit 0 }
 my $after = 0; if ($ARGV[0] eq '-k') { shift @ARGV; $after = shift @ARGV }
 my $limit = shift @ARGV;
 setpgrp(0, 0);
+$SIG{TTIN} = $SIG{TTOU} = 'IGNORE';
 my $pid = fork() // die "fork: $!";
-if ($pid == 0) { exec { $ARGV[0] } @ARGV or exit 127 }
+if ($pid == 0) { $SIG{TTIN} = $SIG{TTOU} = 'DEFAULT'; exec { $ARGV[0] } @ARGV or exit 127 }
 $SIG{TERM} = 'IGNORE';
 my ($start, $sent) = (time, 0);
 while (waitpid($pid, WNOHANG) == 0) {
   my $elapsed = time - $start;
-  if ($sent == 0 && $elapsed >= $limit) { kill 'TERM', -getpgrp(); $sent = 1 }
-  elsif ($sent == 1 && $elapsed >= $limit + $after) { kill 'KILL', -getpgrp(); $sent = 2 }
+  if ($sent == 0 && $elapsed >= $limit) { kill 'TERM', $pid, -getpgrp(); kill 'CONT', $pid, -getpgrp(); $sent = 1 }
+  elsif ($sent == 1 && $elapsed >= $limit + $after) { kill 'KILL', $pid, -getpgrp(); $sent = 2 }
   sleep 0.05;
 }
 exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
@@ -175,32 +176,6 @@ exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
  * runs bash with the probe's arguments; bash -i ignores SIGTERM like zsh -i.
  */
 const GROUP_LEAVING_ZSH = `#!/bin/sh\nexec perl -e 'setpgrp(0, 0); exec @ARGV or exit 127' ${which('bash')} "$@"\n`
-
-/**
- * The PIDs a stuck case's probe wrote into `files` of `dir` that still run
- * one of the probe's commands; each is killed, so a failed case leaves no
- * spinning shell behind.
- */
-async function leftoverProcesses(dir, files) {
-  const left = []
-  for (const file of files) {
-    const pid = (await fs.readFile(path.join(dir, file), 'utf8')).trim()
-    // A zombie waiting for its new parent to reap it is gone too, and a PID taken by another program isn't the probe's.
-    const running = () => {
-      const [stat = '', comm = ''] = spawnSync('ps', ['-o', 'stat=', '-o', 'comm=', '-p', pid], { encoding: 'utf8' }).stdout.trim().split(/\s+/)
-      return !stat.startsWith('Z') && /^-?(sh|bash|dash|zsh|sleep)$/.test(path.basename(comm))
-    }
-    let alive = running()
-    for (let tries = 0; alive && tries < 10; tries += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 100))
-      alive = running()
-    }
-    if (!alive) continue
-    left.push(file + ' ' + pid)
-    try { process.kill(Number(pid), 'SIGKILL') } catch { /* it ended meanwhile */ }
-  }
-  return left
-}
 
 /** The candidates that exist, one per real binary (`awk` and `nawk`, or `sh` and `dash`, are often the same program). */
 async function distinct(candidates) {
@@ -222,6 +197,7 @@ async function posixCredentialCases() {
   const shells = await distinct([['sh', '/bin/sh', 'linux'], ['bash', which('bash'), 'linux'], ['dash', which('dash'), 'linux'], ['zsh', which('zsh'), 'darwin']])
   const mac = process.platform === 'darwin'
   const hasPs = Boolean(which('ps'))
+  const hasSetsid = Boolean(which('setsid'))
   const canLeaveGroup = Boolean(which('perl') && which('bash'))
   for (const [awkName, awk] of awks) {
     for (const [shellName, shell, platform] of shells) {
@@ -257,27 +233,30 @@ async function posixCredentialCases() {
       }
       // A login shell stuck in its profile can't hold the launch up: the probe stops at its limit and
       // leaves neither the shell nor a command it started running. Each writes its PID to $TD_PIDS.
-      // Once per shell: with timeout(1) where it exists, and with the watchdog that replaces it.
+      // Once per shell: with the system's tools (setsid(1) where it exists), without setsid(1) as on macOS,
+      // and without ps(1), where the probe's process group (setsid's session) is killed instead.
       const loop = 'echo $$ > "$TD_PIDS/shell"\nwhile :; do :; done\n'
       // A command waiting on another, not exec'd, so what holds the pipe is the shell's grandchild.
       const command = 'echo $$ > "$TD_PIDS/shell"\n/bin/sh -c \'/bin/sh -c "echo \\$\\$ > \\"\\$TD_PIDS/grandchild\\"; exec sleep 30"; echo done\'\n'
+      const lookupTools = ['uname', 'sed', 'sleep']
+      const withoutSetsid = [...lookupTools, 'ps']
       const stuck = awk !== awks[0][1] ? [] : [
-        { what: 'a profile stuck in a loop', text: loop },
-        { what: 'a profile stuck in a loop, without timeout(1)', text: loop, withoutTimeout: true },
-        ...(mac || !which('timeout') ? [] : [{ what: 'a profile waiting on a command', text: command }]),
-        ...(!hasPs ? [] : [{ what: 'a profile waiting on a command, without timeout(1)', text: command, withoutTimeout: true }]),
-        // macOS's timeout(1) misses an interactive zsh that took its own process group; the watchdog stops it by PID.
-        // Under one launcher shell: the cases without timeout(1) run the watchdog under each.
-        ...(!canLeaveGroup || shell !== shells[0][1] ? [] : [{ what: 'a probe shell that leaves the process group of a BSD timeout(1)', text: loop,
-          probeShell: '<home>/bin/zsh', file: '.bash_profile', tools: { timeout: BSD_TIMEOUT, zsh: GROUP_LEAVING_ZSH, uname: '#!/bin/sh\necho Linux\n' } }]),
+        { what: 'a profile stuck in a loop, without setsid(1)', text: loop, onlyTools: withoutSetsid },
+        { what: 'a profile waiting on a command', text: command },
+        ...(!hasPs ? [] : [{ what: 'a profile waiting on a command, without setsid(1)', text: command, onlyTools: withoutSetsid }]),
+        ...(!hasSetsid ? [] : [{ what: 'a profile waiting on a command, without ps(1)', text: command, onlyTools: [...lookupTools, 'setsid'] }]),
+        // Without setsid(1), a probe shell that took a process group of its own (an interactive zsh with job
+        // control) is still stopped by PID. Under one launcher shell: the other cases run the watchdog under each.
+        ...(!canLeaveGroup || !hasPs || shell !== shells[0][1] ? [] : [{ what: 'a probe shell that takes a process group of its own, without setsid(1)', text: loop,
+          probeShell: '<home>/bin/zsh', file: '.bash_profile', onlyTools: [...withoutSetsid, 'perl'], tools: { zsh: GROUP_LEAVING_ZSH, uname: '#!/bin/sh\necho Linux\n' } }]),
         // An interactive probe shell (bash or zsh -lic) ignores SIGTERM, so it must be stopped with SIGKILL.
-        ...(shellName !== 'bash' || mac ? [] : [false, true].map((withoutTimeout) => ({ what: 'an interactive login shell stuck in .bash_profile' + (withoutTimeout ? ', without timeout(1)' : ''),
-          text: loop, withoutTimeout, probeShell: shell, file: '.bash_profile' }))),
+        ...(shellName !== 'bash' || mac ? [] : [undefined, withoutSetsid].map((onlyTools) => ({ what: 'an interactive login shell stuck in .bash_profile' + (onlyTools ? ', without setsid(1)' : ''),
+          text: loop, onlyTools, probeShell: shell, file: '.bash_profile' }))),
       ]
-      for (const { what, text, withoutTimeout = false, probeShell = loginShell, file = profile, tools } of stuck) {
+      for (const { what, text, onlyTools, probeShell = loginShell, file = profile, tools } of stuck) {
         const pids = await fs.mkdtemp(path.join(root, 'pids-'))
         const started = Date.now()
-        out = await runPosix({ name: tag + ': ' + what, shell, platform, awk, loginShell: probeShell, files: { [file]: text }, env: { GITCODE_TOKEN: 'env-gitcode-token', TD_PIDS: pids }, expect: 'env-gitcode-token', probeSeconds: 1, withoutTimeout, tools })
+        out = await runPosix({ name: tag + ': ' + what, shell, platform, awk, loginShell: probeShell, files: { [file]: text }, env: { GITCODE_TOKEN: 'env-gitcode-token', TD_PIDS: pids }, expect: 'env-gitcode-token', probeSeconds: 1, onlyTools, tools })
         const elapsed = Date.now() - started
         const written = await fs.readdir(pids)
         const left = await leftoverProcesses(pids, written)
@@ -286,20 +265,22 @@ async function posixCredentialCases() {
         assert.ok(written.includes('shell'), `${tag}: ${what}: the probe shell ran its profile`)
         assert.deepEqual(left, [], `${tag}: ${what}: no probe process is left running`)
       }
-      // In a terminal, an interactive zsh can take a process group of its own and the terminal with it. After the
-      // probe, ended or stopped, the agent must still be in the terminal's foreground. Once, with zsh as the login shell.
-      const zsh = which('zsh')
-      // Stuck for the probe only: the interactive shell the launcher leaves open after the agent reads .zshrc too.
+      // In a terminal, an interactive bash or zsh probe must neither stop on the terminal (bash -i under GNU's
+      // timeout(1), which runs it in the background, as the runner once did) nor take the terminal with a process
+      // group of its own. After the probe, ended or stopped, the agent must still be in the terminal's foreground.
+      // Once per probe shell, with the system's timeout(1) and GNU's on PATH.
+      // Stuck for the probe only: the interactive shell the launcher leaves open after the agent reads the rc file too.
       const loopOnce = 'if [ ! -e "$TD_PIDS/shell" ]; then echo $$ > "$TD_PIDS/shell"; while :; do :; done; fi\n'
-      const terminal =!PYTHON_PTY || !zsh || awk !== awks[0][1] || shell !== shells[0][1] ? [] : [
-        { what: 'a zsh login-shell export, in a terminal', files: { '.zshrc': 'export GITCODE_TOKEN=profile-token\n' }, expect: 'profile-token' },
-        { what: 'a zsh stuck in .zshrc, in a terminal', files: { '.zshrc': loopOnce }, stuck: true },
-        { what: 'a zsh stuck in .zshrc, in a terminal, with a BSD-style timeout(1)', files: { '.zshrc': loopOnce }, stuck: true, tools: { timeout: BSD_TIMEOUT } },
-      ]
-      for (const { what, files, expect = 'env-gitcode-token', stuck: isStuck = false, tools } of terminal) {
+      const timeouts = [['', undefined], [', with GNU timeout(1)', { timeout: GNU_TIMEOUT }]]
+      const terminal = !PYTHON_PTY || awk !== awks[0][1] || shell !== shells[0][1] ? [] : probeShells()
+        .flatMap(([name, file, rc]) => timeouts.flatMap(([label, tools]) => [
+          { what: `a ${name} login-shell export, in a terminal${label}`, probeShell: file, files: rc('export GITCODE_TOKEN=profile-token\n'), expect: 'profile-token', tools },
+          { what: `a ${name} stuck in its rc file, in a terminal${label}`, probeShell: file, files: rc(loopOnce), stuck: true, tools },
+        ]))
+      for (const { what, probeShell, files, expect = 'env-gitcode-token', stuck: isStuck = false, tools } of terminal) {
         const pids = await fs.mkdtemp(path.join(root, 'pids-'))
         const started = Date.now()
-        out = await runPosix({ name: tag + ': ' + what, shell, platform, awk, loginShell: zsh, files, tools, pty: true, expect,
+        out = await runPosix({ name: tag + ': ' + what, shell, platform, awk, loginShell: probeShell, files, tools, pty: true, expect,
           env: { TD_PIDS: pids, ...(isStuck ? { GITCODE_TOKEN: 'env-gitcode-token' } : {}) }, probeSeconds: isStuck ? 1 : undefined })
         const elapsed = Date.now() - started
         const left = await leftoverProcesses(pids, await fs.readdir(pids))
@@ -331,10 +312,8 @@ async function posixCredentialCases() {
     }
   }
   console.log('credential (POSIX): %s × %s', shells.map(([name]) => name).join('/'), awks.map(([name]) => name).join('/'))
-  // Which stop the probe got on this machine: the system's timeout(1) is used only when it is GNU's or uutils'.
-  const timeout = which('timeout')
-  const version = timeout ? spawnSync(timeout, ['--version'], { encoding: 'utf8' }).stdout : ''
-  console.log('timeout(1): %s', /\((GNU|uutils) coreutils\)/.test(version) ? version.split('\n')[0] : `${timeout || 'none'}, not GNU or uutils: the watchdog stops the probe`)
+  // How the probe ran on this machine: in a session of its own under setsid(1) where it exists.
+  console.log('probe runner: the watchdog, %s', hasSetsid ? 'under setsid(1)' : 'without setsid(1)')
 }
 
 /**
@@ -365,9 +344,53 @@ async function sshHostCheckCases() {
   console.log('SSH host check: sh and fish (%s)', spawnSync(fish, ['--version'], { encoding: 'utf8' }).stdout.trim())
 }
 
+/**
+ * The host's own lookup (`lookupGitcodeCredential`) when DSH was started
+ * from a terminal: its login-shell probe runs with that terminal, and an
+ * interactive bash or zsh must neither take it from the host nor stay
+ * behind, found or stuck. Once per login shell; bash where the probe can
+ * be bash (not macOS).
+ */
+async function hostLookupCases() {
+  if (!PYTHON_PTY) {
+    console.log('skip the host lookup in a terminal: no Python with pty')
+    return
+  }
+  const shells = probeShells()
+  for (const [name, file, rc] of shells) {
+    for (const stuck of [false, true]) {
+      const pids = await fs.mkdtemp(path.join(root, 'pids-'))
+      const home = await makeHome(rc(stuck ? 'echo $$ > "$TD_PIDS/shell"\nwhile :; do :; done\n' : 'export GITCODE_TOKEN=profile-token\n'))
+      const what = `the host lookup, a ${name} ${stuck ? 'stuck in its rc file' : 'login-shell export'}, in a terminal`
+      let reported
+      const { credential } = await lookupGitcodeCredential({
+        env: {}, platform: process.platform, homedir: home, shell: file, readFile: async () => { throw new Error('no login file') },
+        // A stuck probe's limit is cut from 8 s to 1 s, and the host's stop to 3 s.
+        runProcess: async (argv, { timeoutMs }) => {
+          reported = await runInPtyHost(PYTHON_PTY, stuck ? withProbeLimit(argv, 1) : argv,
+            { stopAfterMs: stuck ? 3000 : timeoutMs, env: { ...baseEnv, HOME: home, TD_PIDS: pids } })
+          return reported
+        },
+      })
+      assert.equal(reported.foreground, true, what + ': the host keeps the terminal')
+      assert.notEqual(reported.code, null, what + ': the probe does not hold the host past its limit')
+      if (stuck) {
+        assert.equal(credential, null, what)
+        assert.ok(reported.ms < 2500, `${what}: stopped at the probe's limit (${reported.ms} ms)`)
+        assert.deepEqual(await leftoverProcesses(pids, ['shell']), [], what + ': no probe process is left running')
+      } else {
+        assert.deepEqual(credential && credential.source, { variable: 'GITCODE_TOKEN', where: 'shell' }, what)
+      }
+      checks += 1
+    }
+  }
+  console.log('host lookup in a terminal: %s', shells.map(([name]) => name).join('/'))
+}
+
 if (!windows) {
   await posixCredentialCases()
   await sshHostCheckCases()
+  await hostLookupCases()
 }
 
 /* ------------------------------------------- credential: PowerShell */

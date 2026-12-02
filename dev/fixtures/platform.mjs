@@ -15,6 +15,16 @@ import path from 'node:path'
  */
 export const POSIX_SHELL = process.platform !== 'win32' && spawnSync('/bin/sh', ['-c', 'exit 0']).status === 0
 
+const located = new Map()
+/** The absolute path of POSIX tool `tool` on PATH (`command -v`), or null; looked up once. */
+export function which(tool) {
+  if (!located.has(tool)) {
+    const result = spawnSync('/bin/sh', ['-c', 'command -v "$0"', tool], { encoding: 'utf8' })
+    located.set(tool, result.status === 0 && result.stdout.trim().startsWith('/') ? result.stdout.trim() : null)
+  }
+  return located.get(tool)
+}
+
 /**
  * A Python 3 with `pty`, or null. On macOS `/usr/bin/python3` is only an
  * installer stub until the Command Line Tools exist, and running it opens a

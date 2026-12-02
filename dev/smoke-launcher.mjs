@@ -15,7 +15,9 @@ import { Readable } from 'node:stream'
 import { githubPrompt } from '../forges/github/prompts.js'
 import { githubLaunch } from '../forges/github/launch.js'
 import { apply } from '../index.js'
-import { canSymlink, withHome, withPosixShell } from './fixtures/platform.mjs'
+import { leftoverProcesses, loginProbeCommand, probeShells, runInPtyHost } from './fixtures/login-probes.mjs'
+import { canSymlink, pythonWithPty, withHome, withPosixShell } from './fixtures/platform.mjs'
+import { createProcesses } from '../host/processes.js'
 import {
   AGENT_PRESETS,
   BUILTIN_SCENARIOS,
@@ -79,6 +81,12 @@ import {
   DSH_TARGET,
   DISCOVERABLE_AGENTS,
 } from '../launcher.js'
+
+/** The names a POSIX executable probe (run through the probe runner) looks up, or null for another subprocess. */
+const probedNames = (argv) => {
+  const inner = loginProbeCommand(argv)
+  return inner && inner.includes('triage-desk') ? inner.slice(inner.indexOf('triage-desk') + 1) : null
+}
 
 /** A Windows agent probe, told by its own `__td__` marker from other PowerShell runs (the GitCode token lookup). */
 const isAgentProbe = (spec) => spec.argv[0] === 'powershell.exe' && String(spec.argv.at(-1)).includes("'__td__")
@@ -1287,7 +1295,7 @@ await checkAsync('macOS detection reads PATH configured only in the user zshrc',
   await fs.writeFile(path.join(shellHome, '.zshrc'), 'export PATH=' + shellQuote(bin) + ':$PATH\n')
   const nativeZsh = process.platform === 'darwin'
   await withPlatformHost('darwin', (spec, handle) => {
-    assert.equal(spec.argv[0], '/bin/zsh')
+    assert.equal(loginProbeCommand(spec.argv)[0], '/bin/zsh')
     if (nativeZsh) {
       const result = spawnSync(spec.argv[0], spec.argv.slice(1), {
         env: { HOME: shellHome, ZDOTDIR: shellHome, PATH: '/usr/bin:/bin', TERM: 'dumb' },
@@ -1295,8 +1303,8 @@ await checkAsync('macOS detection reads PATH configured only in the user zshrc',
       })
       return handle(result.status, result.stdout, result.stderr)
     }
-    const interactive = spec.argv[1].includes('i')
-    return handle(0, probeOutput(spec.argv.slice(4), (name) => (interactive && name === 'claude' ? bin + '/claude' : '')))
+    const interactive = loginProbeCommand(spec.argv).includes('-lic')
+    return handle(0, probeOutput(probedNames(spec.argv), (name) => (interactive && name === 'claude' ? bin + '/claude' : '')))
   }, async ({ request }) => {
     const config = await request('/triage-desk/config')
     assert.equal(config.status, 200)
@@ -1326,7 +1334,7 @@ await checkAsync('Linux launch acknowledges a long-lived emulator without killin
           terminate() { terminated += 1; finish({ exitCode: 124 }) },
         }
       }
-      if (spec.argv[3] === 'triage-desk') return handle(0, probeOutput(spec.argv.slice(4), (name) => '/usr/bin/' + name))
+      if (probedNames(spec.argv)) return handle(0, probeOutput(probedNames(spec.argv), (name) => '/usr/bin/' + name))
       if (spec.argv[0] === 'wl-copy') return handle()
       throw new Error('unexpected subprocess: ' + spec.argv.join(' '))
     }, async ({ request }) => {
@@ -1354,7 +1362,7 @@ await checkAsync('Linux launch reports immediate errors and retries a failed tab
           attempts.push(spec.argv[1])
           return handle(windowSucceeds && spec.argv[1] === '--window' ? 0 : 1, '', 'cannot open display')
         }
-        if (spec.argv[3] === 'triage-desk') return handle(0, probeOutput(spec.argv.slice(4), (name) => '/usr/bin/' + name))
+        if (probedNames(spec.argv)) return handle(0, probeOutput(probedNames(spec.argv), (name) => '/usr/bin/' + name))
         if (spec.argv[0] === 'wl-copy') return handle()
         throw new Error('unexpected subprocess: ' + spec.argv.join(' '))
       }, async ({ request }) => {
@@ -1512,7 +1520,7 @@ await checkAsync('a launch builds the bare command only for paste and clipboard,
   process.env.TERMINAL = '/usr/bin/gnome-terminal'
   try {
     await withPlatformHost('linux', (spec, handle) => {
-      if (spec.argv[3] === 'triage-desk') return handle(1, '', 'broken rc')
+      if (probedNames(spec.argv)) return handle(1, '', 'broken rc')
       if (spec.argv[0] === '/usr/bin/gnome-terminal' || spec.argv[0] === 'wl-copy') return handle()
       throw new Error('unexpected subprocess: ' + spec.argv.join(' '))
     }, async ({ request }) => {
@@ -1556,7 +1564,7 @@ await checkAsync('a default agent that disappears since detection falls back aft
   try {
     let probes = 0
     await withPlatformHost('linux', (spec, handle) => {
-      if (spec.argv[3] === 'triage-desk' && spec.argv.includes('claude')) {
+      if (probedNames(spec.argv) && spec.argv.includes('claude')) {
         probes += 1
         return handle(0, probeOutput(['claude', 'codex'], (name) => (name === 'codex' ? '/usr/bin/codex' : probes === 1 ? '/old/bin/claude' : null)))
       }
@@ -1602,7 +1610,7 @@ await checkAsync('a launch detects again once when the cached agent path is gone
         let probes = 0
         await withPlatformHost(platform, (spec, handle) => {
           // Linux also probes for python3 and terminals: count the agent probes.
-          if (windows ? isAgentProbe(spec) : spec.argv[3] === 'triage-desk' && spec.argv.includes('codex')) {
+          if (windows ? isAgentProbe(spec) : probedNames(spec.argv) && spec.argv.includes('codex')) {
             probes += 1
             const found = probes === 1 ? oldPath : fresh
             return found === null ? handle(1, '') : handle(0, probeOutput(['codex'], () => found))
@@ -1970,8 +1978,8 @@ check('probe answers: only absolute paths launch; aliases and functions are repo
   assert.deepEqual(classifyProbeAnswer({ located: 'C:\\bin\\claude.exe', commandV: '' }, 'win32'), { path: 'C:\\bin\\claude.exe' })
   const parsed = parseExecutableProbe('noise\twith tab\n__td__\tclaude\t/usr/bin/claude\t/usr/bin/claude\n__td__\tfn\t\tfn\n')
   assert.deepEqual([...parsed.keys()], ['claude', 'fn'])
-  assert.deepEqual(buildExecutableProbe('/bin/zsh', ['a']).slice(0, 2), ['/bin/zsh', '-lic'])
-  assert.deepEqual(buildExecutableProbe('/bin/bash', ['a']).slice(0, 2), ['/bin/bash', '-lic'])
+  assert.deepEqual(buildExecutableProbe('/bin/zsh', ['a']).slice(0, 3), ['/bin/zsh', '+m', '-lic'])
+  assert.deepEqual(buildExecutableProbe('/bin/bash', ['a']).slice(0, 3), ['/bin/bash', '+m', '-lic'])
   assert.deepEqual(buildExecutableProbe('/bin/dash', ['a']).slice(0, 2), ['/bin/dash', '-lc'])
   assert.deepEqual(buildExecutableProbe('/bin/dash', ['a']).slice(3), ['triage-desk', 'a'])
 })
@@ -2023,13 +2031,48 @@ await checkAsync('the probe classifies aliases, functions and rc noise in real s
   }
 })
 
+await checkAsync('agent detection from a host in a terminal: a bash or zsh stuck in its rc file neither takes the terminal nor stays behind', async () => {
+  const python = process.platform === 'win32' ? null : pythonWithPty()
+  if (python === null) {
+    console.log('skip agent detection in a terminal: no Python with pty')
+    return
+  }
+  const oldShell = process.env.SHELL
+  try {
+    for (const [name, shell, rc] of probeShells()) {
+      const home = await fs.mkdtemp(path.join(fixture, 'pty-probe-'))
+      for (const [file, text] of Object.entries(rc('echo $$ > "$HOME/probe.pid"\nwhile :; do :; done\n'))) await fs.writeFile(path.join(home, file), text)
+      process.env.SHELL = shell
+      let reported
+      const ctx = {
+        subprocess: {
+          // The host stops a probe 3 s in, past the probe's own 1 s limit; the stop itself is the pty host's.
+          spawn: (spec) => {
+            const done = runInPtyHost(python, spec.argv, { stopAfterMs: 3000, env: { PATH: process.env.PATH, HOME: home, ZDOTDIR: home, TERM: 'dumb' } })
+              .then((result) => { reported = result; return { exitCode: result.code } })
+            return { stdout: null, stderr: null, done, terminate() {}, collected: { stdout: { readFrom: () => ({ text: reported ? reported.stdout : '' }) } } }
+          },
+        },
+      }
+      const { ok } = await createProcesses({ ctx, settings: { cwd: home }, platform: process.platform }).locateExecutables(['sh'], 1000)
+      assert.equal(ok, false, name + ': a stuck probe answers nothing')
+      assert.equal(reported.foreground, true, name + ': the host keeps the terminal')
+      assert.ok(reported.ms < 2500, `${name}: stopped at the probe's own limit (${reported.ms} ms)`)
+      assert.deepEqual(await leftoverProcesses(home, ['probe.pid']), [], name + ': no probe process is left running')
+    }
+  } finally {
+    if (oldShell === undefined) delete process.env.SHELL
+    else process.env.SHELL = oldShell
+  }
+})
+
 await checkAsync('detection reports aliases/functions and launch pins the detected binary', async () => {
   const oldTerminal = process.env.TERMINAL
   process.env.TERMINAL = '/usr/bin/xterm'
   try {
     await withPlatformHost('linux', (spec, handle) => {
-      if (spec.argv[3] === 'triage-desk') {
-        return handle(0, probeOutput(spec.argv.slice(4), () => '', (name) => ({
+      if (probedNames(spec.argv)) {
+        return handle(0, probeOutput(probedNames(spec.argv), () => '', (name) => ({
           claude: 'alias claude=/home/me/.nvm/versions/node/v22/bin/claude',
           codex: 'codex',
           gemini: "alias gemini='gemini --yolo'",
@@ -2071,10 +2114,10 @@ await checkAsync('a bash login shell is probed interactively and its job-control
   const probes = []
   try {
     await withPlatformHost('linux', (spec, handle) => {
-      if (spec.argv[3] === 'triage-desk') {
-        probes.push({ shell: spec.argv.slice(0, 2), names: spec.argv.slice(4) })
+      if (probedNames(spec.argv)) {
+        probes.push({ shell: loginProbeCommand(spec.argv).slice(0, 3), names: probedNames(spec.argv) })
         assert.equal(spec.stdio.stdin, 'ignore')
-        return handle(0, 'rc noise\n' + probeOutput(spec.argv.slice(4), (name) => '/home/me/.nvm/bin/' + name),
+        return handle(0, 'rc noise\n' + probeOutput(probedNames(spec.argv), (name) => '/home/me/.nvm/bin/' + name),
           'bash: cannot set terminal process group (1): Inappropriate ioctl for device\nbash: no job control in this shell\n')
       }
       throw new Error('unexpected subprocess: ' + spec.argv.join(' '))
@@ -2085,7 +2128,7 @@ await checkAsync('a bash login shell is probed interactively and its job-control
     // Settings costs two login-shell probes: the agents, and one shared lookup
     // of the machine tools (terminal emulators and python3 for the paste wrapper).
     assert.equal(probes.length, 2, JSON.stringify(probes))
-    for (const probe of probes) assert.deepEqual(probe.shell, ['/bin/bash', '-lic'])
+    for (const probe of probes) assert.deepEqual(probe.shell, ['/bin/bash', '+m', '-lic'])
     const tools = probes.find((probe) => probe.names.includes('python3'))
     assert.ok(tools && tools.names.includes('ghostty') && tools.names.includes('gnome-terminal'), JSON.stringify(probes))
   } finally {
@@ -2096,7 +2139,7 @@ await checkAsync('a bash login shell is probed interactively and its job-control
 
 await checkAsync('saved invalid agents reach publicConfig and explain a pinned scenario', async () => {
   await withPlatformHost('darwin', (spec, handle) => {
-    if (spec.argv[3] === 'triage-desk') return handle(0, probeOutput(spec.argv.slice(4), (name) => '/usr/bin/' + name))
+    if (probedNames(spec.argv)) return handle(0, probeOutput(probedNames(spec.argv), (name) => '/usr/bin/' + name))
     throw new Error('unexpected subprocess: ' + spec.argv.join(' '))
   }, async ({ request }) => {
     const config = await request('/triage-desk/config')
@@ -2181,7 +2224,7 @@ check('manual clone paths match repositories case-insensitively', () => {
 
 await checkAsync('a manual clone path matches the repository case-insensitively at launch', async () => {
   await withPlatformHost('darwin', (spec, handle) => {
-    if (spec.argv[3] === 'triage-desk') return handle(0, probeOutput(spec.argv.slice(4), (name) => '/usr/bin/' + name))
+    if (probedNames(spec.argv)) return handle(0, probeOutput(probedNames(spec.argv), (name) => '/usr/bin/' + name))
     return handle()
   }, async ({ request }) => {
     const result = await request('/triage-desk/launch', 'POST', { url: 'https://github.com/ACME/app/pull/1', agent: 'codex' })

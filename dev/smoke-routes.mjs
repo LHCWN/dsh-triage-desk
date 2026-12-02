@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { loginProbeCommand } from './fixtures/login-probes.mjs'
 import { withHome } from './fixtures/platform.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -172,9 +173,12 @@ function fakeSpawn(spec) {
     if (argv.includes('--get-regexp')) return fakeHandle(0, captured.gitRemotes, '')
     return fakeHandle(0, 'feature-x\n', '')
   }
-  if (argv[0] === '/bin/zsh' || argv[0] === '/bin/bash' || argv[0] === '/bin/sh' || argv[1] === '-lc') {
+  // A login-shell probe through the probe runner: the executable probe, whose names follow `triage-desk`,
+  // or the GitCode credential lookup.
+  const probe = loginProbeCommand(argv)
+  if (probe !== null) {
     captured.shellCalls.push(argv)
-    const executables = argv.slice(4)
+    const executables = probe.includes('triage-desk') ? probe.slice(probe.indexOf('triage-desk') + 1) : []
     let output = ''
     for (const executable of executables) {
       // `captured.installed`, when set, lists the only agent executables found.

@@ -330,36 +330,6 @@ test('a group with a self-hosted GitCode row is refused with the reason instead 
   }
 })
 
-/**
- * A word of single quotes and backslashes as a shell parses it: POSIX sh
- * keeps everything inside single quotes; fish(1), "Quotes", reads `\\` and
- * `\'` inside them as escapes.
- */
-function unquoteWord(word, { fish }) {
-  let out = ''
-  let quoted = false
-  for (let at = 0; at < word.length; at += 1) {
-    const char = word[at]
-    if (char === "'") quoted = !quoted
-    else if (char === '\\' && (!quoted || (fish && (word[at + 1] === "'" || word[at + 1] === '\\')))) out += word[++at]
-    else out += char
-  }
-  return out
-}
-
-test('the SSH host check\'s GitCode lines survive a fish login shell, which parses the `sh -c` argument', async () => {
-  const { sshAgentProbe } = await import('../launcher.js')
-  const argument = sshAgentProbe('build', [gitcodeLaunch]).at(-1)
-  assert.ok(argument.startsWith('sh -c \''))
-  const word = argument.slice('sh -c '.length)
-  const posix = unquoteWord(word, { fish: false })
-  const fish = unquoteWord(word, { fish: true })
-  for (const line of gitcodeLaunch.credentialCheck()) {
-    assert.ok(posix.includes(line), 'POSIX sh gets the line as written: ' + line)
-    assert.ok(fish.includes(line), 'fish gets the line as written: ' + line)
-  }
-})
-
 test('on an SSH agent launch the credential lines run before the agent is chosen, so the fallback remote shell has the token too', async () => {
   const { buildSshScripts } = await import('../launcher.js')
   const environment = gitcodeLaunch.launchEnvironment({ shell: 'posix', where: 'build' })

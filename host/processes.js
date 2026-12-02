@@ -20,6 +20,7 @@ import {
   terminalCatalog,
   windowsQuote,
 } from '../launcher.js'
+import { loginProbe } from '../forges/login-probe.js'
 import { LaunchError } from './errors.js'
 
 /**
@@ -190,7 +191,7 @@ export function createProcesses({ ctx, settings, platform }) {
     const found = new Map()
     const seen = new Set()
     if (unique.length === 0) return { found, seen, ok: true }
-    let argv
+    let probe
     if (platform === 'win32') {
       const list = (values) => '@(' + values.map((name) => windowsQuote(name)).join(',') + ')'
       const wildcard = (name) => /[[\]*?]/.test(name)
@@ -215,14 +216,14 @@ export function createProcesses({ ctx, settings, platform }) {
         + ' if($hit){try{$full=[IO.Path]::GetFullPath($hit);'
         + ' $p=@([IO.Directory]::GetFiles([IO.Path]::GetDirectoryName($full),[IO.Path]::GetFileName($full)))[0]}catch{}};'
         + answer + '}'
-      argv = ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script]
+      probe = { argv: ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script], timeoutMs }
     } else {
       // Verified against zsh Files/Startup: .zshrc is read only by interactive
       // shells; -l alone reads .zprofile but misses typical CLI PATH additions.
       // https://zsh.sourceforge.io/Doc/Release/Files.html#Startup_002fShutdown-Files
-      argv = buildExecutableProbe(loginShell(), unique)
+      probe = loginProbe(buildExecutableProbe(loginShell(), unique), timeoutMs)
     }
-    const result = await runProcess(argv, { timeoutMs })
+    const result = await runProcess(probe.argv, { timeoutMs: probe.timeoutMs })
     for (const [name, answer] of parseExecutableProbe(result.stdout)) {
       seen.add(name)
       const verdict = classifyProbeAnswer(answer, platform)
