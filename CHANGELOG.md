@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0](https://github.com/LHCWN/dsh-triage-desk/releases/tag/v0.2.0) — 2026-12-01
+## [0.2.0](https://github.com/LHCWN/dsh-triage-desk/releases/tag/v0.2.0) — 2026-12-02
 
 ### Added
 
