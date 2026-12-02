@@ -85,7 +85,7 @@ function classifyGhFailure(result) {
 function runGh(transport, settings, args, options = {}) {
   const timeoutMs = typeof options.timeoutMs === 'number' ? options.timeoutMs : settings.timeoutMs
   const timeout = AbortSignal.timeout(timeoutMs)
-  const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout])
+  const signal = options.signal == null ? timeout : AbortSignal.any([options.signal, timeout])
   let handle
   try {
     handle = transport.spawn({
@@ -163,7 +163,7 @@ export async function ghGraphql({ transport, settings, clock }, query, variables
       break
     } catch (error) {
       const transient = error instanceof ForgeError && retryable.includes(error.reason)
-      const cancelled = options.signal !== undefined && options.signal !== null && options.signal.aborted === true
+      const cancelled = options.signal?.aborted === true
       if (attempt === 0 && transient && !cancelled) {
         await clock.sleep(600)
         continue
@@ -177,9 +177,10 @@ export async function ghGraphql({ transport, settings, clock }, query, variables
   } catch {
     throw new ForgeError('server', 'gh returned non-JSON output', { reason: 'failed' })
   }
-  const errors = Array.isArray(payload.errors) ? payload.errors : []
-  if (payload.data === undefined || payload.data === null) {
-    const message = errors.length > 0 ? String(errors[0].message || 'GraphQL error') : 'GraphQL response had no data'
+  // JSON that is no object (`null`) is a response without data.
+  const errors = Array.isArray(payload?.errors) ? payload.errors : []
+  if (payload?.data === undefined || payload.data === null) {
+    const message = errors.length > 0 ? String(errors.find((error) => error?.message)?.message || 'GraphQL error') : 'GraphQL response had no data'
     if (errors.some(isGraphqlRateLimit)) throw new ForgeError('rate-limit', message)
     throw new ForgeError('server', message, { reason: 'failed' })
   }

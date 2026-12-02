@@ -10,7 +10,7 @@ import { FORGE_LAUNCH, buildSshShellScripts, buildSshScripts, sshRepositoryScan,
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { githubLaunch } from '../forges/github/launch.js'
 import { fakeForgeLaunch } from '../test/fixtures/fake-forge.js'
-import { pythonWithPty, removeOnExit, which } from './fixtures/platform.mjs'
+import { pythonWithPty, removeOnExit, spawnSyncOffTerminal, which } from './fixtures/platform.mjs'
 import { assertUnsentPaste } from './fixtures/paste.mjs'
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'triage-desk-ssh-test-'))
@@ -109,7 +109,7 @@ async function checkRemoteChoices() {
   await writeTool('fixture-shell', '#!/bin/sh\ntest "$1" = -i || exit 1\npwd -P > "$RECORD.shell"\nexit 12\n')
   const server = { alias: 'build-one', agent: 'claude', folders, alternatives: ['codex'] }
   const run = (command, input = '') => {
-    const result = spawnSync('/bin/sh', ['-c', command], { input, cwd: remote, env, encoding: 'utf8', timeout: 5000 })
+    const result = spawnSyncOffTerminal('/bin/sh', ['-c', command], { input, cwd: remote, env, encoding: 'utf8', timeout: 5000 })
     assert.equal(result.status, 0, result.stderr + '\n' + result.stdout)
     return result.stdout
   }
@@ -128,8 +128,8 @@ async function checkRemoteChoices() {
   // Bash can export SHELLOPTS to child processes when it inherited the variable.
   await writeTool('check-shell-options', '#!/bin/bash\nprintf "%s" "$-" > "$RECORD.options"\n')
   run(shell.stage)
-  const shellOptions = spawnSync('/bin/bash', ['-c', 'export SHELLOPTS; /bin/bash .triage-desk-*.sh'], {
-    cwd: remote, env: { ...env, SHELL: path.join(bin, 'check-shell-options') }, input: '1\nn\n', encoding: 'utf8',
+  const shellOptions = spawnSyncOffTerminal('/bin/bash', ['-c', 'export SHELLOPTS; /bin/bash .triage-desk-*.sh'], {
+    cwd: remote, env: { ...env, SHELL: path.join(bin, 'check-shell-options') }, input: '1\nn\n', encoding: 'utf8', timeout: 5000,
   })
   assert.equal(shellOptions.status, 0, shellOptions.stderr)
   assert.doesNotMatch(await fs.readFile(record + '.options', 'utf8'), /[eu]/)
@@ -140,7 +140,7 @@ async function checkRemoteChoices() {
   if (fish === null) {
     console.log('skip the repository scan under fish: no fish here')
   } else {
-    const result = spawnSync(fish, ['-c', sshRepositoryScan({ ...server, folders: ['~/projects'] }).at(-1)], { cwd: remote, env, encoding: 'utf8', timeout: 5000 })
+    const result = spawnSyncOffTerminal(fish, ['-c', sshRepositoryScan({ ...server, folders: ['~/projects'] }).at(-1)], { cwd: remote, env, encoding: 'utf8', timeout: 5000 })
     assert.equal(result.status, 0, 'the scan under fish: ' + result.stderr)
     assert.deepEqual(result.stdout.trimEnd().split('\n'), actual.map((dir) => 'acme/widgets\t' + dir), 'the scan under fish')
   }
@@ -158,8 +158,8 @@ async function checkRemoteChoices() {
     await fs.mkdir(loginBin)
     await fs.copyFile(path.join(bin, 'claude'), path.join(loginBin, 'gemini'))
     await fs.writeFile(path.join(remote, '.zprofile'), 'export PATH="$HOME/login-bin:$PATH"\n')
-    const probe = spawnSync('/bin/sh', ['-c', sshAgentProbe('build-one').at(-1)], {
-      env: { ...env, SHELL: '/bin/zsh', ZDOTDIR: remote }, encoding: 'utf8',
+    const probe = spawnSyncOffTerminal('/bin/sh', ['-c', sshAgentProbe('build-one').at(-1)], {
+      env: { ...env, SHELL: '/bin/zsh', ZDOTDIR: remote }, encoding: 'utf8', timeout: 30_000,
     })
     assert.match(probe.stdout, /__td_agent__gemini/)
   }
@@ -263,7 +263,7 @@ async function checkForgeChoices() {
   const env = { ...fixtureEnv, HOME: remote, PATH: bin, RECORD: record, SHELL: path.join(bin, 'fixture-shell') }
   await writeTool('fixture-shell', '#!/bin/sh\ntest "$1" = -i || exit 1\npwd -P > "$RECORD.shell"\nexit 12\n')
   const run = (command, input = '') => {
-    const result = spawnSync('/bin/sh', ['-c', command], { input, cwd: remote, env, encoding: 'utf8', timeout: 5000 })
+    const result = spawnSyncOffTerminal('/bin/sh', ['-c', command], { input, cwd: remote, env, encoding: 'utf8', timeout: 5000 })
     assert.equal(result.status, 0, result.stderr + '\n' + result.stdout)
     return result.stdout
   }
@@ -334,7 +334,7 @@ async function checkGitcode() {
   // The local machine's token is in the environment the launcher starts in; the remote side must not use it.
   const env = { ...fixtureEnv, HOME: remote, PATH: bin, RECORD: record, SHELL: shell }
   const run = (command) => {
-    const result = spawnSync('/bin/sh', ['-c', command], { input: '', cwd: remote, env, encoding: 'utf8', timeout: 10_000 })
+    const result = spawnSyncOffTerminal('/bin/sh', ['-c', command], { input: '', cwd: remote, env, encoding: 'utf8', timeout: 10_000 })
     assert.equal(result.status, 0, result.stderr + '\n' + result.stdout)
     assert.ok(!(result.stdout + result.stderr).includes('remote-login-token'), 'the token is never printed')
     return result.stdout
@@ -398,7 +398,7 @@ async function checkLaunch(agent, decline = false, alternative = false) {
   const record = path.join(fixture, 'record')
   const uploadFile = path.join(fixture, 'upload')
   const psInvocation = decline ? ['-Command', "function Read-Host { 'n' }; & $env:LAUNCH_SCRIPT"] : ['-File', file]
-  const result = spawnSync(windows ? 'powershell.exe' : '/bin/sh',
+  const result = spawnSyncOffTerminal(windows ? 'powershell.exe' : '/bin/sh',
     windows ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', ...psInvocation] : [file], {
       encoding: 'utf8', timeout: 30_000, input: decline ? 'n\n' : alternative ? 'y\nclaude\n' : 'y\n', cwd: root,
       env: { ...fixtureEnv, PATH: bin + path.delimiter + process.env.PATH,

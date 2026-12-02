@@ -613,6 +613,7 @@ function settingsHarness({
   const sandbox = {
     console,
     document,
+    URL,
     navigator: { clipboard },
     innerHeight: layout.innerHeight ?? 800,
     ...(storage === undefined ? {} : { localStorage: storage }),
@@ -3584,6 +3585,26 @@ const openSettings = async (harness, t = (key) => key) => {
   assert.ok(limitText.includes('limit.prsTruncated:limit.list.notified,200,230'), 'the cut pull request notifications (test requests) are their own line')
   assert.ok(limitText.includes('limit.notifiedDeferred:20,25'), 'notified pull requests left for the next refresh say so, not that they are hidden')
   assert.ok(limitText.includes('limits.lead'), 'a cut list explains that only the most recent part is shown')
+  harness.dispose()
+}
+
+{
+  // A row whose link is no http(s) link (an older host that does not drop it
+  // yet) gets a plain-text title: the panel links only to the web, by the
+  // host's test (`webUrl` in snapshot.js).
+  const rows = [
+    pull('review', 1, { url: 'javascript:alert(1)' }),
+    pull('review', 2, { url: 'data:text/html,<b>2</b>' }),
+    pull('review', 3, { url: ' javascript:alert(3)' }),
+    pull('review', 7, { url: 'HTTPS://github.com/acme/app/pull/7' }),
+    pull('review', 8, { url: ' https://github.com/acme/app/pull/8' }),
+  ]
+  const harness = settingsHarness({ snapshotPayload: inbox({ review: rows }), withPanel: true })
+  await harness.flush()
+  const title = (name) => flattenTree(rowNodes(harness, name)[0].props.children).find((node) => node?.props?.className === 'adx-row-title')
+  for (const name of ['PR 1', 'PR 2', 'PR 3']) assert.equal(title(name).type, 'span', name + ': the title is no link')
+  assert.equal(title('PR 7').props.href, 'HTTPS://github.com/acme/app/pull/7', 'an http(s) link in capitals stays a link')
+  assert.equal(title('PR 8').type, 'a', 'a link the host keeps (`new URL` drops the space) stays a link')
   harness.dispose()
 }
 

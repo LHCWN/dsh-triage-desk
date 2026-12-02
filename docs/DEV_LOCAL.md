@@ -61,6 +61,12 @@ Use read-only checks before changing the profile:
 `npm run check` is the deterministic gate. It does not exercise a live DSH host,
 a real terminal, or clicking the panel:
 
+- it runs from an interactive terminal (Terminal.app, iTerm, a Linux terminal)
+  as on CI, which has none, so `npm publish` (whose `prepublishOnly` runs it)
+  finishes there too: the smokes run launcher scripts and login-shell probes
+  off the terminal, through `spawnSyncOffTerminal` in
+  `dev/fixtures/platform.mjs`, which says why;
+
 - `test:unit` runs the `node:test` suite, which pins today's snapshot output
   against a fake `gh` and the built-in prompts, and reads GitCode through a
   fake GitCode API built from recorded answers

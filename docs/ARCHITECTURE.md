@@ -396,7 +396,10 @@ files `npm pack` ships and fails on a missing one.
     self-hosted GitCode's) also carries `unsupportedHost`, that host with
     its port unless it is the scheme's default (`snapshot.js`).
     A row of any forge whose link is not an http(s) link is left out
-    there too (`linkable`): the panel opens a row's link.
+    there too (`linkable`): the panel opens a row's link. The panel
+    checks again by the same test (`isWebUrl` in `client.js`) and shows a
+    title whose link is no http(s) link as plain text, for an older host
+    that does not drop the row.
 - `launcher.js` — the launcher layer's public entry: named re-exports only.
   Names it does not re-export are internal to `launcher/`. Modules:
   - `agent-command.js` — `commandWords` (static word decoding with raw spans),
@@ -1219,7 +1222,11 @@ binding persist.
   the repository scan under fish where fish is installed. `dev/smoke-launcher.mjs`
   runs agent detection from a host process in a pty with a bash or zsh stuck
   in its rc file: the probe stops at its limit, leaves no process and the
-  host keeps the terminal.
+  host keeps the terminal. The smokes run launcher scripts and login-shell
+  probes off the terminal (`spawnSyncOffTerminal` in
+  `dev/fixtures/platform.mjs`); `smoke:gitcode` checks that from a host in
+  a pty, with an interactive shell that reads the terminal and ignores
+  `SIGTERM`, and with macOS's `exec /bin/zsh -i` where `/bin/zsh` exists.
 - `dev/check-package.mjs` (`npm run check:package`) copies the files
   `npm pack` would ship into a temporary directory and imports the host
   entry from there, so a module missing from `files` fails with
