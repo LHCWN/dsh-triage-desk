@@ -34,7 +34,7 @@ import { randomBytes } from 'node:crypto'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { VARIABLES } from '../forges/gitcode/credential.js'
+import { lookupGitcodeCredential, VARIABLES } from '../forges/gitcode/credential.js'
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { gitcodeReadCommand, gitcodeWriteCommand, GITCODE_API } from '../forges/gitcode/prompts.js'
 import { buildClipboardLauncherScript, buildWindowsClipboardLauncherScript, sshAgentProbe } from '../launcher.js'
@@ -509,6 +509,29 @@ async function powershellCases() {
     out = await runPowershell({ name: 'the user environment', user: { GITCODE_TOKEN: 'user-token' }, expect: 'user-token' })
     assert.match(out, /agent: token ok/, out)
     assert.match(out, /GITCODE_TOKEN \(user environment\)/, out)
+    // The host's lookup reads the user environment through powershell.exe,
+    // whose piped output is in the console's code page unless the probe sets
+    // UTF-8: a GC_CONFIG_DIR outside it came back garbled and found no login.
+    // The probe runs on a console set to code page 437 first, as on an
+    // English Windows (the runner's own may already be UTF-8).
+    const gcDir = path.join(root, '\u5DE5\u4F5C \u00FC gc')
+    await fs.mkdir(gcDir, { recursive: true })
+    await fs.writeFile(path.join(gcDir, 'auth.json'), authJson('gitcode.com', 'user-dir-token'))
+    powershellOutput("[Environment]::SetEnvironmentVariable('GC_CONFIG_DIR', $env:TD_VALUE, 'User')", { TD_VALUE: gcDir })
+    try {
+      const runProcess = async (argv, { timeoutMs }) => {
+        assert.deepEqual(argv.slice(0, 4), ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command'])
+        const script = '[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(437); ' + argv[4]
+        const result = spawnSync(argv[0], [...argv.slice(1, 4), script], { encoding: 'utf8', timeout: timeoutMs })
+        return { code: result.status, stdout: result.stdout }
+      }
+      const readFile = (file) => fs.readFile(file, 'utf8')
+      const { credential } = await lookupGitcodeCredential({ env: {}, platform: 'win32', runProcess, readFile, homedir: await makeHome({}), shell: '' })
+      assert.deepEqual(credential && { token: credential.token, source: credential.source }, { token: 'user-dir-token', source: { file: 'gc' } }, 'a non-ASCII GC_CONFIG_DIR of the user environment')
+      checks += 1
+    } finally {
+      powershellOutput("[Environment]::SetEnvironmentVariable('GC_CONFIG_DIR', $null, 'User')")
+    }
   } else {
     console.log('skip the user-environment case: it writes the registry, so it runs on CI only')
   }

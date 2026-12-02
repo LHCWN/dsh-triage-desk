@@ -536,11 +536,14 @@ await check('the literal lookup of a name with [ ] picks the file Get-Command pi
   assert.ok(located.order && located.case && located['run.py'] && located.noext, 'Get-Command found the plain names')
 })
 
-// powershell.exe writes piped output in the console's code page (437 on
-// the CI runner), so unless the probe sets UTF-8 output a name or folder
-// outside it comes back garbled and the agent shows as missing. The probe
-// runs through the host's own process runner, over a real subprocess.
-await check('the Windows executable probe finds an agent whose name and folder are not ASCII', async () => {
+// powershell.exe writes piped output in the console's code page (437 on an
+// English Windows, 936 on a Chinese one), so unless the probe sets UTF-8
+// output a name or folder outside it comes back garbled and the agent shows
+// as missing. The probe runs through the host's own process runner over a
+// real subprocess, on a console set to code page 437 first: the runner's
+// own code page may already be UTF-8, which would hide the bug.
+console.log('this console\'s output code page: ' + spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding.CodePage'], { encoding: 'utf8' }).stdout.trim())
+await check('the Windows executable probe finds an agent whose name and folder are not ASCII, on code page 437', async () => {
   const dir = path.join(root, '\u5DE5\u5177 O\u2019Brien \u00FC')
   await fs.mkdir(dir, { recursive: true })
   const name = 'td-o\u2019brien-\u00FC-\u5DE5'
@@ -552,7 +555,9 @@ await check('the Windows executable probe finds an agent whose name and folder a
   const ctx = {
     subprocess: {
       spawn: ({ argv, cwd }) => {
-        const child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+        assert.deepEqual(argv.slice(0, 4), ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command'])
+        const script = '[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(437); ' + argv[4]
+        const child = spawn(argv[0], [...argv.slice(1, 4), script], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
         return {
           stdout: child.stdout,
           stderr: child.stderr,
