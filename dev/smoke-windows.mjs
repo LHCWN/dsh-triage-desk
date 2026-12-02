@@ -28,7 +28,11 @@
  *     (issue #138);
  *   - the executable probe finds names and relative paths with `[` and `]`
  *     as written, and reports a name with `*` or `?` missing, never a decoy
- *     file its wildcard reading would match (issue #151).
+ *     file its wildcard reading would match (issue #151);
+ *   - the executable probe finds an agent whose name and folder are outside
+ *     the console's code page: its output is UTF-8 (issue #153), and neither
+ *     it nor the GitCode credential probe changes the code page of a console
+ *     it shares.
  *
  * Run with `npm run smoke:windows`. Not shipped in the npm package.
  */
@@ -54,8 +58,9 @@ import {
   withAgentExecutable,
 } from '../launcher.js'
 import { createProcesses } from '../host/processes.js'
+import { lookupGitcodeCredential } from '../forges/gitcode/credential.js'
 import { assertUnsentPaste } from './fixtures/paste.mjs'
-import { removeOnExit } from './fixtures/platform.mjs'
+import { onCodePage437, removeOnExit } from './fixtures/platform.mjs'
 import { SINGLE_QUOTES, breakout, recordingSubprocess } from '../test/fixtures/windows-quotes.js'
 
 if (process.platform !== 'win32') {
@@ -461,7 +466,7 @@ await check('the Windows executable probe looks up agent names with every single
  * in front of PATH (and PATHEXT removed when `pathext` is null). Returns
  * `{ located: { name: path } , output }`.
  */
-async function runProbe(names, { cwd, dirs, pathext }) {
+async function runProbe(names, { cwd, dirs, pathext, wrap = (argv) => argv }) {
   const { ctx, argvs } = recordingSubprocess()
   await createProcesses({ ctx, settings: { cwd }, platform: 'win32' }).locateExecutables(names, 1000)
   const env = {}
@@ -470,7 +475,7 @@ async function runProbe(names, { cwd, dirs, pathext }) {
     if (upper === 'PATH') env.PATH = [...dirs, value].join(';')
     else if (upper !== 'PATHEXT' || pathext !== null) env[key] = value
   }
-  const [argv] = argvs
+  const argv = wrap(argvs[0])
   const result = spawnSync(argv[0], argv.slice(1), { cwd, env, encoding: 'utf8', timeout: 60_000 })
   const answers = parseExecutableProbe(result.stdout)
   return { located: Object.fromEntries(names.map((name) => [name, answers.get(name)?.located])), output: result.stdout + result.stderr }
@@ -532,6 +537,39 @@ await check('the literal lookup of a name with [ ] picks the file Get-Command pi
   for (const { literal, plain, output } of runs) assert.deepEqual(literal, plain, output)
   const { located } = runs[0]
   assert.ok(located.order && located.case && located['run.py'] && located.noext, 'Get-Command found the plain names')
+})
+
+// The probe's output is UTF-8 whatever the console's code page (issue #153).
+await check('the Windows executable probe finds an agent whose name and folder are not ASCII, on code page 437', async () => {
+  const dir = path.join(root, '\u5DE5\u5177 O\u2019Brien \u00FC')
+  const name = 'td-o\u2019brien-\u00FC-\u5DE5'
+  await fs.mkdir(dir, { recursive: true })
+  await fs.writeFile(path.join(dir, name + '.cmd'), '@echo off\r\n')
+  const { located, output } = await runProbe([name], { cwd: root, dirs: [dir], wrap: onCodePage437 })
+  assert.equal(located[name], path.join(dir, name + '.cmd'), output)
+})
+
+// A probe shares the console of DSH when DSH runs in one, so it must not
+// set [Console]::OutputEncoding, which changes the console's code page
+// (SetConsoleOutputCP): it writes UTF-8 bytes to stdout instead. Each probe
+// runs in a PowerShell on code page 437 that reports its encoding after; a
+// script that does set it shows the check can tell.
+await check('the Windows probes leave the console\'s encoding as they found it', async () => {
+  const { ctx, argvs } = recordingSubprocess()
+  await createProcesses({ ctx, settings: { cwd: root }, platform: 'win32' }).locateExecutables(['node'], 1000)
+  const runProcess = async (argv) => {
+    argvs.push(argv)
+    return { code: 0, stdout: '' }
+  }
+  await lookupGitcodeCredential({ env: {}, platform: 'win32', runProcess, readFile: async () => { throw new Error('no login file') }, homedir: root, shell: '' })
+  assert.equal(argvs.length, 2)
+  const encodingAfter = (script) => {
+    const wrapped = '[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(437)\n' + script + '\n[Console]::Error.Write(\'td-code-page:\' + [Console]::OutputEncoding.CodePage)'
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', wrapped], { encoding: 'utf8', timeout: 60_000 })
+    return (/td-code-page:(\d+)/.exec(result.stderr) || [null, result.stdout + result.stderr])[1]
+  }
+  assert.equal(encodingAfter('[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)'), '65001', 'the check sees a script that sets the encoding')
+  for (const argv of argvs) assert.equal(encodingAfter(argv[4]), '437', argv[4].slice(0, 80))
 })
 
 // Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is

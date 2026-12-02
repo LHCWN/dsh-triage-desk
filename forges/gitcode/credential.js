@@ -48,11 +48,16 @@ const HOSTNAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z
  * @typedef {{ token: string, host: string, source: { variable: string, where: string } | { file: 'gc' }, fingerprint: string }} GitcodeCredential
  */
 
-/** A host as `GC_HOST` may spell it (`https://Example.com/`), or null when it is not a host name. */
+/**
+ * A host as `GC_HOST` may spell it (`https://Example.com/`), or null when it
+ * is not a host name. The port is read as a number, and as the API and
+ * the web host are https, port 443 is left out (`git.example.com:443` is
+ * `git.example.com`), as links and `URL.host` write it; another port stays.
+ */
 export function normalizeHost(value) {
   if (typeof value !== 'string') return null
   const host = value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '').replace(/^www\./, '')
-  return HOSTNAME.test(host) ? host : null
+  return HOSTNAME.test(host) ? host.replace(/:0+(?=\d)/, ':').replace(/:443$/, '') : null
 }
 
 /**
@@ -90,11 +95,13 @@ export function probePrintf() {
  * `[Environment]::GetEnvironmentVariable(name, 'User' | 'Machine')`, which
  * reads the registry, so a value `setx` wrote after DSH started is seen
  * (https://learn.microsoft.com/en-us/dotnet/api/system.environment.getenvironmentvariable#system-environment-getenvironmentvariable(system-string-system-environmentvariabletarget)).
- * One line per target: the marker, the target, then each value.
+ * One line per target: the marker, the target, then each value, written to
+ * stdout as UTF-8 bytes as the host reads them, not in the console's code
+ * page, and without changing it (`locateExecutables` in host/processes.js).
  */
 function windowsProbe() {
   const names = VARIABLES.map((name) => `'${name}'`).join(',')
-  const script = `foreach($t in 'User','Machine'){ $v=@(${names}) | ForEach-Object { [string][Environment]::GetEnvironmentVariable($_, $t) }; '${MARKER}' + [char]9 + $t + [char]9 + ($v -join [char]9) }`
+  const script = `$tdOut=[Console]::OpenStandardOutput(); foreach($t in 'User','Machine'){ $v=@(${names}) | ForEach-Object { [string][Environment]::GetEnvironmentVariable($_, $t) }; $tdBytes=[Text.UTF8Encoding]::new($false).GetBytes('${MARKER}' + [char]9 + $t + [char]9 + ($v -join [char]9) + [char]10); $tdOut.Write($tdBytes,0,$tdBytes.Length) }`
   return ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script]
 }
 
@@ -126,12 +133,16 @@ function fingerprint(host, source, token) {
  * token belongs to the account, not to a host name: the same token read the
  * same data from `api.gitcode.com` and `api.atomgit.com` (#70,
  * `test/fixtures/gitcode/README.md`), and the token variables already serve
- * either host. A self-hosted host never takes a public login.
+ * either host. A self-hosted host never takes a public login. `host` is
+ * normalized (no `:443`), and a login `gc` saved under `<host>:443` is the
+ * same server's. The first of those keys present wins, also when it holds no
+ * login, as in the launch scripts.
  */
 function loginFileToken(auth, host) {
   const hosts = auth && typeof auth === 'object' && auth.hosts && typeof auth.hosts === 'object' ? auth.hosts : {}
   const other = PUBLIC_HOSTS.includes(host) ? PUBLIC_HOSTS.find((name) => name !== host) : undefined
-  const entry = hosts[host] || (other === undefined ? undefined : hosts[other])
+  const key = [host, `${host}:443`, other].find((name) => name !== undefined && Object.hasOwn(hosts, name))
+  const entry = key === undefined ? undefined : hosts[key]
   if (!entry || typeof entry !== 'object' || typeof entry.active_user !== 'string') return null
   const user = entry.users && typeof entry.users === 'object' ? entry.users[entry.active_user] : null
   return user && typeof user.token === 'string' && user.token.trim() !== '' ? user.token.trim() : null

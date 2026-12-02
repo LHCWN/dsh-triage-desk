@@ -116,6 +116,25 @@ test('a self-hosted GC_HOST ignores the token variables and reads its own gc log
   assert.equal(normalizeHost('not a host'), null)
 })
 
+test('a GC_HOST on the default port of https is that host without it, and its gc login is found under either spelling', async () => {
+  assert.equal(normalizeHost('https://Git.Example.com:443/'), 'git.example.com')
+  assert.equal(normalizeHost('git.example.com:8443'), 'git.example.com:8443', 'another port stays')
+  assert.deepEqual(['git.example.com:0443', 'git.example.com:08443'].map(normalizeHost), ['git.example.com', 'git.example.com:8443'], 'a port is read as a number, as URL reads it')
+  const public443 = await lookup({ env: { GC_TOKEN: 'public' }, shell: { GC_HOST: 'gitcode.com:443' } })
+  assert.deepEqual(where(public443.found), { token: 'public', host: 'gitcode.com', source: { variable: 'GC_TOKEN', where: 'process' } })
+  const login = (key) => ({ [path.join(HOME, '.config', 'gc', 'auth.json')]: authJson({ [key]: { active_user: 'me', users: { me: { token: `saved-as-${key}` } } } }) })
+  for (const [setHost, key] of [['git.example.com:443', 'git.example.com'], ['git.example.com', 'git.example.com:443']]) {
+    const { found, host } = await lookup({ shell: { GC_HOST: setHost }, files: login(key) })
+    assert.equal(host, 'git.example.com', setHost)
+    assert.deepEqual(where(found), { token: `saved-as-${key}`, host: 'git.example.com', source: { file: 'gc' } }, `GC_HOST ${setHost}, login saved for ${key}`)
+  }
+  const other = await lookup({ shell: { GC_HOST: 'git.example.com' }, files: login('git.example.com:8443') })
+  assert.equal(other.found, null, 'a login for another port is another server\'s')
+  // A host entry that is present wins even when it holds no login, as in the launch scripts (awk `in`, PowerShell's PSObject.Properties).
+  const shadowed = authJson({ 'git.example.com': null, 'git.example.com:443': { active_user: 'me', users: { me: { token: 'behind' } } } })
+  assert.equal((await lookup({ shell: { GC_HOST: 'git.example.com' }, files: { [path.join(HOME, '.config', 'gc', 'auth.json')]: shadowed } })).found, null)
+})
+
 test('the host GC_HOST names is reported without a token too, so Settings can name it; unset, it is gitcode.com', async () => {
   const selfHosted = await lookup({ env: { GITCODE_TOKEN: 'public' }, shell: { GC_HOST: 'https://Code.Example.com/' } })
   assert.deepEqual({ found: selfHosted.found, host: selfHosted.host }, { found: null, host: 'code.example.com' })

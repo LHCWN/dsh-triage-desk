@@ -34,11 +34,11 @@ import { randomBytes } from 'node:crypto'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { VARIABLES } from '../forges/gitcode/credential.js'
+import { lookupGitcodeCredential, VARIABLES } from '../forges/gitcode/credential.js'
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { gitcodeReadCommand, gitcodeWriteCommand, GITCODE_API } from '../forges/gitcode/prompts.js'
 import { buildClipboardLauncherScript, buildWindowsClipboardLauncherScript, sshAgentProbe } from '../launcher.js'
-import { pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
+import { onCodePage437, pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
 
 const windows = process.platform === 'win32'
 const PYTHON_PTY = windows ? null : pythonWithPty()
@@ -318,6 +318,13 @@ async function posixCredentialCases() {
       out = await run('a self-hosted GC_HOST with tokens in the environment', { env: { GC_HOST: 'git.example.com', GC_TOKEN: 'self-hosted-token', GITCODE_TOKEN: 'self-hosted-token' }, expect: '' })
       assert.match(out, /agent: no token/, tag + ': GITCODE_TOKEN is cleared for the agent' + out)
       assert.doesNotMatch(out, /agent: GC_TOKEN set/, tag + ': GC_TOKEN is cleared for the agent' + out)
+      // normalizeHost: port 443 is the host without it, for the token variables and the gc login alike.
+      out = await run('GC_HOST gitcode.com:443', { env: { GC_HOST: 'https://GitCode.com:443/', GC_TOKEN: 'env-gc-token' }, expect: 'env-gc-token' })
+      assert.match(out, /agent: token ok/, tag + ': gitcode.com:443 is the public host' + out)
+      for (const [setHost, saved] of [['git.example.com:443', 'git.example.com'], ['git.example.com', 'git.example.com:443'], ['git.example.com:0443', 'git.example.com']]) {
+        out = await run(`GC_HOST ${setHost} with a login saved for ${saved}`, { env: { GC_HOST: setHost }, files: { '.config/gc/auth.json': authJson(saved, 'self-hosted-token') }, expect: '' })
+        assert.match(out, /GC_HOST names a self-hosted GitCode \(git\.example\.com\)/, `${tag}: ${setHost} finds the login saved for ${saved}` + out)
+      }
       out = await run('a GC_HOST that is no host name', { env: { GC_HOST: 'localhost:8080', GC_TOKEN: 'env-gc-token', GITCODE_TOKEN: 'env-gitcode-token' }, expect: '' })
       assert.match(out, /agent: no token/, tag + out)
       assert.doesNotMatch(out, /agent: GC_TOKEN set/, tag + ': GC_TOKEN is cleared for the agent' + out)
@@ -473,6 +480,12 @@ async function powershellCases() {
   out = await runPowershell({ name: 'a self-hosted GC_HOST with tokens in the environment', env: { GC_HOST: 'git.example.com', GC_TOKEN: 'self-hosted-token', GITCODE_TOKEN: 'self-hosted-token' }, expect: '' })
   assert.match(out, /agent: no token/, 'GITCODE_TOKEN is cleared for the agent: ' + out)
   assert.doesNotMatch(out, /agent: GC_TOKEN set/, 'GC_TOKEN is cleared for the agent: ' + out)
+  out = await runPowershell({ name: 'GC_HOST gitcode.com:443', env: { GC_HOST: 'https://GitCode.com:443/', GC_TOKEN: 'env-gc-token' }, expect: 'env-gc-token' })
+  assert.match(out, /agent: token ok/, 'gitcode.com:443 is the public host: ' + out)
+  for (const [setHost, saved] of [['git.example.com:443', 'git.example.com'], ['git.example.com', 'git.example.com:443'], ['git.example.com:0443', 'git.example.com']]) {
+    out = await runPowershell({ name: `GC_HOST ${setHost} with a login saved for ${saved}`, env: { GC_HOST: setHost }, files: { '.config/gc/auth.json': authJson(saved, 'self-hosted-token') }, expect: '' })
+    assert.match(out, /self-hosted GitCode \(git\.example\.com\)/, `${setHost} finds the login saved for ${saved}: ` + out)
+  }
   out = await runPowershell({ name: 'a GC_HOST that is no host name', env: { GC_HOST: 'localhost:8080', GC_TOKEN: 'env-gc-token' }, expect: '' })
   assert.match(out, /agent: no token/, out)
   assert.doesNotMatch(out, /agent: GC_TOKEN set/, 'GC_TOKEN is cleared for the agent: ' + out)
@@ -496,6 +509,24 @@ async function powershellCases() {
     out = await runPowershell({ name: 'the user environment', user: { GITCODE_TOKEN: 'user-token' }, expect: 'user-token' })
     assert.match(out, /agent: token ok/, out)
     assert.match(out, /GITCODE_TOKEN \(user environment\)/, out)
+    // The host's probe of the user environment answers in UTF-8 whatever the console's code page.
+    const gcDir = path.join(root, '\u5DE5\u4F5C \u00FC gc')
+    await fs.mkdir(gcDir, { recursive: true })
+    await fs.writeFile(path.join(gcDir, 'auth.json'), authJson('gitcode.com', 'user-dir-token'))
+    powershellOutput("[Environment]::SetEnvironmentVariable('GC_CONFIG_DIR', $env:TD_VALUE, 'User')", { TD_VALUE: gcDir })
+    try {
+      const runProcess = async (argv, { timeoutMs }) => {
+        const [command, ...args] = onCodePage437(argv)
+        const result = spawnSync(command, args, { encoding: 'utf8', timeout: timeoutMs })
+        return { code: result.status, stdout: result.stdout }
+      }
+      const readFile = (file) => fs.readFile(file, 'utf8')
+      const { credential } = await lookupGitcodeCredential({ env: {}, platform: 'win32', runProcess, readFile, homedir: await makeHome({}), shell: '' })
+      assert.deepEqual(credential && { token: credential.token, source: credential.source }, { token: 'user-dir-token', source: { file: 'gc' } }, 'a non-ASCII GC_CONFIG_DIR of the user environment')
+      checks += 1
+    } finally {
+      powershellOutput("[Environment]::SetEnvironmentVariable('GC_CONFIG_DIR', $null, 'User')")
+    }
   } else {
     console.log('skip the user-environment case: it writes the registry, so it runs on CI only')
   }

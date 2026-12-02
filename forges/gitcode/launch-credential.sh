@@ -23,13 +23,15 @@
 td_gc_awk='
 function trim(v) { gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", v); return v }
 function ispublic(h,   i) { for (i in pub) if (pub[i] == h) return 1; return 0 }
-# normalizeHost in credential.js: "" when the value is no host name.
+# normalizeHost in credential.js: "" when the value is no host name; the port is read as a
+# number, and port 443 is left out.
 function normhost(v,   port) {
   v = tolower(trim(v)); sub(/^https?:\/\//, "", v); sub(/\/+$/, "", v); sub(/^www\./, "", v)
   port = ""
   if (match(v, /:[0-9]+$/)) { port = substr(v, RSTART); v = substr(v, 1, RSTART - 1); if (length(port) > 6) return "" }
   if (v !~ /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/) return ""
-  return v port
+  while (port ~ /^:0[0-9]/) port = ":" substr(port, 3)
+  return port == ":443" ? v : v port
 }
 function first(name) { return env[name] != "" ? env[name] : shell[name] }
 # One JSON string at s[p] (a double quote); p moves past it. bs is a backslash.
@@ -92,10 +94,12 @@ END {
   while ((getline line < f) > 0) s = s line "\n"
   close(f)
   n = length(s); p = 1; walk()
-  # loginFileToken in credential.js: a public host without a login reads the login of the
-  # other public host. No apostrophe in this program: the shell holds it in single quotes.
+  # loginFileToken in credential.js: a login saved for host:443 belongs to the host, and a public
+  # host without a login reads the login of the other public host. No apostrophe in this
+  # program: the shell holds it in single quotes.
   other = host == pub[1] ? pub[2] : host == pub[2] ? pub[1] : ""
-  entry = (host in seen) ? host : (other != "" && (other in seen)) ? other : ""
+  port443 = host ":443"
+  entry = (host in seen) ? host : (port443 in seen) ? port443 : (other != "" && (other in seen)) ? other : ""
   v = entry == "" || !(entry in active) ? "" : trim(tok[entry, active[entry]])
   if (v == "") { print "none"; exit }
   if (!ispublic(host)) { print "self-hosted " host; exit }

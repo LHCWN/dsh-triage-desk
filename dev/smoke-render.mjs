@@ -4097,16 +4097,16 @@ const openSettings = async (harness, t = (key) => key) => {
 }
 
 {
-  // A row of a self-hosted GitCode, which the host marks with the link's host
-  // (`unsupportedHost`), can't launch: its button is disabled up front with
-  // the reason, and the group leaves it out. Public GitCode and GitHub rows
+  // A row of a self-hosted GitCode, which the host marks with the link's
+  // host and port (`unsupportedHost`), can't launch: its button is disabled
+  // up front with the reason, naming the port, and the group leaves it out. Public GitCode and GitHub rows
   // launch as before.
   const cann = { forge: 'gitcode', kind: 'org', login: 'cann' }
   const gitcodeRow = (number, title, extra = {}) => ({
     ...pull('review', number), forge: 'gitcode', source: cann, repo: 'cann/ops-nn', id: 'gitcode:pr:cann/ops-nn#' + number,
     title, url: 'https://gitcode.com/cann/ops-nn/merge_requests/' + number, reasonDetail: 'direct approval request', ...extra,
   })
-  const selfHosted = gitcodeRow(6, 'Self-hosted GitCode PR', { url: 'https://git.example.com/cann/ops-nn/merge_requests/6', unsupportedHost: 'git.example.com' })
+  const selfHosted = gitcodeRow(6, 'Self-hosted GitCode PR', { url: 'https://git.example.com:8443/cann/ops-nn/merge_requests/6', unsupportedHost: 'git.example.com:8443' })
   const mixed = {
     ...inbox({ review: [pull('review', 1), gitcodeRow(5, 'Public GitCode PR'), selfHosted] }),
     sources: [tester, acme, cann],
@@ -4117,8 +4117,8 @@ const openSettings = async (harness, t = (key) => key) => {
     const harness = settingsHarness({ snapshotPayload: mixed, t: tr, configExtra: { supportsGitcodeConnection: true, launchForges: ['github', 'gitcode'] } })
     await harness.flush()
     const button = (title) => flattenTree(rowNodes(harness, title)[0].props.children).find((node) => node?.props?.className === 'adx-icon-btn adx-launch-btn')
-    const why = tr('launch.hostUnavailable', { forge: 'GitCode', host: 'git.example.com' })
-    assert.ok(!why.includes('launch.'), lang + ': a real string')
+    const why = tr('launch.hostUnavailable', { forge: 'GitCode', host: 'git.example.com:8443' })
+    assert.ok(!why.includes('launch.') && why.includes('git.example.com:8443'), lang + ': a real string with the port')
     assert.deepEqual([button('Self-hosted GitCode PR').props.disabled, button('Self-hosted GitCode PR').props.title], [true, why], lang + ': the self-hosted row says why')
     for (const title of ['Public GitCode PR', 'PR 1']) assert.deepEqual([button(title).props.disabled, button(title).props.title], [false, tr('launch.title')], lang + ': ' + title + ' launches')
     harness.click(harness.nodes().find((node) => node.type === 'button' && node.props['aria-label'] === tr('launch.sectionTitle')))

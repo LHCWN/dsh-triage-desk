@@ -202,9 +202,9 @@ files `npm pack` ships and fails on a missing one.
   `createGitcodeAccount`, `gitcodeForge`), `credential.js` (`lookupGitcodeCredential`: `GC_TOKEN`,
   `GITCODE_TOKEN`, `ATOMGIT_TOKEN` in the plugin's environment, then the
   login shell (`shellProbe`) or the Windows user and machine environment
-  (`windowsProbe`), then the `gc` login file, where either public host
-  reads the other's login when it has none; `GC_HOST`, whose host the
-  lookup resolves with the credential, also when none is found; a
+  (`windowsProbe`, which writes UTF-8), then the `gc` login file, where either public host
+  reads the other's login when it has none; `GC_HOST` (`normalizeHost`,
+  which leaves port 443 out), whose host the lookup resolves with the credential, also when none is found; a
   `fingerprint`, never the token), `http.js` (`createFetchTransport`: Bearer header,
   `User-Agent`, `redirect: 'error'`, request timeout), `api.js`
   (`createGitcodeClient`, whose `get(path, query, { api })` reads `v5` or
@@ -380,8 +380,8 @@ files `npm pack` ships and fails on a missing one.
     `mergeStateStatus`) and is copied onto the row unchanged; it cannot
     replace a field the classifier sets. GitCode's is empty. A row whose
     web link is on a host its forge's `parseUrl` parses no link of (a
-    self-hosted GitCode's) also carries `unsupportedHost`, that host
-    (`snapshot.js`).
+    self-hosted GitCode's) also carries `unsupportedHost`, that host with
+    its port unless it is the scheme's default (`snapshot.js`).
     A row of any forge whose link is not an http(s) link is left out
     there too (`linkable`): the panel opens a row's link.
 - `launcher.js` — the launcher layer's public entry: named re-exports only.
@@ -979,7 +979,7 @@ forge gets a disabled launch button and stays out of section groups, and
 without the list the client keeps its older rule (rows with GitHub URLs).
 A snapshot row whose web link is on a host its forge's launch module parses
 no link of (a self-hosted GitCode's) carries `unsupportedHost`, that host
-(`withLaunchHost` in `snapshot.js`, by the adapter's `parseUrl`): it gets a
+and a port other than the scheme's default (`withLaunchHost` in `snapshot.js`, by the adapter's `parseUrl`): it gets a
 disabled launch button that names the host and stays out of section groups
 too. An older host sends no such field; the client enables the row and the
 host refuses its launch.
@@ -1163,8 +1163,10 @@ binding persist.
     hands the script path to `cmd.exe`; that the probe gives `Get-Command`
     no name with `[ ] * ?` and looks those up literally; plus the refusal of
     a launch request whose `number` isn't digits. `dev/smoke-windows.mjs` runs
-    the same values, and the probe on such names beside decoy files, through
-    the real PowerShell 5.1 on `windows-latest`.
+    the same values, the probe on such names beside decoy files, and the
+    probe through the host's process runner on a non-ASCII agent name and
+    folder (its output is UTF-8), through the real PowerShell 5.1 on
+    `windows-latest`.
   - `test/bots.test.js` — the name rule (`namedBot`): the logins and
     display names that name a bot, and `bot` inside a word, which doesn't.
   - `test/classify.test.js` — fact-level tests of `classify`: hand-written

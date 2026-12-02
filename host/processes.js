@@ -194,9 +194,16 @@ export function createProcesses({ ctx, settings, platform }) {
     if (platform === 'win32') {
       const list = (values) => '@(' + values.map((name) => windowsQuote(name)).join(',') + ')'
       const wildcard = (name) => /[[\]*?]/.test(name)
-      const answer = " '__td__\t{0}\t{1}\t' -f $name,$p"
+      // runProcess reads UTF-8, but PowerShell writes its output in the
+      // console's code page. Each answer goes to stdout as UTF-8 bytes
+      // (GetBytes writes no byte order mark) instead, which also leaves the
+      // code page of a console shared with DSH alone; setting
+      // [Console]::OutputEncoding would change it (SetConsoleOutputCP).
+      // dev/smoke-windows.mjs checks both on code page 437.
+      const answer = " $tdBytes=$tdUtf8.GetBytes(('__td__\t{0}\t{1}\t' -f $name,$p)+[char]10); $tdOut.Write($tdBytes,0,$tdBytes.Length)"
       const script =
-        '$names=' + list(unique.filter((name) => !wildcard(name))) + '; $literal=' + list(unique.filter(wildcard)) + ';'
+        '$tdOut=[Console]::OpenStandardOutput(); $tdUtf8=[Text.UTF8Encoding]::new($false);'
+        + ' $names=' + list(unique.filter((name) => !wildcard(name))) + '; $literal=' + list(unique.filter(wildcard)) + ';'
         + ' foreach($name in $names){$cmd=Get-Command $name -CommandType Application,ExternalScript'
         + " -ErrorAction SilentlyContinue | Select-Object -First 1; $p=''; if($cmd){$p=$cmd.Path};" + answer + '};'
         + " $exts=@('.ps1')+@($env:PATHEXT -split ';' | Where-Object {$_});"

@@ -236,7 +236,9 @@ same account. They are looked for in:
 
 `GC_HOST` names a self-hosted GitCode, read at `api.<host>` (a port, as in
 `git.example.com:8443`, is kept, and links must be on the same port, a link
-without one being on 443 for https); as in `gc`, the
+without one being on 443 for https; port 443 itself is left out, so
+`git.example.com:443` is `git.example.com`, and a `gc` login saved under
+either spelling is that host's); as in `gc`, the
 token variables then don't count and the token comes from the `gc` login for
 that host. A `GC_HOST` that is not a host name with a dot (such as
 `localhost:8080`, rejected for having no dot, not for its port)
@@ -628,9 +630,10 @@ that forge's tooling note.
   endpoints. An edited template gets GitCode's tooling note, which allows
   them only when the template asks for them.
 - *Self-hosted.* Rows of a self-hosted GitCode (`GC_HOST`) can't launch
-  agents yet. The snapshot marks such a row with its link's host
-  (`unsupportedHost`, set when the forge's launch `parseUrl` parses no link
-  on that host); its launch button is disabled with a title that says
+  agents yet. The snapshot marks such a row with its link's host and port
+  (`unsupportedHost`, such as `git.example.com:8443`, without the port when
+  it is the scheme's default; set when the forge's launch `parseUrl` parses
+  no link on that host); its launch button is disabled with a title that says
   why, and a group launch from the panel leaves it out. A launch or group
   that includes such a row anyway (an older panel, a direct request) is
   refused with the reason.
@@ -1120,7 +1123,9 @@ configured commands, because the DSH app often starts with a minimal `PATH`:
   extension, then with `.ps1` and each `PATHEXT` extension, then a name
   without an extension as written),
   because `Get-Command` reads those characters as wildcards. Windows file names
-  can't hold `*` or `?`, so a name with them is *not installed*.
+  can't hold `*` or `?`, so a name with them is *not installed*. The probe
+  writes its answers as UTF-8, so a name or folder outside the console's code
+  page (such as `C:\Users\O’Brien`) is found.
 
 Only absolute paths count. An alias whose value is one absolute executable
 resolves to that executable; any other alias or a shell function is reported as

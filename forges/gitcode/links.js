@@ -10,8 +10,9 @@ import { parseSlug } from './slug.js'
 export const WEB_HOSTS = Object.freeze(['gitcode.com', 'www.gitcode.com', 'atomgit.com', 'www.atomgit.com'])
 /**
  * The port a link without one is on. A self-hosted `GC_HOST` may name a
- * port (`git.example.com:8443`, or `:443`), which `URL` leaves out of `host`
+ * port (`git.example.com:8443`, or `:80`), which `URL` leaves out of `host`
  * when it is the scheme's default; a link must be on the same port.
+ * `normalizeHost` already leaves `:443` out.
  */
 const DEFAULT_PORTS = { 'https:': '443', 'http:': '80' }
 /** The path segment before a pull request or issue number; GitCode links merge requests, `/pull/` also opens one. */

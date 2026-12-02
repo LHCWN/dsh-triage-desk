@@ -111,7 +111,8 @@ export function createLaunch({
     if (link === null && entry !== null) {
       const label = forgeLaunch(entry.item.forge || GITHUB, forges)?.label ?? entry.item.forge
       let host = url
-      try { host = new URL(url).hostname } catch { /* not a URL: named as given */ }
+      // As the snapshot's `unsupportedHost` names it: with a port other than the default.
+      try { host = new URL(url).host } catch { /* not a URL: named as given */ }
       refusal = new LaunchError('unsupported-host', `launching from ${label} on ${host} is not supported yet`, { forge: label, host })
     }
     return { link, entry, refusal }
