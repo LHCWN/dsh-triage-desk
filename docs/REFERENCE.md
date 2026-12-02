@@ -641,7 +641,9 @@ that forge's tooling note.
   refused with the reason.
 - *Time limit.* The launch script's login-shell probe gets 8 seconds, as the
   host's does, so a login shell stuck in its rc files can't hold the agent
-  up: the script then stops the shell and every process it started. Where
+  up: the script then stops the shell and every process it started, and a
+  command the rc files leave running in the background is stopped when the
+  probe ends (where `setsid` exists). Where
   `setsid` exists (Linux), the probe runs in a session of its own without
   the terminal, so an interactive bash or zsh can neither stop on the
   terminal nor take it from the agent that starts next; on macOS the probe

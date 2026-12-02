@@ -238,6 +238,7 @@ async function posixCredentialCases() {
       const loop = 'echo $$ > "$TD_PIDS/shell"\nwhile :; do :; done\n'
       // A command waiting on another, not exec'd, so what holds the pipe is the shell's grandchild.
       const command = 'echo $$ > "$TD_PIDS/shell"\n/bin/sh -c \'/bin/sh -c "echo \\$\\$ > \\"\\$TD_PIDS/grandchild\\"; exec sleep 30"; echo done\'\n'
+      const leftBehind = 'echo $$ > "$TD_PIDS/shell"\n/bin/sh -c \'echo $$ > "$TD_PIDS/grandchild"; exec sleep 30\' &\n'
       const lookupTools = ['uname', 'sed', 'sleep']
       const withoutSetsid = [...lookupTools, 'ps']
       const stuck = awk !== awks[0][1] ? [] : [
@@ -245,6 +246,8 @@ async function posixCredentialCases() {
         { what: 'a profile waiting on a command', text: command },
         ...(!hasPs ? [] : [{ what: 'a profile waiting on a command, without setsid(1)', text: command, onlyTools: withoutSetsid }]),
         ...(!hasSetsid ? [] : [{ what: 'a profile waiting on a command, without ps(1)', text: command, onlyTools: [...lookupTools, 'setsid'] }]),
+        // A probe that ends but leaves a command holding its output: the command is stopped with the probe's group.
+        ...(!hasSetsid ? [] : [{ what: 'a profile that leaves a command running', text: leftBehind }]),
         // Without setsid(1), a probe shell that took a process group of its own (an interactive zsh with job
         // control) is still stopped by PID. Under one launcher shell: the other cases run the watchdog under each.
         ...(!canLeaveGroup || !hasPs || shell !== shells[0][1] ? [] : [{ what: 'a probe shell that takes a process group of its own, without setsid(1)', text: loop,
@@ -368,7 +371,7 @@ async function hostLookupCases() {
         // A stuck probe's limit is cut from 8 s to 1 s, and the host's stop to 3 s.
         runProcess: async (argv, { timeoutMs }) => {
           reported = await runInPtyHost(PYTHON_PTY, stuck ? withProbeLimit(argv, 1) : argv,
-            { stopAfterMs: stuck ? 3000 : timeoutMs, env: { ...baseEnv, HOME: home, TD_PIDS: pids } })
+            { stopAfterMs: stuck ? 3000 : timeoutMs, env: { ...baseEnv, HOME: home, ZDOTDIR: home, TD_PIDS: pids } })
           return reported
         },
       })

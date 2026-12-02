@@ -25,9 +25,14 @@
  *   `ps -A -o pid= -o ppid=`, which procps, macOS and busybox 1.37 accept),
  *   then the probe's process group, the session setsid(1) made, which also
  *   stops a command an rc file left where ps is missing (dash's kill needs
- *   `--` before the group, busybox's refuses it, so both are tried). The watchdog
- *   ignores SIGHUP, so closing the terminal during the probe still ends it,
- *   and when the probe ends first it is stopped with its `sleep`.
+ *   `--` before the group, busybox's refuses it, so both are tried). The
+ *   watchdog ignores SIGHUP, and SIGTERM once the limit is reached, so it
+ *   finishes even while the runner cancels it; when the probe ends first it
+ *   is stopped with its `sleep`;
+ * - when the probe ends, its process group is killed too: a command an rc
+ *   file started in the background would keep the output pipe open;
+ * - when the runner itself gets SIGTERM, SIGHUP or SIGINT (the host stopping
+ *   it, the terminal closing), it stops the probe first.
  *   An interactive bash or zsh ignores SIGTERM (bash(1), zshmisc(1)), so
  *   the watchdog sends SIGKILL.
  * timeout(1) is not used: no form of it keeps the probe off the terminal and
@@ -47,18 +52,29 @@ export const LOGIN_PROBE_RUNNER = Object.freeze([
   '  td_probe_pid=$!',
   '  {',
   '    trap "" HUP',
+  '    td_probe_sleep=',
+  '    trap \'kill $td_probe_sleep 2>/dev/null; exit\' TERM',
   '    sleep "$td_probe_limit" &',
   '    td_probe_sleep=$!',
-  '    trap \'kill "$td_probe_sleep"; exit\' TERM',
   '    wait "$td_probe_sleep"',
-  '    td_probe_kill_tree "$td_probe_pid"',
-  '    kill -s KILL -- "-$td_probe_pid" || kill -s KILL "-$td_probe_pid"',
+  '    trap "" TERM',
+  '    td_probe_stop "$td_probe_pid"',
   '  } </dev/null >/dev/null 2>&1 &',
   '  td_probe_watch=$!',
+  '  trap \'kill "$td_probe_watch" 2>/dev/null; td_probe_stop "$td_probe_pid"; exit 143\' TERM HUP INT',
   '  td_probe_status=0',
   '  wait "$td_probe_pid" 2>/dev/null || td_probe_status=$?',
+  '  trap - TERM HUP INT',
   '  kill "$td_probe_watch" 2>/dev/null || :',
+  '  td_probe_stop_group "$td_probe_pid"',
   '  return "$td_probe_status"',
+  '}',
+  'td_probe_stop() {',
+  '  td_probe_kill_tree "$1"',
+  '  td_probe_stop_group "$1"',
+  '}',
+  'td_probe_stop_group() {',
+  '  kill -s KILL -- "-$1" 2>/dev/null || kill -s KILL "-$1" 2>/dev/null || :',
   '}',
   'td_probe_kill_tree() {',
   '  kill -s STOP "$1" 2>/dev/null || return 0',

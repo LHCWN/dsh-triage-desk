@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { Readable } from 'node:stream'
 import { githubPrompt } from '../forges/github/prompts.js'
 import { githubLaunch } from '../forges/github/launch.js'
@@ -18,6 +18,7 @@ import { apply } from '../index.js'
 import { leftoverProcesses, loginProbeCommand, probeShells, runInPtyHost } from './fixtures/login-probes.mjs'
 import { canSymlink, pythonWithPty, withHome, withPosixShell } from './fixtures/platform.mjs'
 import { createProcesses } from '../host/processes.js'
+import { loginProbe } from '../forges/login-probe.js'
 import {
   AGENT_PRESETS,
   BUILTIN_SCENARIOS,
@@ -2064,6 +2065,23 @@ await checkAsync('agent detection from a host in a terminal: a bash or zsh stuck
     if (oldShell === undefined) delete process.env.SHELL
     else process.env.SHELL = oldShell
   }
+})
+
+await checkAsync('a host that stops the probe runner (SIGTERM) stops a stuck probe with it', async () => {
+  const bash = spawnSync('/bin/sh', ['-c', 'command -v bash'], { encoding: 'utf8' }).stdout.trim()
+  if (process.platform === 'win32' || bash === '') return
+  const home = await fs.mkdtemp(path.join(fixture, 'stopped-probe-'))
+  await fs.writeFile(path.join(home, '.bash_profile'), 'echo $$ > "$HOME/probe.pid"\nwhile :; do :; done\n')
+  const { argv } = loginProbe([bash, '+m', '-lic', 'true'], 30_000)
+  const runner = spawn(argv[0], argv.slice(1), { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: home } })
+  runner.stdout.resume()
+  runner.stderr.resume()
+  const closed = new Promise((resolve) => runner.on('close', resolve))
+  for (let tries = 0; tries < 50 && !(await fs.access(path.join(home, 'probe.pid')).then(() => true, () => false)); tries += 1) await new Promise((resolve) => setTimeout(resolve, 100))
+  runner.kill('SIGTERM')
+  const outcome = await Promise.race([closed.then(() => 'closed'), new Promise((resolve) => setTimeout(() => resolve('held'), 5000))])
+  assert.equal(outcome, 'closed', 'the runner ends on SIGTERM and nothing keeps its output open')
+  assert.deepEqual(await leftoverProcesses(home, ['probe.pid']), [], 'no probe process is left running')
 })
 
 await checkAsync('detection reports aliases/functions and launch pins the detected binary', async () => {
