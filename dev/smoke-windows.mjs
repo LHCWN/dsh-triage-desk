@@ -550,8 +550,11 @@ await check('the Windows executable probe finds an agent whose name and folder a
 })
 
 // A probe shares the console of DSH when DSH runs in one, so it must not
-// change the console's code page: it writes UTF-8 bytes to stdout instead.
-await check('the Windows probes leave the console\'s code page as they found it', async () => {
+// set [Console]::OutputEncoding, which changes the console's code page
+// (SetConsoleOutputCP): it writes UTF-8 bytes to stdout instead. Each probe
+// runs in a PowerShell on code page 437 that reports its encoding after; a
+// script that does set it shows the check can tell.
+await check('the Windows probes leave the console\'s encoding as they found it', async () => {
   const { ctx, argvs } = recordingSubprocess()
   await createProcesses({ ctx, settings: { cwd: root }, platform: 'win32' }).locateExecutables(['node'], 1000)
   const runProcess = async (argv) => {
@@ -560,12 +563,13 @@ await check('the Windows probes leave the console\'s code page as they found it'
   }
   await lookupGitcodeCredential({ env: {}, platform: 'win32', runProcess, readFile: async () => { throw new Error('no login file') }, homedir: root, shell: '' })
   assert.equal(argvs.length, 2)
-  for (const argv of argvs) {
-    // The probe runs as a child of a PowerShell on code page 437, sharing its console; chcp reads the console's page after.
-    const shared = '[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(437); $null = & powershell.exe -NoProfile -NonInteractive -Command $env:TD_PROBE; chcp.com'
-    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', shared], { env: { ...process.env, TD_PROBE: argv[4] }, encoding: 'utf8', timeout: 60_000 })
-    assert.match(result.stdout, /\b437\s*$/, result.stdout + result.stderr)
+  const encodingAfter = (script) => {
+    const wrapped = '[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(437)\n' + script + '\n[Console]::Error.Write(\'td-code-page:\' + [Console]::OutputEncoding.CodePage)'
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', wrapped], { encoding: 'utf8', timeout: 60_000 })
+    return (/td-code-page:(\d+)/.exec(result.stderr) || [null, result.stdout + result.stderr])[1]
   }
+  assert.equal(encodingAfter('[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)'), '65001', 'the check sees a script that sets the encoding')
+  for (const argv of argvs) assert.equal(encodingAfter(argv[4]), '437', argv[4].slice(0, 80))
 })
 
 // Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is
