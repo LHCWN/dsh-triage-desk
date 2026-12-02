@@ -20,6 +20,12 @@
  *   shell without job control (a script, or `$(…)`) does not, so the probe
  *   keeps the PID `$!` names. macOS has no setsid(1); there the probe is zsh,
  *   whose `+m` keeps it in the caller's group, off the terminal (zsh 5.9);
+ *   on an SSH host, whose login shell may be bash, scripts that set
+ *   `td_probe_perl_setsid=yes` (`launcher/ssh-environment.sh`) get perl's
+ *   `POSIX::setsid` instead where setsid(1) is missing (macOS, the BSDs):
+ *   the same session without a terminal, entered before perl execs the
+ *   probe, which keeps perl's PID (perlfunc `exec`, POSIX(3pm) `setsid`);
+ *   a perl without POSIX.pm (packaged apart on some systems) still runs it;
  * - with a watchdog: after the limit, the probe and everything it started
  *   are paused and killed (`td_probe_kill_tree`, from POSIX
  *   `ps -A -o pid= -o ppid=`, which procps, macOS and busybox 1.37 accept),
@@ -48,7 +54,10 @@ export const LOGIN_PROBE_RUNNER = Object.freeze([
   'td_probe_run() {',
   '  td_probe_limit=$1',
   '  shift',
-  '  if command -v setsid >/dev/null 2>&1; then setsid "$@" & else "$@" & fi',
+  '  if command -v setsid >/dev/null 2>&1; then setsid "$@" &',
+  '  elif [ "${td_probe_perl_setsid-}" = yes ] && command -v perl >/dev/null 2>&1; then',
+  "    perl -e 'eval { require POSIX; POSIX::setsid() }; exec { $ARGV[0] } @ARGV or exit 127' -- \"$@\" &",
+  '  else "$@" & fi',
   '  td_probe_pid=$!',
   '  {',
   '    trap "" HUP',

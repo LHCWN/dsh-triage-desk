@@ -350,7 +350,7 @@ test('a group trimmed to fit leaves out the GitCode lookup when no GitCode row i
   assert.ok(!scripts.join('\n').includes('td_gitcode_export'), 'no GitCode row in the prompt, no GitCode lookup')
 })
 
-test('the SSH host check gives the agent scan 15 s plus a remote profile probe\'s 5 s; a credential check adds its own limit on top', async () => {
+test('the SSH host check gives the agent scan 15 s plus its two remote profile probes\' 10 s each; a credential check adds its own limit on top', async () => {
   const { probeRemoteHost } = await import('../host/agents.js')
   const calls = []
   const runProcess = async (argv, options) => {
@@ -359,6 +359,6 @@ test('the SSH host check gives the agent scan 15 s plus a remote profile probe\'
   }
   assert.deepEqual(await probeRemoteHost('build', runProcess), { agents: [{ id: 'codex', label: 'Codex' }], credentials: {} })
   assert.deepEqual((await probeRemoteHost('build', runProcess, FORGE_LAUNCH)).credentials, { gitcode: { label: 'GitCode', state: 'present' } })
-  assert.equal(calls[0], 20_000, 'a slow interactive probe and a stopped login probe fit after the connect')
-  assert.ok(calls[1] >= 20_000 + 8_000, 'the scan keeps its 20 s and the lookup its 8 s')
+  assert.equal(calls[0], 35_000, 'two stopped profile probes fit after the connect')
+  assert.ok(calls[1] >= 35_000 + 8_000, 'the scan keeps its 35 s and the lookup its 8 s')
 })
