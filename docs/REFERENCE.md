@@ -636,10 +636,12 @@ that forge's tooling note.
   refused with the reason.
 - *Time limit.* The launch script's login-shell probe gets 8 seconds, as the
   host's does, so a login shell stuck in its rc files can't hold the agent
-  up. GNU and busybox `timeout` stop everything the rc files started; on
-  macOS, which has no `timeout`, the shell itself is stopped, and a command
-  it started may delay the launch until that command ends. The SSH host
-  check gets that time on top of the agent scan's 15 seconds.
+  up. GNU or uutils `timeout` stops everything the rc files started; any
+  other `timeout` (macOS's or busybox's) is not used, and the script stops
+  the shell and every process it started itself. An interactive zsh or bash
+  probe runs with job control off (`+m`), so it never takes the terminal
+  from the agent that starts next. The SSH host check gets that time on top
+  of the agent scan's 15 seconds.
 
 *Checked:* every read command the templates name, run against the live API
 (`npm run smoke:host:gitcode`), and the head of a fork pull request, public
