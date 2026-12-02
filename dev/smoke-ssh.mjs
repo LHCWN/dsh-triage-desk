@@ -10,7 +10,7 @@ import { FORGE_LAUNCH, buildSshShellScripts, buildSshScripts, sshRepositoryScan,
 import { gitcodeLaunch } from '../forges/gitcode/launch.js'
 import { githubLaunch } from '../forges/github/launch.js'
 import { fakeForgeLaunch } from '../test/fixtures/fake-forge.js'
-import { pythonWithPty, removeOnExit } from './fixtures/platform.mjs'
+import { pythonWithPty, removeOnExit, which } from './fixtures/platform.mjs'
 import { assertUnsentPaste } from './fixtures/paste.mjs'
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'triage-desk-ssh-test-'))
@@ -135,6 +135,15 @@ async function checkRemoteChoices() {
   assert.doesNotMatch(await fs.readFile(record + '.options', 'utf8'), /[eu]/)
   const scan = () => run(sshRepositoryScan({ ...server, folders: ['~/projects'] }).at(-1)).trimEnd().split('\n')
   assert.deepEqual(scan(), actual.map((dir) => 'acme/widgets\t' + dir))
+  // OpenSSH hands the remote command to the login shell, which may be fish: the scan must find the same copies.
+  const fish = which('fish')
+  if (fish === null) {
+    console.log('skip the repository scan under fish: no fish here')
+  } else {
+    const result = spawnSync(fish, ['-c', sshRepositoryScan({ ...server, folders: ['~/projects'] }).at(-1)], { cwd: remote, env, encoding: 'utf8', timeout: 5000 })
+    assert.equal(result.status, 0, 'the scan under fish: ' + result.stderr)
+    assert.deepEqual(result.stdout.trimEnd().split('\n'), actual.map((dir) => 'acme/widgets\t' + dir), 'the scan under fish')
+  }
   await fs.writeFile(sshConfig, 'HostName gitlab.example\n' + aliases)
   assert.deepEqual(scan(), ['acme/widgets\t' + actual[2]], 'global HostName shadows aliases')
   await fs.writeFile(sshConfig, aliases)

@@ -26,28 +26,31 @@ import path from 'node:path'
  *   - an interactive shell expands rc-file aliases in the `-c` text, so
  *     `printf`/`command`/`whence`/`type` go through `builtin` (an alias named
  *     `printf` was ignored in both shells).
- * Other shells (dash, ksh, ...) use `command -v` alone with `-lc`.
+ * Other shells (dash, ksh, ...) use `command -v` alone with `-lc`. bash and
+ * zsh get `+m` too, and the host runs the probe through `loginProbe`
+ * (`forges/login-probe.js`), so neither takes a terminal DSH was started
+ * from, nor stays behind when stuck in an rc file.
  */
 export function buildExecutableProbe(shell, names) {
   const base = path.basename(String(shell || ''))
   let search = ''
   let prefix = ''
-  let flags = '-lc'
+  let flags = ['-lc']
   if (base === 'zsh') {
     search = 'builtin whence -p -- "$__td_exe"'
     prefix = 'builtin '
-    flags = '-lic'
+    flags = ['+m', '-lic']
   } else if (base === 'bash') {
     search = 'builtin type -P -- "$__td_exe"'
     prefix = 'builtin '
-    flags = '-lic'
+    flags = ['+m', '-lic']
   }
   const located = search === '' ? '' : `$(${search} 2>/dev/null)`
   const script =
     'for __td_exe in "$@"; do '
     + `${prefix}printf '__td__\\t%s\\t%s\\t%s\\n' "$__td_exe" "${located}" "$(${prefix}command -v -- "$__td_exe" 2>/dev/null)"; `
     + 'done'
-  return [shell, flags, script, 'triage-desk', ...names]
+  return [shell, ...flags, script, 'triage-desk', ...names]
 }
 
 /** Parses buildExecutableProbe output into `name → { located, commandV }`. */

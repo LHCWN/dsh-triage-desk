@@ -13,24 +13,22 @@
  */
 
 import { readFileSync } from 'node:fs'
+import { LOGIN_PROBE_RUNNER } from '../login-probe.js'
 import { LOOKUP_TIMEOUT_MS, MARKER, PUBLIC_HOSTS, TOKEN_VARIABLES, VARIABLES, probePrintf } from './credential.js'
 
 /**
  * A POSIX single-quoted word, like `shellQuote` of
  * `launcher/agent-command.js` (repeated because forge modules don't import
- * the launcher layer), but with an apostrophe written `'"'"'` rather than
- * `'\''`: the SSH host check
- * reaches the host as a single-quoted `sh -c` argument its login shell
- * parses, and fish reads `\'` inside single quotes as an escape (fish(1),
- * "Quotes"), which would end the quoting in the wrong place.
+ * the launcher layer).
  */
-const quote = (value) => "'" + String(value).split("'").join(`'"'"'`) + "'"
+const quote = (value) => "'" + String(value).split("'").join("'\\''") + "'"
 /** A PowerShell list of single-quoted strings. */
 const psList = (values) => values.map((value) => "'" + value + "'").join(', ')
 
 /**
  * The lookup's constants, from credential.js, so the scripts follow the
- * host's lookup, then the script's lines; a CRLF checkout (`.gitattributes`
+ * host's lookup, the probe runner the host's probes use too, then the
+ * script's lines; a CRLF checkout (`.gitattributes`
  * asks for LF) still gives single lines.
  */
 const POSIX_LINES = Object.freeze([
@@ -40,6 +38,7 @@ const POSIX_LINES = Object.freeze([
   'td_gc_marker=' + quote(MARKER),
   'td_gc_printf=' + quote(probePrintf()),
   'td_gc_timeout=' + LOOKUP_TIMEOUT_MS / 1000,
+  ...LOGIN_PROBE_RUNNER,
   ...readFileSync(new URL('./launch-credential.sh', import.meta.url), 'utf8').trimEnd().split(/\r?\n/),
 ])
 const POWERSHELL_LINES = Object.freeze([

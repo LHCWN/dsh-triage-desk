@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import path from 'node:path'
 import { test } from 'node:test'
+import { loginProbeCommand } from '../dev/fixtures/login-probes.mjs'
 import { lookupGitcodeCredential, normalizeHost, TOKEN_VARIABLES } from '../forges/gitcode/credential.js'
 import { createFetchTransport, USER_AGENT } from '../forges/gitcode/http.js'
 
@@ -51,7 +52,7 @@ test('the plugin\'s own environment wins over the login shell, which is asked on
   assert.deepEqual(where(session.found).source, { variable: 'GITCODE_TOKEN', where: 'process' }, 'a session token wins')
   const gui = await lookup({ shell: { GITCODE_TOKEN: 'from-profile' } })
   assert.deepEqual(where(gui.found), { token: 'from-profile', host: 'gitcode.com', source: { variable: 'GITCODE_TOKEN', where: 'shell' } })
-  assert.deepEqual(gui.argvs.map((argv) => argv.slice(0, 2)), [['/bin/bash', '-lic']])
+  assert.deepEqual(gui.argvs.map((argv) => loginProbeCommand(argv).slice(0, 3)), [['/bin/bash', '+m', '-lic']], 'through the probe runner')
   assert.ok(gui.argvs.every((argv) => !argv.join(' ').includes('from-profile')), 'no token in the argv')
 })
 

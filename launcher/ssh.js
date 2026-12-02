@@ -20,6 +20,19 @@ const environment = 'agent_names=' + shellQuote(SSH_AGENTS.map(({ id }) => id).j
   readFileSync(new URL('./ssh-environment.sh', import.meta.url), 'utf8')
 export const SSH_ALIAS = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/
 
+/**
+ * The remote command that runs `script` under sh. OpenSSH hands it to the
+ * user's login shell, which may be fish: inside single quotes fish reads
+ * `\\` and `\'` as escapes (fish(1), "Quotes", checked with fish 4.2), so
+ * a backslash in the script, or before `shellQuote`'s `'\''`, would change. Here
+ * an apostrophe is written `'"'"'` and a backslash `'\\'` (outside the
+ * quotes, where sh and fish both read `\\` as one backslash), so sh and fish
+ * pass the same script to `sh -c`. Every remote `sh -c` script goes through it.
+ */
+function remoteSh(script) {
+  return "sh -c '" + script.replace(/['\\]/g, (char) => (char === "'" ? `'"'"'` : `'\\\\'`)) + "'"
+}
+
 // OpenSSH resolves the connection settings when the user selects a named host.
 export async function configuredSshHosts(home = os.homedir()) {
   const directory = path.join(home, '.ssh')
@@ -72,7 +85,7 @@ export function sshAgentProbe(alias, forges = []) {
   const probe = environment + '\nfor agent in ' + SSH_AGENTS.map(({ id }) => id).join(' ') +
     '; do if agent_available "$agent"; then printf "__td_agent__%s\\n" "$agent"; fi; done' +
     (checks.length > 0 ? '\n' + checks.join('\n') : '')
-  return ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', alias, 'sh -c ' + shellQuote(probe)]
+  return ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', alias, remoteSh(probe)]
 }
 
 /**
@@ -101,7 +114,7 @@ function repositoryFolders(server) {
 export function sshRepositoryScan(server, forges = FORGE_LAUNCH) {
   const folders = repositoryFolders(server).map(shellQuote).join(' ')
   return ['ssh', '-T', '-o', 'BatchMode=yes', '--', server.alias,
-    'sh -c ' + shellQuote(forgeHostsAssignment(forges) + '\n' + scanScript + '\nscan_repositories ' + folders)]
+    remoteSh(forgeHostsAssignment(forges) + '\n' + scanScript + '\nscan_repositories ' + folders)]
 }
 
 function sshServerError(server, previous) {

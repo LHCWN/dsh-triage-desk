@@ -225,7 +225,9 @@ same account. They are looked for in:
 2. on macOS and Linux, your login shell (zsh on macOS, else `$SHELL`; fish and
    other non-POSIX shells fall back to `/bin/sh`, which reads `~/.profile`),
    so a DSH started from the dock or a desktop launcher sees the exports in
-   your shell profile;
+   your shell profile. The probe gets 8 seconds and runs as the launch
+   script's does (*Time limit* under *Launching from GitCode rows*), so it
+   never takes the terminal DSH was started from;
 3. on Windows, your user and then the system environment, so a `setx` made
    while DSH runs is found;
 4. the `gc` login file, `auth.json` in `GC_CONFIG_DIR` or `~/.config/gc` (also
@@ -639,12 +641,16 @@ that forge's tooling note.
   refused with the reason.
 - *Time limit.* The launch script's login-shell probe gets 8 seconds, as the
   host's does, so a login shell stuck in its rc files can't hold the agent
-  up. GNU or uutils `timeout` stops everything the rc files started; any
-  other `timeout` (macOS's or busybox's) is not used, and the script stops
-  the shell and every process it started itself. An interactive zsh or bash
-  probe runs with job control off (`+m`), so it never takes the terminal
-  from the agent that starts next. The SSH host check gets that time on top
-  of the agent scan's 15 seconds.
+  up: the script then stops the shell and every process it started, and a
+  command the rc files leave running in the background is stopped when the
+  probe ends (where `setsid` exists). Where
+  `setsid` exists (Linux), the probe runs in a session of its own without
+  the terminal, so an interactive bash or zsh can neither stop on the
+  terminal nor take it from the agent that starts next; on macOS the probe
+  is zsh with job control off (`+m`), which leaves the terminal alone.
+  `timeout` is not used: GNU's and uutils' run the probe in the
+  background, where an interactive bash stops on the terminal. The SSH host
+  check gets that time on top of the agent scan's 15 seconds.
 
 *Checked:* every read command the templates name, run against the live API
 (`npm run smoke:host:gitcode`), and the head of a fork pull request, public
@@ -1117,6 +1123,9 @@ configured commands, because the DSH app often starts with a minimal `PATH`:
 - **Linux**: the login shell from `$SHELL` when it is a POSIX-family shell,
   otherwise `/bin/sh`; bash is asked as an interactive login shell (`-lic`,
   `type -P`), so PATH setup in `~/.bashrc` (such as nvm) counts.
+- On both, the probe runs without the terminal DSH may have been started
+  from (in a session of its own where `setsid` exists, with job control off)
+  and is stopped, with the commands its rc files started, at its time limit.
 - **Windows**: PowerShell `Get-Command`, limited to applications and scripts.
   A command name with `[`, `]`, `*` or `?` is looked up literally in the same
   order instead (each `PATH` folder, the name as written when it has an

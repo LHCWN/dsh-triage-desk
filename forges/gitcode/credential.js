@@ -26,6 +26,7 @@
 
 import { createHash } from 'node:crypto'
 import path from 'node:path'
+import { loginProbe } from '../login-probe.js'
 import { DEFAULT_HOST } from './api.js'
 
 /** The token variables, in the order they are tried. */
@@ -72,12 +73,14 @@ export function normalizeHost(value) {
  * export from `.bashrc` (sourced by `.bash_profile`) after rc-file noise,
  * and dash 0.5 `-lc` an export from `.profile`; an unset variable prints an
  * empty field. zsh is not installed on the machine that verified this; it
- * gets the flags the executable probe verified with zsh 5.9.
+ * gets the flags the executable probe verified with zsh 5.9. `+m` and the
+ * runner (`../login-probe.js`) keep an interactive shell off a terminal DSH
+ * was started from, and stop it with what it started at the limit.
  */
 function shellProbe(shell) {
   const base = path.basename(String(shell || ''))
   const interactive = base === 'zsh' || base === 'bash'
-  return [shell, interactive ? '-lic' : '-lc', `${interactive ? 'builtin ' : ''}${probePrintf()}`]
+  return [shell, ...(interactive ? ['+m', '-lic'] : ['-lc']), `${interactive ? 'builtin ' : ''}${probePrintf()}`]
 }
 
 /**
@@ -160,9 +163,9 @@ function loginFileToken(auth, host) {
  */
 export async function lookupGitcodeCredential({ env, platform, runProcess, readFile, homedir, shell }) {
   const layers = [{ where: 'process', values: Object.fromEntries(VARIABLES.map((name) => [name, typeof env[name] === 'string' ? env[name].trim() : ''])) }]
-  const argv = platform === 'win32' ? windowsProbe() : shellProbe(shell)
+  const probe = platform === 'win32' ? { argv: windowsProbe(), timeoutMs: LOOKUP_TIMEOUT_MS } : loginProbe(shellProbe(shell), LOOKUP_TIMEOUT_MS)
   try {
-    const result = await runProcess(argv, { timeoutMs: LOOKUP_TIMEOUT_MS })
+    const result = await runProcess(probe.argv, { timeoutMs: probe.timeoutMs })
     layers.push(...parseProbe(result.stdout, platform === 'win32' ? null : 'shell'))
   } catch {
     // The probe could not run: the plugin's environment and the login file still count.

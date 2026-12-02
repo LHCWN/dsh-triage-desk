@@ -129,6 +129,19 @@ files `npm pack` ships and fails on a missing one.
   GitHub's and GitCode's), `normalizeSettings` (`forges.<id>`, each registered
   forge's block, plus the shared refresh, cache time and pull request rules),
   `REFRESH_SECONDS` and `TTL_MS`.
+- `forges/login-probe.js` — how a login-shell probe runs on macOS and
+  Linux: `LOGIN_PROBE_RUNNER` (`td_probe_run <seconds> <argv…>`, POSIX sh)
+  starts the probe under `setsid` where it exists, so an interactive bash
+  or zsh has no terminal to stop on or take, and after the limit kills it,
+  everything it started (`td_probe_kill_tree`, over `ps`) and its process
+  group; when the probe ends, its group (what its rc files left running),
+  and when the runner gets SIGTERM, SIGHUP or SIGINT, the probe first;
+  `timeout` is not used. `loginProbe(argv, timeoutMs)` wraps a host
+  probe's argv in `/bin/sh -c <runner>` and gives the host's timer a 2 s
+  grace past the runner's limit. The host's probes (`credential.js`'s
+  `shellProbe`, agent detection in `host/processes.js`) and the launcher
+  scripts' GitCode lookup (`launch-credential.js`) use it; bash and zsh also
+  get `+m`, which keeps a zsh on macOS (no `setsid`) off the terminal.
 - `forges/bots.js` — `namedBot(login, name)`, the name rule both adapters
   use to tell a bot: `bot`, `bots`, `robot` or `robots` as a whole word of
   the login (at its start or after `-`, `_` or `.`, at its end or before one
@@ -201,7 +214,7 @@ files `npm pack` ships and fails on a missing one.
   resetAt: null, ttlStretchedMs }` from the plugin's own count;
   `createGitcodeAccount`, `gitcodeForge`), `credential.js` (`lookupGitcodeCredential`: `GC_TOKEN`,
   `GITCODE_TOKEN`, `ATOMGIT_TOKEN` in the plugin's environment, then the
-  login shell (`shellProbe`) or the Windows user and machine environment
+  login shell (`shellProbe`, through `loginProbe`) or the Windows user and machine environment
   (`windowsProbe`, which writes UTF-8), then the `gc` login file, where either public host
   reads the other's login when it has none; `GC_HOST` (`normalizeHost`,
   which leaves port 443 out), whose host the lookup resolves with the credential, also when none is found; a
@@ -418,7 +431,8 @@ files `npm pack` ships and fails on a missing one.
     launched; presets apply only when no saved agent is valid);
   - `executable-probe.js` — `buildExecutableProbe` / `parseExecutableProbe` /
     `classifyProbeAnswer`: zsh `whence -p` and bash `type -P`, both under
-    `-lic`, other shells `command -v`; an alias to one absolute path resolves to
+    `+m -lic`, other shells `command -v` (the host runs it through
+    `loginProbe`, `forges/login-probe.js`); an alias to one absolute path resolves to
     it, other aliases and functions yield `reason: 'alias' | 'function'`;
   - `windows-shims.js` — `isWindowsShim(path, io?)`: true when a Windows
     `.exe`, or the target a symlink or junction resolves to, is in a known shim
@@ -437,7 +451,7 @@ files `npm pack` ships and fails on a missing one.
     (item tokens, `{number}` from the forge's parsed link when absent, section
     `{links}` block with per-forge headings for a group spanning forges, the
     tooling note, safe trimming);
-  - `ssh.js` — saved destination validation and OpenSSH staging and interactive launcher scripts (`buildSshScripts` and `buildSshShellScripts` take the forges' launch-environment lines, run on the SSH host before the agent or shell; `sshAgentProbe(alias, forges)` adds each forge's `credentialCheck`). The remote shell uses `ssh-repositories.sh` for the same bounded Git remote scan as
+  - `ssh.js` — saved destination validation and OpenSSH staging and interactive launcher scripts (`buildSshScripts` and `buildSshShellScripts` take the forges' launch-environment lines, run on the SSH host before the agent or shell; `sshAgentProbe(alias, forges)` adds each forge's `credentialCheck`). Every script sent as a remote `sh -c '…'` argument (the host check and the repository scan) is quoted by `remoteSh`, which writes an apostrophe `'"'"'` and a backslash `'\\'`, so a fish login shell, which reads `\\` and `\'` inside single quotes as escapes, passes sh the same script. The remote shell uses `ssh-repositories.sh` for the same bounded Git remote scan as
     Settings (`GET /triage-desk/clones?sshAlias=…`), which gets each forge's
     remote hosts as `forge_hosts` and prints `<repository key>\t<folder>`,
     including literal aliases of those hosts from the server's SSH config.
@@ -1145,6 +1159,10 @@ binding persist.
     self-hosted row refused, and the scripts every launch path writes
     (local POSIX, macOS, Windows, group, terminal, SSH) holding the lookup,
     never the token, with the token in no prompt, clipboard or answer.
+  - `test/ssh-quoting.test.js` — every script sent to an SSH host as
+    `sh -c '…'` (the repository scan, the host check with and without the
+    forges' credential lines) parses to the same single word under POSIX sh
+    and fish quoting rules, and holds its source files as written.
   - `test/fixture-privacy.test.js` — fails when any JSON file under
     `test/fixtures/` holds a credential, an email, an avatar URL or a person
     whose login or name is not a placeholder; the rules are in the test.
@@ -1189,13 +1207,19 @@ binding persist.
 - `dev/smoke-gitcode-launch.mjs` (`npm run smoke:gitcode`, also in the macOS
   CI job) runs GitCode's launch credential lookup in real launcher scripts
   (each POSIX shell and `awk` found, or PowerShell 5.1; a stuck login
-  shell under the system's `timeout`, a BSD-style one and the watchdog,
-  leaving no process behind, and a zsh probe in a pty, after which the
-  agent must own the terminal), the SSH host check under fish where fish
-  is installed, and the prompts'
+  shell stopped by the runner with `setsid`, without it and without `ps`,
+  leaving no process behind; and a bash and zsh probe in a pty, with the
+  system's and a GNU-style `timeout` on PATH, after which the agent must
+  own the terminal), the host's own lookup run from a host process in a
+  pty (`dev/fixtures/login-probes.mjs`), which must keep the terminal, the
+  SSH host check under fish where fish is installed, and the prompts'
   `curl` commands against a local raw server with a dummy token, recording
   the request bytes and every process's arguments. `dev/smoke-ssh.mjs` runs
-  GitCode's remote scan, credential and host check over the fake `ssh`.
+  GitCode's remote scan, credential and host check over the fake `ssh`, and
+  the repository scan under fish where fish is installed. `dev/smoke-launcher.mjs`
+  runs agent detection from a host process in a pty with a bash or zsh stuck
+  in its rc file: the probe stops at its limit, leaves no process and the
+  host keeps the terminal.
 - `dev/check-package.mjs` (`npm run check:package`) copies the files
   `npm pack` would ship into a temporary directory and imports the host
   entry from there, so a module missing from `files` fails with
