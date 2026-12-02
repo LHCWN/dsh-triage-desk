@@ -72,7 +72,10 @@ test('a row whose link its forge launches from no host of (a self-hosted GitCode
   const { store } = harness({
     fake: { sources: [fakeSource('org', 'team', { pulls: [fakePull('fake', 'team/app', 1), fakePull('fake', 'team/app', 2, { url: 'https://Code.Example.com/team/app/pulls/2' }),
       // A link on the forge's own host that its parser refuses blames no host: the launch says why.
-      fakePull('fake', 'team/app', 3, { url: 'https://forge.example/team' })] })] },
+      fakePull('fake', 'team/app', 3, { url: 'https://forge.example/team' }),
+      // The host keeps a port that is not the scheme's default, and drops one that is.
+      fakePull('fake', 'team/app', 4, { url: 'https://Code.Example.com:8443/team/app/pulls/4' }),
+      fakePull('fake', 'team/app', 5, { url: 'https://code.example.com:443/team/app/pulls/5' })] })] },
   })
   const snapshot = await store().cache.read(false)
   assert.deepEqual(items(snapshot).map((item) => [item.id, item.unsupportedHost]), [
@@ -80,6 +83,8 @@ test('a row whose link its forge launches from no host of (a self-hosted GitCode
     ['fake:pr:team/app#1', undefined],
     ['fake:pr:team/app#2', 'code.example.com'],
     ['fake:pr:team/app#3', undefined],
+    ['fake:pr:team/app#4', 'code.example.com:8443'],
+    ['fake:pr:team/app#5', 'code.example.com'],
   ])
 })
 

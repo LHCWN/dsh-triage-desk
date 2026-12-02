@@ -318,6 +318,13 @@ async function posixCredentialCases() {
       out = await run('a self-hosted GC_HOST with tokens in the environment', { env: { GC_HOST: 'git.example.com', GC_TOKEN: 'self-hosted-token', GITCODE_TOKEN: 'self-hosted-token' }, expect: '' })
       assert.match(out, /agent: no token/, tag + ': GITCODE_TOKEN is cleared for the agent' + out)
       assert.doesNotMatch(out, /agent: GC_TOKEN set/, tag + ': GC_TOKEN is cleared for the agent' + out)
+      // normalizeHost: port 443 is the host without it, for the token variables and the gc login alike.
+      out = await run('GC_HOST gitcode.com:443', { env: { GC_HOST: 'https://GitCode.com:443/', GC_TOKEN: 'env-gc-token' }, expect: 'env-gc-token' })
+      assert.match(out, /agent: token ok/, tag + ': gitcode.com:443 is the public host' + out)
+      for (const [setHost, saved] of [['git.example.com:443', 'git.example.com'], ['git.example.com', 'git.example.com:443']]) {
+        out = await run(`GC_HOST ${setHost} with a login saved for ${saved}`, { env: { GC_HOST: setHost }, files: { '.config/gc/auth.json': authJson(saved, 'self-hosted-token') }, expect: '' })
+        assert.match(out, /GC_HOST names a self-hosted GitCode \(git\.example\.com\)/, `${tag}: ${setHost} finds the login saved for ${saved}` + out)
+      }
       out = await run('a GC_HOST that is no host name', { env: { GC_HOST: 'localhost:8080', GC_TOKEN: 'env-gc-token', GITCODE_TOKEN: 'env-gitcode-token' }, expect: '' })
       assert.match(out, /agent: no token/, tag + out)
       assert.doesNotMatch(out, /agent: GC_TOKEN set/, tag + ': GC_TOKEN is cleared for the agent' + out)
@@ -473,6 +480,12 @@ async function powershellCases() {
   out = await runPowershell({ name: 'a self-hosted GC_HOST with tokens in the environment', env: { GC_HOST: 'git.example.com', GC_TOKEN: 'self-hosted-token', GITCODE_TOKEN: 'self-hosted-token' }, expect: '' })
   assert.match(out, /agent: no token/, 'GITCODE_TOKEN is cleared for the agent: ' + out)
   assert.doesNotMatch(out, /agent: GC_TOKEN set/, 'GC_TOKEN is cleared for the agent: ' + out)
+  out = await runPowershell({ name: 'GC_HOST gitcode.com:443', env: { GC_HOST: 'https://GitCode.com:443/', GC_TOKEN: 'env-gc-token' }, expect: 'env-gc-token' })
+  assert.match(out, /agent: token ok/, 'gitcode.com:443 is the public host: ' + out)
+  for (const [setHost, saved] of [['git.example.com:443', 'git.example.com'], ['git.example.com', 'git.example.com:443']]) {
+    out = await runPowershell({ name: `GC_HOST ${setHost} with a login saved for ${saved}`, env: { GC_HOST: setHost }, files: { '.config/gc/auth.json': authJson(saved, 'self-hosted-token') }, expect: '' })
+    assert.match(out, /self-hosted GitCode \(git\.example\.com\)/, `${setHost} finds the login saved for ${saved}: ` + out)
+  }
   out = await runPowershell({ name: 'a GC_HOST that is no host name', env: { GC_HOST: 'localhost:8080', GC_TOKEN: 'env-gc-token' }, expect: '' })
   assert.match(out, /agent: no token/, out)
   assert.doesNotMatch(out, /agent: GC_TOKEN set/, 'GC_TOKEN is cleared for the agent: ' + out)

@@ -23,9 +23,10 @@ $tdGcSource = 'none'
 $tdGcToken = ''
 $tdGcHost = & $tdGcFirst 'GC_HOST'
 if ($tdGcHost -eq '') { $tdGcHost = $tdGcPublic[0] } else {
-  # normalizeHost in credential.js: no host name, no credential.
+  # normalizeHost in credential.js: no host name, no credential; port 443 is left out.
   $tdGcHost = $tdGcHost.ToLowerInvariant() -replace '^https?://', '' -replace '/+\z', '' -replace '^www\.', ''
   if ($tdGcHost -cnotmatch '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{1,5})?\z') { $tdGcHost = '' }
+  $tdGcHost = $tdGcHost -replace ':443\z', ''
 }
 $tdGcIsPublic = $tdGcPublic -contains $tdGcHost
 if ($tdGcIsPublic) {
@@ -43,7 +44,9 @@ if ($tdGcHost -ne '' -and $tdGcToken -eq '') {
     $tdGcEntry = $null
     if ($tdGcAuth.hosts) {
       $tdGcEntry = $tdGcAuth.hosts.PSObject.Properties[$tdGcHost]
-      # loginFileToken in credential.js: a public host without a login reads the other public host's.
+      # loginFileToken in credential.js: a login saved for host:443 belongs to the host,
+      if (-not $tdGcEntry) { $tdGcEntry = $tdGcAuth.hosts.PSObject.Properties[$tdGcHost + ':443'] }
+      # and a public host without a login reads the other public host's.
       if (-not $tdGcEntry -and $tdGcIsPublic) {
         $tdGcOther = $tdGcPublic[1]
         if ($tdGcHost -eq $tdGcPublic[1]) { $tdGcOther = $tdGcPublic[0] }

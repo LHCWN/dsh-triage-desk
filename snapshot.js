@@ -163,7 +163,8 @@ const linkable = (item) => typeof item.url !== 'string' || webUrl(item.url) !== 
 /**
  * `item`, with `unsupportedHost` when its link is on a web host its forge's
  * launch module parses no link of (a self-hosted GitCode's, `GC_HOST`): that
- * host, so the panel disables the row's launch and says why. The launch
+ * host, with its port unless it is the scheme's default (`URL.host`), so the
+ * panel disables the row's launch and says why. The launch
  * route refuses such a row by the same `parseUrl`. A link the forge refuses
  * on one of its own hosts is not marked: its host is not the reason.
  */
@@ -173,7 +174,7 @@ function withLaunchHost(item, adapter) {
   if (url === null) return item
   // Whether the forge parses a plain repository link on that host.
   const ownHost = adapter.parseUrl(`${url.protocol}//${url.host}/owner/repo`) !== null
-  return ownHost ? item : { ...item, unsupportedHost: url.hostname }
+  return ownHost ? item : { ...item, unsupportedHost: url.host }
 }
 
 /**

@@ -28,12 +28,14 @@
  *     (issue #138);
  *   - the executable probe finds names and relative paths with `[` and `]`
  *     as written, and reports a name with `*` or `?` missing, never a decoy
- *     file its wildcard reading would match (issue #151).
+ *     file its wildcard reading would match (issue #151);
+ *   - the executable probe finds an agent whose name and folder are outside
+ *     the console's code page: its output is UTF-8 (issue #153).
  *
  * Run with `npm run smoke:windows`. Not shipped in the npm package.
  */
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { promises as fs, existsSync, realpathSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -532,6 +534,39 @@ await check('the literal lookup of a name with [ ] picks the file Get-Command pi
   for (const { literal, plain, output } of runs) assert.deepEqual(literal, plain, output)
   const { located } = runs[0]
   assert.ok(located.order && located.case && located['run.py'] && located.noext, 'Get-Command found the plain names')
+})
+
+// powershell.exe writes piped output in the console's code page (437 on
+// the CI runner), so unless the probe sets UTF-8 output a name or folder
+// outside it comes back garbled and the agent shows as missing. The probe
+// runs through the host's own process runner, over a real subprocess.
+await check('the Windows executable probe finds an agent whose name and folder are not ASCII', async () => {
+  const dir = path.join(root, '\u5DE5\u5177 O\u2019Brien \u00FC')
+  await fs.mkdir(dir, { recursive: true })
+  const name = 'td-o\u2019brien-\u00FC-\u5DE5'
+  const agent = path.join(dir, name + '.cmd')
+  await fs.writeFile(agent, '@echo off\r\n')
+  // Windows names it `Path`; a second `PATH` key would leave which one wins to chance.
+  const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') || 'Path'
+  const env = { ...process.env, [pathKey]: dir + path.delimiter + (process.env[pathKey] || '') }
+  const ctx = {
+    subprocess: {
+      spawn: ({ argv, cwd }) => {
+        const child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+        return {
+          stdout: child.stdout,
+          stderr: child.stderr,
+          done: new Promise((resolve) => child.on('close', (exitCode) => resolve({ exitCode }))),
+          terminate: () => child.kill(),
+        }
+      },
+    },
+  }
+  const { found, ok } = await createProcesses({ ctx, settings: { cwd: root }, platform: 'win32' }).locateExecutables([name], 60_000)
+  assert.equal(ok, true)
+  const located = found.get(name)?.path
+  assert.ok(located, 'found by its name: ' + JSON.stringify([...found]))
+  assert.equal(realpathSync.native(located), realpathSync.native(agent))
 })
 
 // Issue #138: cmd.exe would run `&` in a path without spaces (`md,x` is
