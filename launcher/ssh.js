@@ -6,6 +6,7 @@ import { AGENT_PRESETS } from './agents.js'
 import { agentExecutable, shellQuote } from './agent-command.js'
 import { environmentLines } from './common.js'
 import { FORGE_LAUNCH, repoKey } from './forges.js'
+import { LOGIN_PROBE_RUNNER } from '../forges/login-probe.js'
 import { PASTE_WRAPPER_PY, sanitizePastePrompt } from './paste-wrapper.js'
 
 // Remote presets run the installed program by name, independent of any local
@@ -16,7 +17,10 @@ const scanScript = readFileSync(new URL('./ssh-repositories.sh', import.meta.url
 const selectFolder = readFileSync(new URL('./ssh-select-folder.sh', import.meta.url), 'utf8')
 const selectAgent = readFileSync(new URL('./ssh-select-agent.sh', import.meta.url), 'utf8')
 
+/** How long each remote profile probe of ssh-environment.sh may take, in seconds. */
+export const SSH_PROFILE_LIMIT_S = 5
 const environment = 'agent_names=' + shellQuote(SSH_AGENTS.map(({ id }) => id).join(' ')) + '\n' +
+  'td_profile_limit=' + SSH_PROFILE_LIMIT_S + '\n' + LOGIN_PROBE_RUNNER.join('\n') + '\n' +
   readFileSync(new URL('./ssh-environment.sh', import.meta.url), 'utf8')
 export const SSH_ALIAS = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/
 

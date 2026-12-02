@@ -4,7 +4,7 @@
  */
 
 import path from 'node:path'
-import { DISCOVERABLE_AGENTS, SSH_AGENTS, sshAgentProbe, agentExecutable, isWindowsShim } from '../launcher.js'
+import { DISCOVERABLE_AGENTS, SSH_AGENTS, SSH_PROFILE_LIMIT_S, sshAgentProbe, agentExecutable, isWindowsShim } from '../launcher.js'
 import { LaunchError } from './errors.js'
 
 const DETECTION_CACHE_MS = 120_000
@@ -22,10 +22,12 @@ export async function probeRemoteAgents(alias, runProcess) {
  * never a value).
  */
 export async function probeRemoteHost(alias, runProcess, forges = []) {
-  // The agent scan keeps its 15 s; each credential check bounds its own probe
-  // on the host (GitCode's: 8 s, LOOKUP_TIMEOUT_MS) and gets that time on top.
+  // The agent scan gets 15 s plus one remote profile probe's limit: the two
+  // probes may take up to that limit each, after the connect (up to 8 s). Each
+  // credential check bounds its own probe on the host (GitCode's: 8 s,
+  // LOOKUP_TIMEOUT_MS) and gets that time on top.
   const checks = forges.filter((forge) => typeof forge.credentialCheck === 'function').length
-  const result = await runProcess(sshAgentProbe(alias, forges), { timeoutMs: 15000 + checks * CREDENTIAL_CHECK_MS })
+  const result = await runProcess(sshAgentProbe(alias, forges), { timeoutMs: 15000 + SSH_PROFILE_LIMIT_S * 1000 + checks * CREDENTIAL_CHECK_MS })
   if (result.code !== 0 || result.timedOut) throw new LaunchError('scan-failed', result.stderr?.trim() || 'SSH connection failed')
   const found = new Set(result.stdout.split(/\r?\n/))
   const credentials = {}
