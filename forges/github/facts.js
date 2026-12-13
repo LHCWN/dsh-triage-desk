@@ -15,6 +15,7 @@ export function checksFromRollup(rollup) {
   }
   const contexts = (rollup.contexts && rollup.contexts.nodes) || []
   const failing = []
+  let scheduledFailures = 0
   let pending = 0
   for (const context of contexts) {
     if (context === null || context === undefined) continue
@@ -22,6 +23,7 @@ export function checksFromRollup(rollup) {
       const conclusion = context.conclusion
       if (['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'].includes(conclusion)) {
         failing.push({ name: context.name || 'check', url: context.detailsUrl || null })
+        if (context.checkSuite?.workflowRun?.event === 'schedule') scheduledFailures += 1
       } else if (context.status !== 'COMPLETED') {
         pending += 1
       }
@@ -41,7 +43,12 @@ export function checksFromRollup(rollup) {
   else if (pending > 0) state = 'pending'
   const contextsInfo = rollup.contexts || {}
   const truncated = Boolean(contextsInfo.pageInfo && contextsInfo.pageInfo.hasNextPage)
-  return { state, failing, pending, total: (contextsInfo.totalCount || contexts.length), truncated }
+  const checks = { state, failing, pending, total: (contextsInfo.totalCount || contexts.length), truncated }
+  // A partial rollup can hide a failure with a different trigger.
+  if (scheduledFailures > 0 && scheduledFailures === failing.length
+    && contextsInfo.pageInfo?.hasNextPage === false && contextsInfo.totalCount === contexts.length
+    && contexts.every(Boolean)) checks.scheduledOnly = true
+  return checks
 }
 
 function labelsOf(node) {

@@ -80,7 +80,9 @@ export function formatToolText(snapshot, wanted, now = Date.now()) {
     for (const item of items) {
       printed += 1
       const number = item.kind === 'branch' ? item.ref : `#${item.number}`
-      const label = item.kind === 'branch' ? 'branch checks' : item.title
+      // The tool has no panel locale, so include both translations for this reason.
+      const label = item.kind !== 'branch' ? item.title
+        : item.reason === 'scheduled-run-failed' ? 'scheduled run failed / 定时运行失败' : 'branch checks'
       const tag = item.source ? `[${sourceLabel(item.source)}] ` : ''
       lines.push(`- ${tag}${item.repo} ${number} — ${label} [${item.reason}] ${item.url}`)
     }

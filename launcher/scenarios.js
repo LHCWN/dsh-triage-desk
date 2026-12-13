@@ -40,6 +40,7 @@ export const SCENARIO_REASON_LABELS = {
   mentioned: 'I was mentioned',
   'checks-failing': 'checks are failing',
   'branch-checks-failing': 'branch checks are failing',
+  'scheduled-run-failed': 'scheduled run failed',
   'assigned-to-you': 'assigned to me',
   'new-unassigned': 'new unassigned issue',
 }
