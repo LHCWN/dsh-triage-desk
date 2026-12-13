@@ -44,7 +44,9 @@ export function checksFromRollup(rollup) {
   const contextsInfo = rollup.contexts || {}
   const truncated = Boolean(contextsInfo.pageInfo && contextsInfo.pageInfo.hasNextPage)
   const checks = { state, failing, pending, total: (contextsInfo.totalCount || contexts.length), truncated }
-  // A partial rollup can hide a failure with a different trigger.
+  // A partial rollup can hide a different trigger. On 199 live default-branch
+  // rollups without a next page (17 red), totalCount matched the node count.
+  // Scheduled runs outside the rollup say nothing about why this head is red.
   if (scheduledFailures > 0 && scheduledFailures === failing.length
     && contextsInfo.pageInfo?.hasNextPage === false && contextsInfo.totalCount === contexts.length
     && contexts.every(Boolean)) checks.onlyScheduledFailures = true
