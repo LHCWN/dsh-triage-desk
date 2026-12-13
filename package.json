@@ -1,6 +1,6 @@
 {
   "name": "dsh-triage-desk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Triage inbox for GitHub and GitCode: reviews waiting on you, merge-ready pull requests, failing CI, new or assigned issues, and editable terminal launch scenarios for Claude Code, Codex, and other coding agents.",
   "exports": {

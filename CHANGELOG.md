@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased
+## [0.3.0](https://github.com/LHCWN/dsh-triage-desk/releases/tag/v0.3.0) — 2026-12-13
 
 ### Added
 
-- Under *CI is failing*, the panel and `triage_desk` identify GitHub default branches where every failed check came from a scheduled run. Incomplete check lists keep the usual branch reason.
+- Under *CI is failing*, a GitHub default branch shows *scheduled run failed* when GitHub lists all checks on the head commit and every failure comes from a scheduled workflow. The panel uses your language and `triage_desk` includes both English and Chinese. Mixed or incomplete results keep the usual *red branch* label. [#166](https://github.com/LHCWN/dsh-triage-desk/pull/166)
 
 ### Fixed
 
-- On DSH 0.2.3 and later, including 0.3, the Triage page and Settings load again instead of failing with *HTTP 400*. DSH removed the request check the plugin's routes called; the web server now admits requests itself, and DSH 0.2.2 is asked through `connection.admit`. The supported range is now DSH `0.2.2-rc.2` up to `0.3.x`.
+- Fixed the *HTTP 400* error that prevented Triage and Settings from loading on DSH 0.2.3 and 0.3.x. Triage Desk supports DSH `0.2.2-rc.2` through `0.3.x`. After updating the plugin, restart DSH and refresh the page. [#164](https://github.com/LHCWN/dsh-triage-desk/pull/164)
 
 ## [0.2.0](https://github.com/LHCWN/dsh-triage-desk/releases/tag/v0.2.0) — 2026-12-02
 
