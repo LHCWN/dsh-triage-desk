@@ -141,8 +141,11 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
   you (or a configured self alias) authored within the last week. The panel
   and `triage_desk` say *scheduled run failed* on a default branch only when
   all checks fit in the 20 contexts read from GitHub's commit rollup and
-  every failing check came from a scheduled workflow. A failed run outside
-  the rollup does not add a row.
+  every failing check came from a scheduled workflow. The panel uses the
+  selected language. The tool prints `scheduled run failed / 定时运行失败`
+  with the reason code `scheduled-run-failed`. Mixed failures, unknown
+  triggers and incomplete lists keep the usual branch reason. A failed
+  run outside the rollup does not add a row.
 - **New in your repositories**: **unassigned** issues opened in the last 30 days
   in repositories you maintain, styled quieter; they do not inflate the attention
   counter. Issues with an assignee are either your action (assigned to you, under
@@ -1650,7 +1653,8 @@ npm pack --dry-run   # inspect what goes into the tarball
 npm publish          # unscoped public package
 ```
 
-Bump `version` in `package.json` and add a matching section to `CHANGELOG.md`.
+Keep the version in `package.json` and `package-lock.json` in sync and add a
+matching dated section to `CHANGELOG.md`.
 
 A release candidate (`X.Y.Z-rc.N`) is published under the `next` dist-tag so
 `latest` stays on the stable version: `npm publish --tag next`, with the GitHub
