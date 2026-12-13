@@ -2120,6 +2120,16 @@ const inbox = (overrides = {}) => ({
   ],
   ...(overrides.status ? { status: overrides.status } : {}),
 })
+{
+  const branch = { ...branchItem, defaultBranch: true, checks: { state: 'failure', total: 1, failing: [{ name: 'test' }] } }
+  const snapshotPayload = inbox({ ci: [{ ...branch, reason: 'scheduled-run-failed' }] })
+  for (const [lang, label] of [['en', 'scheduled run failed'], ['zh', '定时运行失败']]) {
+    const harness = settingsHarness({ snapshotPayload, t: dictionaryT(lang) })
+    await harness.flush()
+    assert.ok(harness.text().includes(label), lang + ' names the scheduled run on the CI row')
+  }
+}
+
 // GitCode next to GitHub: its group and the viewer's GitCode account as
 // sources, a row in cann/ops-nn (a pull request, or an issue, which reads no
 // checks), and an inbox naming both forges.

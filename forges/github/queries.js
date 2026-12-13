@@ -256,7 +256,10 @@ fragment BranchRepo on Repository {
             pageInfo { hasNextPage }
             nodes {
               __typename
-              ... on CheckRun { name status conclusion detailsUrl }
+              ... on CheckRun {
+                name status conclusion detailsUrl
+                checkSuite { workflowRun { event } }
+              }
               ... on StatusContext { context state targetUrl }
             }
           }

@@ -179,6 +179,22 @@ test('the branch window is measured from the now argument, without reading the c
   })
 })
 
+test('only the default branch names a scheduled failure when two branches share a head', () => {
+  const checks = {
+    state: 'failure', failing: [{ name: 'nightly', url: null }], pending: 0,
+    total: 1, truncated: false, onlyScheduledFailures: true,
+  }
+  const branches = ['main', 'feature'].map((ref) => ({
+    id: `acme@acme/app@${ref}`, repo: 'acme/app', ref, isDefault: ref === 'main',
+    commit: 'abc', committedAt: '2026-01-07T12:00:00Z', author: 'me',
+    url: `https://forge.example/acme/app/tree/${ref}`, checks, viewerMaintains: false,
+  }))
+  const { ci } = classify(facts({ branches }), SETTINGS, NOW)
+  assert.deepEqual(Object.fromEntries(ci.map((row) => [row.ref, row.reason])), {
+    main: 'scheduled-run-failed', feature: 'branch-checks-failing',
+  })
+})
+
 test('a new head after my review asks for a re-review; an author reply does too', () => {
   const myReview = { author: person('me'), state: 'commented', at: '2026-01-05T10:00:00Z', commit: 'old-sha' }
   const sections = classify(facts({

@@ -138,7 +138,11 @@ The **Reviews** tab groups the three review queues. Select a group to filter fur
 - **CI is failing**: red checks on your PRs and on branches, in personal and
   organization repositories: a red default branch of a repository you administer
   or maintain, and any red branch (the default one included) whose latest commit
-  you (or a configured self alias) authored within the last week.
+  you (or a configured self alias) authored within the last week. The panel
+  and `triage_desk` say *scheduled run failed* on a default branch only when
+  all checks fit in the 20 contexts read from GitHub's commit rollup and
+  every failing check came from a scheduled workflow. A failed run outside
+  the rollup does not add a row.
 - **New in your repositories**: **unassigned** issues opened in the last 30 days
   in repositories you maintain, styled quieter; they do not inflate the attention
   counter. Issues with an assignee are either your action (assigned to you, under

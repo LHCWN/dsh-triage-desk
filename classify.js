@@ -94,6 +94,7 @@ export const NEW_ISSUE_WINDOW_DAYS = 30
  * @property {number} pending
  * @property {number} total
  * @property {boolean} truncated
+ * @property {boolean} [onlyScheduledFailures]  All failing checks came from scheduled runs.
  *
  * @typedef {'conflict' | 'checks' | 'approvals' | 'changes-requested' | 'discussions'
  *   | 'draft' | 'behind' | 'missing-branch' | 'dependencies' | 'policy'} MergeGate
@@ -537,7 +538,7 @@ export function classifyForges(forges, settings, now) {
       author: { login: branch.author || 'unknown', name: null, isBot: false, avatarUrl: null },
       createdAt: null,
       updatedAt: branch.committedAt,
-      reason: 'branch-checks-failing',
+      reason: branch.isDefault && branch.checks.onlyScheduledFailures ? 'scheduled-run-failed' : 'branch-checks-failing',
       reasonDetail: branch.isDefault && maintains
         ? 'default branch of a repository you administer'
         : 'branch you pushed in the last week',

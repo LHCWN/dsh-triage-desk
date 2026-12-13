@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, mock, test } from 'node:test'
 import { SECTION_IDS } from '../classify.js'
+import { formatToolText } from '../host/tool-text.js'
 import { normalizeSettings } from '../settings.js'
 import {
   aliasOf,
@@ -75,6 +76,54 @@ test('every section: review, rereview, feedback, merge, respond, ci and issues',
   assert.deepEqual(result.snapshot.sections.map((section) => section.id), SECTION_IDS)
   for (const section of result.snapshot.sections) assert.ok(section.items.length > 0, `${section.id} has an item`)
   assertPinned('every-section', result)
+})
+
+const run = (event, conclusion = 'FAILURE') => ({
+  __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion,
+  checkSuite: { workflowRun: event ? { event } : null },
+})
+
+async function branchSnapshot(nodes, extra = {}) {
+  const main = myBranch('main')
+  main.target.statusCheckRollup.contexts = { nodes, totalCount: nodes.length, pageInfo: { hasNextPage: false }, ...extra }
+  const { snapshot } = await build({
+    branches: (login, _vars, spec) => {
+      assert.match(spec.argv.join(' '), /checkSuite\s*\{\s*workflowRun\s*\{\s*event\b/)
+      return ok(repoPage(login, [{ nameWithOwner: 'me/app', defaultBranchRef: main }]))
+    },
+  })
+  return snapshot
+}
+
+test('only scheduled failures on the default branch get a distinct CI reason, even with a green push', async () => {
+  const snapshot = await branchSnapshot([run('schedule'), run('push', 'SUCCESS'), run('schedule', 'TIMED_OUT')])
+  const rows = snapshot.sections.find((section) => section.id === 'ci').items
+  assert.deepEqual(rows.map((row) => [row.ref, row.reason]), [['main', 'scheduled-run-failed']])
+})
+
+test('a red branch keeps the usual reason when failures are mixed, unknown or incompletely listed', async () => {
+  const scheduled = run('schedule')
+  for (const [label, nodes, extra] of [
+    ['push also failed', [scheduled, run('push')]],
+    ['non-Actions failure', [scheduled, run(null)]],
+    ['failing status', [scheduled, { __typename: 'StatusContext', state: 'ERROR', context: 'external' }]],
+    ['no visible failure', [run('schedule', 'SUCCESS')]],
+    ['more pages', [scheduled], { pageInfo: { hasNextPage: true } }],
+    ['missing node', [scheduled, null]],
+    ['short list', [scheduled], { totalCount: 2 }],
+  ]) {
+    const snapshot = await branchSnapshot(nodes, extra)
+    const rows = snapshot.sections.find((section) => section.id === 'ci').items
+    assert.deepEqual(rows.map((row) => row.reason), ['branch-checks-failing'], label)
+  }
+})
+
+test('triage_desk names a failed scheduled run and keeps the usual text for a failed push', async () => {
+  const ci = new Set(['ci'])
+  const scheduled = formatToolText(await branchSnapshot([run('schedule')]), ci)
+  assert.match(scheduled, /me\/app main — scheduled run failed \/ 定时运行失败 \[scheduled-run-failed\]/)
+  const push = formatToolText(await branchSnapshot([run('push')]), ci)
+  assert.match(push, /me\/app main — branch checks \[branch-checks-failing\]/)
 })
 
 test('a bot\'s comment, thread comment or comment-only review on my pull request is no feedback', async () => {
