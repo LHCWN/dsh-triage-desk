@@ -67,7 +67,7 @@ const ctx = {
       return () => {}
     },
   },
-  connection: { requestRejection: () => undefined },
+  connection: { admit: () => ({ peer: {} }) },
   subprocess: { resolveExecutable: async (command) => command, spawn: fakeSpawn },
   tools: {
     register: (definition) => {

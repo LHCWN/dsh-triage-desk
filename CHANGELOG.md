@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- On DSH 0.2.3 and later, including 0.3, the Triage page and Settings load again instead of failing with *HTTP 400*. DSH removed the request check the plugin's routes called; the web server now admits requests itself, and DSH 0.2.2 is asked through `connection.admit`. The supported range is now DSH `0.2.2-rc.2` up to `0.3.x`.
+
 ## [0.2.0](https://github.com/LHCWN/dsh-triage-desk/releases/tag/v0.2.0) — 2026-12-02
 
 ### Added

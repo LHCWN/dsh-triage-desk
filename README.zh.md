@@ -37,7 +37,7 @@
 
 ## 环境要求
 
-- DeepSeek Harness `0.2.2-rc.2` 或更高版本。
+- DeepSeek Harness `0.2.2-rc.2` 或更高版本，最高支持 `0.3.x`。
 - **GitHub** 或 **GitCode（AtomGit）** 账号，或两者都有。在设置 → **连接**中连接其中一个或两个；收件箱及其文字会跟随你连接的平台。不支持 GitLab、Bitbucket、Gitea 及其他代码托管平台。
   - **GitHub**：已安装并登录 GitHub CLI（`gh auth login`）。私有仓库需要 `gh auth login` 通常会授予的 `repo` 权限范围。设置中会显示连接状态，并提供**登录 GitHub**按钮。
   - **GitCode**：具有只读权限的个人访问令牌（[三个步骤](#gitcodeatomgit)）。不需要 `gh`：只连接 GitCode 时，会直接略过 GitHub，不显示警告。

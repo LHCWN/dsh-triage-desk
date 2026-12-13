@@ -525,8 +525,12 @@ Useful route boundaries: `GET /triage-desk/snapshot`, `POST /triage-desk/launch`
 `GET|POST /triage-desk/connections/gitcode` (the GitCode card: GET answers the
 known state, checking once when there is none; POST looks the token up again
 and checks it), `POST /triage-desk/ssh/check` (the SSH host check: `alias`
-and the forges in use as `forges`; it answers `agents` and `credentials`). Custom routes are fenced
-with `ctx.connection.requestRejection`.
+and the forges in use as `forges`; it answers `agents` and `credentials`). DSH 0.2.3
+and later admit each request in the web server (a route's default `auth` is
+`required`) and pass its Peer to the route. DSH 0.2.2 passes none for an HTTP
+request, so the route calls `ctx.connection.admit` itself and answers with its
+rejection status. Only a Peer (it has a `principal`) serves a request; an
+`admit` answer with neither a Peer nor a status is a 403.
 
 ## Forge adapters
 
