@@ -59,6 +59,7 @@ const captured = {
   tool: null,
   prompt: null,
   fence: null,
+  admission: null,
   edits: [],
   opens: [],
   gitCalls: [],
@@ -229,7 +230,9 @@ const ctx = {
     },
   },
   // DSH's `connection.admit`, the one request check every supported host has.
-  connection: { admit: () => (captured.fence ? { rejection: captured.fence } : { peer: {} }) },
+  connection: {
+    admit: () => captured.admission ?? (captured.fence ? { rejection: captured.fence } : { peer: {} }),
+  },
   subprocess: {
     resolveExecutable: async (command) => {
       if (captured.ghMissing && /(^|\/)gh$/.test(command)) throw new Error('not found')
@@ -1602,11 +1605,36 @@ await recordAsync('routes are fenced before doing any work', async () => {
 // request carries less than the one the host authenticated.
 await recordAsync('routes serve a request the web server already admitted', async () => {
   captured.fence = 401
-  const config = await callHandler('/triage-desk/config', 'GET', undefined, captured.routes, {})
+  const peer = { principal: { kind: 'owner' } }
+  const config = await callHandler('/triage-desk/config', 'GET', undefined, captured.routes, peer)
   assert.equal(config.statusCode, 200, config.body)
-  const snapshot = await captured.routes.get('/triage-desk/snapshot').resource(new Request('http://127.0.0.1/triage-desk/snapshot'), {})
+  const snapshot = await captured.routes.get('/triage-desk/snapshot').resource(new Request('http://127.0.0.1/triage-desk/snapshot'), peer)
   assert.equal(snapshot.status, 200)
   captured.fence = null
+})
+
+// Only a Peer skips the check: a host that hands a route something else as its
+// next argument has not admitted the request.
+await recordAsync('routes still check a request that comes without a Peer', async () => {
+  captured.fence = 401
+  for (const other of [{}, new AbortController().signal, () => {}]) {
+    const config = await callHandler('/triage-desk/config', 'GET', undefined, captured.routes, other)
+    assert.equal(config.statusCode, 401)
+    const snapshot = await captured.routes.get('/triage-desk/snapshot').resource(new Request('http://127.0.0.1/triage-desk/snapshot'), other)
+    assert.equal(snapshot.status, 401)
+  }
+  captured.fence = null
+})
+
+await recordAsync('routes refuse an admission that names neither a Peer nor a status', async () => {
+  for (const answer of [Promise.resolve({ rejection: 401 }), {}]) {
+    captured.admission = answer
+    const config = await callHandler('/triage-desk/config', 'GET')
+    assert.equal(config.statusCode, 403)
+    const snapshot = await captured.routes.get('/triage-desk/snapshot').resource(new Request('http://127.0.0.1/triage-desk/snapshot'))
+    assert.equal(snapshot.status, 403)
+  }
+  captured.admission = null
 })
 
 assert.ok(captured.prompt && typeof captured.prompt.text === 'string')
