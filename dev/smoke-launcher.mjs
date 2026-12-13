@@ -1238,7 +1238,7 @@ async function withPlatformHost(platform, spawn, callback, config = {}, { disk =
     logger: () => ({ info() {}, warn() {}, error() {} }),
     effect: (fn) => fn(),
     webServer: { register: (route) => { routes.set(route.path, route); return () => {} } },
-    connection: { requestRejection: () => undefined },
+    connection: { admit: () => ({ peer: {} }) },
     subprocess: {
       spawn: (spec) => spawn(spec, handle),
       resolveExecutable: async (name) => name,
@@ -2298,7 +2298,7 @@ await checkAsync('auto clone roots keep existing defaults beside discovered root
       logger: () => ({ info() {}, warn() {}, error() {} }),
       effect: (fn) => fn(),
       webServer: { register: (route) => { routes.set(route.path, route); return () => {} } },
-      connection: { requestRejection: () => undefined },
+      connection: { admit: () => ({ peer: {} }) },
       subprocess: { spawn: () => { throw new Error('no subprocess expected') }, resolveExecutable: async (name) => name },
       tools: { register() {} },
       systemPrompt: { section() {} },

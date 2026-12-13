@@ -254,6 +254,14 @@ export function apply(ctx, config = {}) {
   }
 
   /**
+   * The status refusing a route request, or undefined to serve it. DSH 0.2.3
+   * and later admit a request in the web server before the route runs and pass
+   * its `peer`; 0.2.2 passes none for an HTTP request, so the route asks
+   * `connection` itself.
+   */
+  const rejectionOf = (request, peer) => (peer === undefined ? ctx.connection.admit(request).rejection : undefined)
+
+  /**
    * Registers an exact host route. Every route gets the same connection fence
    * and a 405 with an `allow` header for other methods before `handler` runs.
    * `handler(req, res, wiring)` gets the wiring current when the request
@@ -265,8 +273,8 @@ export function apply(ctx, config = {}) {
         ctx.webServer.register({
           kind: 'exact',
           path: routePath,
-          handler: async (req, res) => {
-            const rejection = ctx.connection.requestRejection(req)
+          handler: async (req, res, peer) => {
+            const rejection = rejectionOf(req, peer)
             if (rejection !== undefined) {
               res.statusCode = rejection
               res.end()
@@ -303,9 +311,9 @@ export function apply(ctx, config = {}) {
       ctx.webServer.register({
         kind: 'exact',
         path: SNAPSHOT_PATH,
-        resource: async (request) => {
+        resource: async (request, peer) => {
           const { cache, settings } = host
-          const rejection = ctx.connection.requestRejection({ headers: request.headers })
+          const rejection = rejectionOf({ headers: request.headers }, peer)
           if (rejection !== undefined) return new Response(null, { status: rejection })
           let force = false
           try {

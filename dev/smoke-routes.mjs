@@ -228,7 +228,8 @@ const ctx = {
       return () => {}
     },
   },
-  connection: { requestRejection: () => captured.fence || undefined },
+  // DSH's `connection.admit`, the one request check every supported host has.
+  connection: { admit: () => (captured.fence ? { rejection: captured.fence } : { peer: {} }) },
   subprocess: {
     resolveExecutable: async (command) => {
       if (captured.ghMissing && /(^|\/)gh$/.test(command)) throw new Error('not found')
@@ -275,7 +276,7 @@ apply(ctx, {
   defaultScenario: 'link',
 })
 
-async function callHandler(routePath, method, body, routes = captured.routes) {
+async function callHandler(routePath, method, body, routes = captured.routes, peer) {
   const route = routes.get(routePath.split('?')[0])
   if (!route || typeof route.handler !== 'function') throw new Error('missing route ' + routePath)
   const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))])
@@ -283,7 +284,7 @@ async function callHandler(routePath, method, body, routes = captured.routes) {
   req.url = routePath
   req.headers = {}
   const res = fakeResponse()
-  await route.handler(req, res)
+  await route.handler(req, res, peer)
   return res
 }
 
@@ -1591,6 +1592,20 @@ await recordAsync('routes are fenced before doing any work', async () => {
   assert.equal(prompt.statusCode, 401)
   const agents = await callHandler('/triage-desk/agents/find', 'POST', {})
   assert.equal(agents.statusCode, 401)
+  const snapshot = await captured.routes.get('/triage-desk/snapshot').resource(new Request('http://127.0.0.1/triage-desk/snapshot'))
+  assert.equal(snapshot.status, 401)
+  captured.fence = null
+})
+
+// DSH 0.2.3 and later admit a request in the web server and pass its Peer to
+// the route. Asking again could refuse what the host accepted: the route's
+// request carries less than the one the host authenticated.
+await recordAsync('routes serve a request the web server already admitted', async () => {
+  captured.fence = 401
+  const config = await callHandler('/triage-desk/config', 'GET', undefined, captured.routes, {})
+  assert.equal(config.statusCode, 200, config.body)
+  const snapshot = await captured.routes.get('/triage-desk/snapshot').resource(new Request('http://127.0.0.1/triage-desk/snapshot'), {})
+  assert.equal(snapshot.status, 200)
   captured.fence = null
 })
 

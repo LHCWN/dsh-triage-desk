@@ -1233,7 +1233,7 @@ function hostCtx(fake) {
         return () => {}
       },
     },
-    connection: { requestRejection: () => undefined },
+    connection: { admit: () => ({ peer: {} }) },
     tools: {
       register: (definition) => {
         captured.tool = definition
