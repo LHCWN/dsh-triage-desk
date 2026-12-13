@@ -369,7 +369,9 @@ files `npm pack` ships and fails on a missing one.
   - `reviews` include the viewer's latest review: GitHub reads it outside the
     reviews window. A team request's `member` is set by the adapter: GitHub
     trusts its `review-requested:` search for a team its membership read
-    missed. `branches` lists only failing branches.
+    missed. `branches` lists only failing branches. For GitHub default branches
+    the adapter sets `checks.onlyScheduledFailures` when the rollup lists all
+    contexts and every failure came from a scheduled workflow.
   - `checks.state` adds `unknown` to `success`, `failure`, `pending`, `none`:
     the forge could not say. Only GitCode sends it, on review and re-review
     rows (their CI is never read) and on my pull requests with runs left
@@ -1207,7 +1209,7 @@ binding persist.
     every section, the limit and degradation warnings, item and branch IDs,
     and the source keys of `profiles`. Each case but the ID-rule and
     bot-comment, bot-review and machine-user checks (on pull requests and on mentions), and the
-    null-label and `pull`-named repository checks, compares
+    null-label, `pull`-named repository and scheduled-run checks, compares
     the whole snapshot (minus `meta.durationMs`) and the source keys with a
     file in `test/pinned/` by `assert.deepStrictEqual`; those assert
     directly. A query the fake `gh` rejects, or an answer

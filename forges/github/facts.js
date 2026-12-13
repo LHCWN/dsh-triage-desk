@@ -47,7 +47,7 @@ export function checksFromRollup(rollup) {
   // A partial rollup can hide a failure with a different trigger.
   if (scheduledFailures > 0 && scheduledFailures === failing.length
     && contextsInfo.pageInfo?.hasNextPage === false && contextsInfo.totalCount === contexts.length
-    && contexts.every(Boolean)) checks.scheduledOnly = true
+    && contexts.every(Boolean)) checks.onlyScheduledFailures = true
   return checks
 }
 

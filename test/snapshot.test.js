@@ -83,22 +83,27 @@ const run = (event, conclusion = 'FAILURE') => ({
   checkSuite: { workflowRun: event ? { event } : null },
 })
 
-async function branchSnapshot(nodes, extra = {}) {
+async function branchSnapshot(nodes, extra = {}, otherBranches = []) {
   const main = myBranch('main')
   main.target.statusCheckRollup.contexts = { nodes, totalCount: nodes.length, pageInfo: { hasNextPage: false }, ...extra }
   const { snapshot } = await build({
     branches: (login, _vars, spec) => {
       assert.match(spec.argv.join(' '), /checkSuite\s*\{\s*workflowRun\s*\{\s*event\b/)
-      return ok(repoPage(login, [{ nameWithOwner: 'me/app', defaultBranchRef: main }]))
+      return ok(repoPage(login, [{ nameWithOwner: 'me/app', defaultBranchRef: main, branchRefs: { nodes: otherBranches } }]))
     },
   })
   return snapshot
 }
 
 test('only scheduled failures on the default branch get a distinct CI reason, even with a green push', async () => {
-  const snapshot = await branchSnapshot([run('schedule'), run('push', 'SUCCESS'), run('schedule', 'TIMED_OUT')])
+  // The same head on a second branch has only a rollup state.
+  const other = { ...myBranch('main'), name: 'feature' }
+  const snapshot = await branchSnapshot([run('schedule'), run('push', 'SUCCESS'), run('schedule', 'TIMED_OUT')], {}, [other])
   const rows = snapshot.sections.find((section) => section.id === 'ci').items
-  assert.deepEqual(rows.map((row) => [row.ref, row.reason]), [['main', 'scheduled-run-failed']])
+  assert.deepEqual(rows.map((row) => [row.ref, row.reason]).sort(), [
+    ['feature', 'branch-checks-failing'],
+    ['main', 'scheduled-run-failed'],
+  ])
 })
 
 test('a red branch keeps the usual reason when failures are mixed, unknown or incompletely listed', async () => {
