@@ -45,7 +45,7 @@ Each feature is described in full in the [reference](docs/REFERENCE.md#inbox).
 
 ## Requirements
 
-- DeepSeek Harness `0.2.2-rc.2` or newer, up to `0.3.x`.
+- DeepSeek Harness `0.2.2-rc.2` through `0.4.x`, including `0.4.0-rc.1`.
 - An account on **GitHub**, on **GitCode (AtomGit)**, or on both. Connect
   either one or both under Settings → **Connections**; the inbox and its
   wording follow what you connected. GitLab, Bitbucket, Gitea, and other code
@@ -72,14 +72,18 @@ plugin. There is no build step.
 dsh plugin --profile <profile> add dsh-triage-desk
 ```
 
-`<profile>` is the profile you run: `web` for `dsh web`, `desktop` for the
-Desktop app. Restart DSH, refresh the page, and open the **Triage** entry in the
+Use `web` for `<profile>` if you run `dsh web`. In the Desktop app, open
+**Plugins → Add plugin** and enter `dsh-triage-desk`.
+Restart DSH, refresh the page, and open the **Triage** entry in the
 sidebar. The first run auto-detects your organizations; the gear in the header
-changes them. Plugin Manager can also install the package by name.
+changes them.
 
-To update, run the command below, restart DSH and refresh the page. If Triage
+DSH 0.4.x requires Triage Desk 0.3.1 or later. If Triage
 or Settings shows **HTTP 400** on DSH 0.2.3 or 0.3.x, upgrade Triage Desk to
 0.3.0 or later.
+
+To update in Desktop, remove and reinstall Triage Desk in **Plugins**. For
+`dsh web`, run the command below. Then restart DSH and refresh the page.
 
 ```sh
 dsh plugin --profile <profile> add dsh-triage-desk@latest
@@ -119,6 +123,10 @@ Choose **Terminal** in the **Agent** list to open a shell on **This computer** o
 the selected SSH host. A single-repository task opens in its working copy when
 available. The shell opens with an empty command line and preserves your
 clipboard. Switching back to an agent before opening restores your edited draft.
+
+If no local working copy matches or a group spans repositories, local shells
+and agents open in the workspace. On DSH 0.4 they use the main folder of the
+workspace's default environment.
 
 <img src="docs/screenshots/group-prompt.png" width="400" alt="Codex on This computer with an editable prompt to draft replies to feedback on two PRs">
 

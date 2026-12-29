@@ -1,6 +1,6 @@
 {
   "name": "dsh-triage-desk",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Triage inbox for GitHub and GitCode: reviews waiting on you, merge-ready pull requests, failing CI, new or assigned issues, and editable terminal launch scenarios for Claude Code, Codex, and other coding agents.",
   "exports": {
@@ -61,7 +61,7 @@
     "launch-scenarios"
   ],
   "engines": {
-    "dsh": ">=0.2.2-rc.2 <0.4.0-0"
+    "dsh": ">=0.2.2-rc.2 <0.5.0-0"
   },
   "repository": {
     "type": "git",
@@ -98,6 +98,7 @@
   "devDependencies": {
     "eslint": "^10.14.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "semver": "^7.8.6"
   }
 }

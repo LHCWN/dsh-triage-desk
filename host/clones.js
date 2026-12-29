@@ -51,7 +51,10 @@ export function createClones({ ctx, settings, launcherSettings, forges = FORGE_L
       const registry = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : null
       if (registry !== null && registry !== undefined && typeof registry.list === 'function') {
         for (const workspace of registry.list()) {
-          if (workspace !== null && workspace !== undefined && typeof workspace.path === 'string') {
+          // DSH 0.4 moved the workspace directory into its default environment.
+          if (typeof workspace?.defaultEnvironmentId === 'string') {
+            candidates.push(registry.environments.mainDirectory(workspace.defaultEnvironmentId))
+          } else if (typeof workspace?.path === 'string') {
             candidates.push(workspace.path)
           }
         }

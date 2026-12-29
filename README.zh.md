@@ -37,7 +37,7 @@
 
 ## 环境要求
 
-- DeepSeek Harness `0.2.2-rc.2` 或更高版本，最高支持 `0.3.x`。
+- DeepSeek Harness `0.2.2-rc.2` 至 `0.4.x`，包括 `0.4.0-rc.1`。
 - **GitHub** 或 **GitCode（AtomGit）** 账号，或两者都有。在设置 → **连接**中连接其中一个或两个；收件箱及其文字会跟随你连接的平台。不支持 GitLab、Bitbucket、Gitea 及其他代码托管平台。
   - **GitHub**：已安装并登录 GitHub CLI（`gh auth login`）。私有仓库需要 `gh auth login` 通常会授予的 `repo` 权限范围。设置中会显示连接状态，并提供**登录 GitHub**按钮。
   - **GitCode**：具有只读权限的个人访问令牌（[三个步骤](#gitcodeatomgit)）。不需要 `gh`：只连接 GitCode 时，会直接略过 GitHub，不显示警告。
@@ -53,9 +53,11 @@ Triage Desk 是一个 DSH **bundle**：DSH 将它安装到某个 profile 中，�
 dsh plugin --profile <profile> add dsh-triage-desk
 ```
 
-`<profile>` 是你运行所用的 profile：`dsh web` 用 `web`，Desktop 应用用 `desktop`。重启 DSH，刷新页面，然后打开侧边栏中的**分诊**入口。首次运行会自动检测你的组织；标题栏中的齿轮按钮可以修改。也可以通过 Plugin Manager 按包名安装。
+如果使用 `dsh web`，请将 `<profile>` 替换为 `web`。在桌面应用中，打开**插件 → 添加插件**，输入 `dsh-triage-desk`。重启 DSH，刷新页面，然后打开侧边栏中的**分诊**入口。首次运行会自动检测你的组织；标题栏中的齿轮按钮可以修改。
 
-更新时运行以下命令，然后重启 DSH 并刷新页面。如果在 DSH 0.2.3 或 0.3.x 中打开“分诊”或“设置”时出现 **HTTP 400** 错误，请将 Triage Desk 升级到 0.3.0 或更高版本。
+DSH 0.4.x 需要 Triage Desk 0.3.1 或更高版本。如果在 DSH 0.2.3 或 0.3.x 中打开“分诊”或“设置”时出现 **HTTP 400** 错误，请将 Triage Desk 升级到 0.3.0 或更高版本。
+
+在桌面应用中更新时，请在**插件**中移除并重新安装 Triage Desk。如果使用 `dsh web`，请运行以下命令。然后重启 DSH 并刷新页面。
 
 ```sh
 dsh plugin --profile <profile> add dsh-triage-desk@latest
@@ -76,6 +78,8 @@ dsh plugin --profile <profile> add dsh-triage-desk@latest
 点击行或分类标题上的终端按钮。「提示词」会按任务填入配置的模板；首次审核、复审和议题各用对应的模板。在「设置 → 智能体 → 提示模板」中修改模板，或在启动时直接编辑本次草稿。内置模板不指定工具：在 GitHub 的行上，未修改的内置模板会换成 GitHub 自己的文本（含 `gh` 命令），在 GitCode 的行上换成 GitCode 的文本；修改过的模板或同时包含两个平台的分组会附上每个平台工具的简短说明；在 GitHub 的行上，只有链接的模板不附说明。先选本机或 SSH 主机，再选智能体；切换机器会保留已编辑的内容。「打开」会把草稿交给智能体，由你决定何时发送。「复制提示」复制当前文本，行上的「复制链接」只复制网址。收件箱刷新时，已打开的草稿会保留编辑内容和原先的条目。重新打开编辑器即可使用最新列表。
 
 在「智能体」列表中选择「终端」，即可在「本机」或所选 SSH 主机上打开 shell。单个仓库的任务会优先使用对应的工作副本。终端打开时命令行为空，剪贴板内容保持不变。打开前切回智能体可继续编辑原草稿。
+
+如果找不到匹配的本地工作副本，或同一组任务涉及多个仓库，本机终端和智能体会在工作区中启动。DSH 0.4 使用工作区默认环境的主目录。
 
 <img src="docs/screenshots/group-prompt.png" width="400" alt="在本机选择 Codex，编辑草稿，为两个 PR 收到的反馈起草回复">
 

@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import semver from 'semver'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pack = JSON.parse(execSync('npm pack --dry-run --json --ignore-scripts', { cwd: root, encoding: 'utf8' }))
@@ -21,6 +22,20 @@ try {
   for (const file of files) {
     fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true })
     fs.copyFileSync(path.join(root, file), path.join(dir, file))
+  }
+  // DSH's evaluatePluginCompatibility includes prereleases in range checks.
+  const { engines } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
+  for (const [version, supported] of [
+    ['0.2.2-rc.1', false],
+    ['0.2.2-rc.2', true],
+    ['0.3.0', true],
+    ['0.4.0-rc.1', true],
+    ['0.4.0', true],
+    ['0.5.0-alpha.1', false],
+    ['0.5.0', false],
+  ]) {
+    assert.equal(semver.satisfies(version, engines.dsh, { includePrerelease: true }), supported,
+      `engines.dsh "${engines.dsh}" must ${supported ? 'allow' : 'exclude'} DSH ${version}`)
   }
   const host = await import(pathToFileURL(path.join(dir, 'index.js')).href)
   assert.equal(typeof host.apply, 'function', 'the packed host entry exports apply')

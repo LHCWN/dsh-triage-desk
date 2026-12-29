@@ -818,6 +818,7 @@ and only the 200 most recently launched rows are kept.
 
 **Terminal** in the launch picker opens an interactive shell for a row or group.
 Local launches use the matching working copy, falling back to the workspace.
+On DSH 0.4, this is the main folder of the workspace's default environment.
 On SSH, the terminal uses the host’s configured folders and the usual working-copy
 chooser. For groups spanning repositories it uses the workspace locally or the
 first accessible repository folder (otherwise home) remotely. Terminal launches
@@ -1335,7 +1336,7 @@ own: the file must stay a YAML list, and DSH does not start the profile when it
 holds only comments.
 
 This section was checked against DSH 0.2.2-rc.5; the plugin supports
-`>=0.2.2-rc.2 <0.4.0-0`.
+`>=0.2.2-rc.2 <0.5.0-0`.
 
 ## How it works
 
