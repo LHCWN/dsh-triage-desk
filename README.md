@@ -120,6 +120,10 @@ the selected SSH host. A single-repository task opens in its working copy when
 available. The shell opens with an empty command line and preserves your
 clipboard. Switching back to an agent before opening restores your edited draft.
 
+If no local working copy matches or a group spans repositories, local shells
+and agents open in the workspace. On DSH 0.4 they use the main folder of the
+workspace's default environment.
+
 <img src="docs/screenshots/group-prompt.png" width="400" alt="Codex on This computer with an editable prompt to draft replies to feedback on two PRs">
 
 Opening the first-review group includes its visible first reviews, even in **All**.

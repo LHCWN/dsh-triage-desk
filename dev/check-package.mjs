@@ -25,12 +25,17 @@ try {
   }
   // DSH's evaluatePluginCompatibility includes prereleases in range checks.
   const { engines } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
-  const supports = (version) => semver.satisfies(version, engines.dsh, { includePrerelease: true })
-  for (const version of ['0.2.2-rc.2', '0.3.0', '0.4.0-rc.1', '0.4.0']) {
-    assert.ok(supports(version), `engines.dsh "${engines.dsh}" must allow DSH ${version}`)
-  }
-  for (const version of ['0.2.2-rc.1', '0.5.0-alpha.1', '0.5.0']) {
-    assert.ok(!supports(version), `engines.dsh "${engines.dsh}" must exclude DSH ${version}`)
+  for (const [version, supported] of [
+    ['0.2.2-rc.1', false],
+    ['0.2.2-rc.2', true],
+    ['0.3.0', true],
+    ['0.4.0-rc.1', true],
+    ['0.4.0', true],
+    ['0.5.0-alpha.1', false],
+    ['0.5.0', false],
+  ]) {
+    assert.equal(semver.satisfies(version, engines.dsh, { includePrerelease: true }), supported,
+      `engines.dsh "${engines.dsh}" must ${supported ? 'allow' : 'exclude'} DSH ${version}`)
   }
   const host = await import(pathToFileURL(path.join(dir, 'index.js')).href)
   assert.equal(typeof host.apply, 'function', 'the packed host entry exports apply')
