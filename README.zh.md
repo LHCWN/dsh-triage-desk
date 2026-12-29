@@ -53,9 +53,11 @@ Triage Desk 是一个 DSH **bundle**：DSH 将它安装到某个 profile 中，�
 dsh plugin --profile <profile> add dsh-triage-desk
 ```
 
-`<profile>` 是你运行所用的 profile：`dsh web` 用 `web`，Desktop 应用用 `desktop`。重启 DSH，刷新页面，然后打开侧边栏中的**分诊**入口。首次运行会自动检测你的组织；标题栏中的齿轮按钮可以修改。也可以通过 Plugin Manager 按包名安装。
+如果使用 `dsh web`，请将 `<profile>` 替换为 `web`。在桌面应用中，打开**插件 → 添加插件**，输入 `dsh-triage-desk`。重启 DSH，刷新页面，然后打开侧边栏中的**分诊**入口。首次运行会自动检测你的组织；标题栏中的齿轮按钮可以修改。
 
-更新时运行以下命令，然后重启 DSH 并刷新页面。如果在 DSH 0.2.3 或 0.3.x 中打开“分诊”或“设置”时出现 **HTTP 400** 错误，请将 Triage Desk 升级到 0.3.0 或更高版本。
+DSH 0.4.x 需要 Triage Desk 0.3.1 或更高版本。如果在 DSH 0.2.3 或 0.3.x 中打开“分诊”或“设置”时出现 **HTTP 400** 错误，请将 Triage Desk 升级到 0.3.0 或更高版本。
+
+在桌面应用中更新时，请在**插件**中移除并重新安装 Triage Desk。如果使用 `dsh web`，请运行以下命令。然后重启 DSH 并刷新页面。
 
 ```sh
 dsh plugin --profile <profile> add dsh-triage-desk@latest

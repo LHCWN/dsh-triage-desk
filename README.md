@@ -72,14 +72,18 @@ plugin. There is no build step.
 dsh plugin --profile <profile> add dsh-triage-desk
 ```
 
-`<profile>` is the profile you run: `web` for `dsh web`, `desktop` for the
-Desktop app. Restart DSH, refresh the page, and open the **Triage** entry in the
+Use `web` for `<profile>` if you run `dsh web`. In the Desktop app, open
+**Plugins → Add plugin** and enter `dsh-triage-desk`.
+Restart DSH, refresh the page, and open the **Triage** entry in the
 sidebar. The first run auto-detects your organizations; the gear in the header
-changes them. Plugin Manager can also install the package by name.
+changes them.
 
-To update, run the command below, restart DSH and refresh the page. If Triage
+DSH 0.4.x requires Triage Desk 0.3.1 or later. If Triage
 or Settings shows **HTTP 400** on DSH 0.2.3 or 0.3.x, upgrade Triage Desk to
 0.3.0 or later.
+
+To update in Desktop, remove and reinstall Triage Desk in **Plugins**. For
+`dsh web`, run the command below. Then restart DSH and refresh the page.
 
 ```sh
 dsh plugin --profile <profile> add dsh-triage-desk@latest
