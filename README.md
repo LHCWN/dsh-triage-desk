@@ -45,7 +45,7 @@ Each feature is described in full in the [reference](docs/REFERENCE.md#inbox).
 
 ## Requirements
 
-- DeepSeek Harness `0.2.2-rc.2` or newer, up to `0.3.x`.
+- DeepSeek Harness `0.2.2-rc.2` through `0.4.x`, including `0.4.0-rc.1`.
 - An account on **GitHub**, on **GitCode (AtomGit)**, or on both. Connect
   either one or both under Settings → **Connections**; the inbox and its
   wording follow what you connected. GitLab, Bitbucket, Gitea, and other code

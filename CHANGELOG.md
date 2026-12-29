@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- DSH 0.4.x, including `0.4.0-rc.1`, can install and start Triage Desk. When no local clone matches, launches open in the main folder of the workspace's default environment.
+
 ## [0.3.0](https://github.com/LHCWN/dsh-triage-desk/releases/tag/v0.3.0) — 2026-12-13
 
 ### Added

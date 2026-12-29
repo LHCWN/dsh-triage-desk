@@ -60,6 +60,7 @@ const captured = {
   prompt: null,
   fence: null,
   admission: null,
+  workspaceRegistry: { list: () => [{ path: workspaceDir }] },
   edits: [],
   opens: [],
   gitCalls: [],
@@ -256,7 +257,7 @@ const ctx = {
   fiber: { entry },
   get: (name) => {
     if (name === 'configEditor') return configEditor
-    if (name === 'workspaceRegistry') return { list: () => [{ path: workspaceDir }] }
+    if (name === 'workspaceRegistry') return captured.workspaceRegistry
     if (name === 'directoryPickerController') return { pick: async () => captured.pickChoice }
     return undefined
   },
@@ -667,12 +668,17 @@ await recordAsync('an unknown scenario is rejected with bad-scenario', async () 
   assert.ok(payload.error.message.includes('no-such-scenario'))
 })
 
-await recordAsync('missing clone opens the workspace instead', async () => {
+await recordAsync('missing clone opens the main directory of a DSH 0.4 workspace', async () => {
   captured.opens.length = 0
+  const previous = captured.workspaceRegistry
+  captured.workspaceRegistry = {
+    list: () => [{ defaultEnvironmentId: 'env-1' }],
+    environments: { mainDirectory: (id) => id === 'env-1' ? workspaceDir : undefined },
+  }
   const res = await callHandler('/triage-desk/launch', 'POST', {
     url: OTHER_REPO_URL,
     agent: 'claude',
-  })
+  }).finally(() => { captured.workspaceRegistry = previous })
   const payload = await json(res)
   assert.equal(res.statusCode, 200)
   assert.equal(payload.ok, true)

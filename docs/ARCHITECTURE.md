@@ -1239,8 +1239,9 @@ binding persist.
   a pty, with an interactive shell that reads the terminal and ignores
   `SIGTERM`, and with macOS's `exec /bin/zsh -i` where `/bin/zsh` exists.
 - `dev/check-package.mjs` (`npm run check:package`) copies the files
-  `npm pack` would ship into a temporary directory and imports the host
-  entry from there, so a module missing from `files` fails with
+  `npm pack` would ship into a temporary directory. It checks the bounds of
+  `engines.dsh` with prereleases included, as DSH does, and imports the host
+  entry from there so a module missing from `files` fails with
   `ERR_MODULE_NOT_FOUND`.
 - `dev/smoke-snapshot.mjs` runs the GitHub adapter's snapshot and the host
   cache against the shared fake `gh`; add a case there when changing section classification,
